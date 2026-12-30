@@ -8,7 +8,7 @@ import type { Assessment, AssessmentKind, BlockVariant, Course, Task } from '../
 import { clock, minutes, run, useBloom } from '../ctx.tsx'
 import { Capture, Choice, Dialog } from '../parts.tsx'
 import { Sticker } from '../stickers.tsx'
-import { TaskRow } from './Vault.tsx'
+import { TaskList } from './Vault.tsx'
 
 export const shortDay = (d: string) => fromYmd(d).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' })
 export const kinds: { value: AssessmentKind; label: string }[] = [{ value: 'coursework', label: 'Coursework' }, { value: 'exam', label: 'Exam' }, { value: 'project', label: 'Project' }]
@@ -187,9 +187,9 @@ function Work({ a }: { a: Assessment }) {
         {steps.length === 0 && <Breakdown a={a} />}
         {slipped(snap.tasks, id, today) && a.due && a.due >= today && <div className="card"><p>Some days went differently than planned. That is normal.</p><button className="btn btn-soft mt-2" onClick={() => run(act.replan(id))}>Spread the rest from today</button></div>}
         {steps.length > 0 && <section aria-label="Steps"><h3 className="text-xl">Steps</h3>
-          {todo.length ? <ul className="card mt-2 divide-y divide-rest py-1">{todo.map((t) => <TaskRow key={t.id} t={t} side={t.aim ? (t.aim === today ? 'Today' : t.aim === addDays(today, 1) ? 'Tomorrow' : shortDay(t.aim)) : undefined} />)}</ul> : <p className="mt-1 text-soft">All done. Hand it in when you are ready.</p>}
+          {todo.length ? <TaskList name="steps" list={todo} side={(t) => (t.aim ? (t.aim === today ? 'Today' : t.aim === addDays(today, 1) ? 'Tomorrow' : shortDay(t.aim)) : minutes(t.minutes))} /> : <p className="mt-1 text-soft">All done. Hand it in when you are ready.</p>}
           <div className="mt-2"><AddStep id={id} /></div>
-          {done.length > 0 && <details><Summary>{done.length} finished</Summary><ul className="card mt-1 divide-y divide-rest py-1">{done.map((t) => <TaskRow key={t.id} t={t} side="Done" />)}</ul></details>}
+          {done.length > 0 && <details><Summary>{done.length} finished</Summary><TaskList name="finished steps" list={done} side={() => 'Done'} /></details>}
         </section>}
       </>}
       <Requirements a={a} />

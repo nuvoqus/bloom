@@ -25,7 +25,7 @@ describe('saving', () => {
 describe('undo', () => {
   it('puts every kind of task change back exactly', async () => {
     const t = await add('Desk', { areaId: 'home' }), was = await get(t.id)
-    for (const fn of [() => act.complete(t.id), () => act.drop(t.id), () => act.setAnchor(t.id), () => act.toTomorrow(t.id), () => act.keepTask(t.id, Date.now() + 5), () => act.editTask(t.id, { title: 'x', due: today, areaId: null })]) {
+    for (const fn of [() => act.complete(t.id), () => act.remove(t.id), () => act.setAnchor(t.id), () => act.toTomorrow(t.id), () => act.keepTask(t.id, Date.now() + 5), () => act.editTask(t.id, { title: 'x', due: today, areaId: null })]) {
       await fn(); expect(await get(t.id)).not.toEqual(was); await getNotice()!.undo!(); expect(await get(t.id)).toEqual(was)
     }
   })

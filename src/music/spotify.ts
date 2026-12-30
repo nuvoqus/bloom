@@ -1,16 +1,17 @@
 // Links the person's own Spotify account, once, and then tells Spotify what to play on any of their devices.
-// The sound comes from Spotify's app or speaker, never from Bloom. No secret is needed: this is Spotify's PKCE sign-in.
+// The sound comes from Bloom itself (`here.ts`) or from another device of theirs. No secret is needed: this is Spotify's PKCE sign-in.
 import { device, setDevice } from '../core/device.ts'
 
 const ACCOUNTS = 'https://accounts.spotify.com', API = 'https://api.spotify.com/v1'
-const SCOPES = 'user-read-playback-state user-modify-playback-state playlist-read-private playlist-read-collaborative'
-export interface Speaker { id: string; name: string; active: boolean }
+const SCOPES = 'user-read-playback-state user-modify-playback-state playlist-read-private playlist-read-collaborative streaming user-read-email user-read-private'
+export interface Speaker { id: string; name: string; active: boolean; /** A phone, tablet or computer, not a television or a speaker. */ personal: boolean }
 export interface Playlist { uri: string; name: string }
 export interface Playing { on: boolean; title: string; by: string; where: string }
 
 const says: Record<string, string> = {
   link: 'Spotify needs linking again. It asks for this about every six months.', premium: 'Spotify only lets Premium accounts be controlled from another app.',
-  device: 'No device is ready. Open Spotify on your phone, computer or speaker, then try again.', busy: 'Spotify is busy. Try again in a minute.', refused: 'Spotify did not allow that. Check that your account is on your Spotify app’s user list.', offline: 'Spotify could not be reached.',
+  device: 'No device is ready. Open Spotify on your phone, computer or speaker, then try again.', busy: 'Spotify is busy. Try again in a minute.', refused: 'Spotify did not allow that. Check that your account is on your Spotify app’s user list.', offline: 'Spotify could not be reached. Check your internet; I’ll keep trying.', down: 'Spotify is having a problem on its side. I’ll keep trying.',
+  here: 'Bloom’s player did not get going. Try once more, or use one of the other ways below.',
 }
 export class SpotifyError extends Error { constructor(readonly code: string) { super(says[code] ?? 'Spotify did not answer.') } }
 
@@ -35,36 +36,40 @@ export async function finishLink(): Promise<string | null> {
   if (q.has('error')) return 'Spotify was not linked.'
   try { await tokens({ grant_type: 'authorization_code', code: q.get('code')!, redirect_uri: returnTo(), client_id: wait.clientId, code_verifier: wait.verifier }, wait.clientId); return 'Spotify is linked' } catch { return 'Spotify did not finish linking. Please try again.' }
 }
+/** Links made before 0.5.5 never asked to play inside Bloom, so they need one more yes. */
+export const mayPlayHere = () => !!device().spotify?.scopes?.split(' ').includes('streaming')
 export const unlink = () => setDevice({ spotify: undefined, linking: undefined })
 
 async function tokens(body: Record<string, string>, clientId: string): Promise<string> {
   let r: Response; try { r = await fetch(`${ACCOUNTS}/api/token`, { method: 'POST', body: new URLSearchParams(body) }) } catch { throw new SpotifyError('offline') }
-  const t = (await r.json().catch(() => ({}))) as { access_token?: string; refresh_token?: string; expires_in?: number; error?: string }
-  if (!r.ok || !t.access_token) { if (t.error === 'invalid_grant') unlink(); throw new SpotifyError(t.error === 'invalid_grant' ? 'link' : r.status === 429 ? 'busy' : 'offline') }
-  setDevice({ spotify: { clientId, access: t.access_token, refresh: t.refresh_token ?? device().spotify?.refresh ?? '', until: Date.now() + (t.expires_in ?? 3600) * 1000 } })
+  const t = (await r.json().catch(() => ({}))) as { access_token?: string; refresh_token?: string; expires_in?: number; scope?: string; error?: string }
+  if (!r.ok || !t.access_token) { if (t.error === 'invalid_grant') unlink(); throw new SpotifyError(t.error === 'invalid_grant' ? 'link' : r.status === 429 ? 'busy' : 'down') }
+  setDevice({ spotify: { clientId, access: t.access_token, refresh: t.refresh_token ?? device().spotify?.refresh ?? '', until: Date.now() + (t.expires_in ?? 3600) * 1000, scopes: t.scope ?? device().spotify?.scopes } })
   return t.access_token
 }
 let renewing: Promise<string> | null = null
 /** A refresh token may work only once, so two calls or two tabs must never spend it twice. */
-async function access(stale?: string): Promise<string> {
+export async function access(stale?: string): Promise<string> {
   const good = () => { const s = device().spotify; if (!s) throw new SpotifyError('link'); return s.until - 60_000 > Date.now() && s.access !== stale ? s.access : null }
   const now = good(); if (now) return now
   const renew = async () => { const again = good(); if (again) return again; const s = device().spotify!; return tokens({ grant_type: 'refresh_token', refresh_token: s.refresh, client_id: s.clientId }, s.clientId) }
   renewing ??= (async () => (navigator.locks ? await navigator.locks.request('bloom-spotify', renew) : await renew()))().finally(() => { renewing = null })
   return renewing
 }
+const again = () => new Promise((r) => setTimeout(r, 700))
 async function api(path: string, init: { method?: string; body?: object } = {}, retry = true): Promise<unknown> {
   const token = await access()
-  let r: Response; try { r = await fetch(API + path, { method: init.method ?? 'GET', headers: { Authorization: `Bearer ${token}`, ...(init.body ? { 'Content-Type': 'application/json' } : {}) }, ...(init.body ? { body: JSON.stringify(init.body) } : {}) }) } catch { throw new SpotifyError('offline') }
+  let r: Response; try { r = await fetch(API + path, { method: init.method ?? 'GET', headers: { Authorization: `Bearer ${token}`, ...(init.body ? { 'Content-Type': 'application/json' } : {}) }, ...(init.body ? { body: JSON.stringify(init.body) } : {}) }) } catch { if (retry && !init.method) { await again(); return api(path, init, false) } throw new SpotifyError('offline') }   // a phone that just woke up often fails once
+  if (r.status >= 500 && retry && !init.method) { await again(); return api(path, init, false) }
   if (r.status === 401 && retry) { await access(token); return api(path, init, false) }
   const body = r.status === 204 ? null : ((await r.json().catch(() => null)) as { error?: { reason?: string } } | null)
   if (r.ok) return body
-  throw new SpotifyError(r.status === 404 ? 'device' : r.status === 429 ? 'busy' : r.status === 401 ? 'link' : r.status === 403 ? (body?.error?.reason === 'PREMIUM_REQUIRED' ? 'premium' : 'refused') : 'offline')
+  throw new SpotifyError(r.status === 404 ? 'device' : r.status === 429 ? 'busy' : r.status === 401 ? 'link' : r.status === 403 ? (body?.error?.reason === 'PREMIUM_REQUIRED' ? 'premium' : 'refused') : 'down')
 }
 
 export async function speakers(): Promise<Speaker[]> {
-  const r = (await api('/me/player/devices')) as { devices?: { id: string | null; name: string; is_active: boolean; is_restricted: boolean }[] } | null
-  return (r?.devices ?? []).flatMap((d) => (d.id && !d.is_restricted ? [{ id: d.id, name: d.name, active: d.is_active }] : []))
+  const r = (await api('/me/player/devices')) as { devices?: { id: string | null; name: string; type?: string; is_active: boolean; is_restricted: boolean }[] } | null
+  return (r?.devices ?? []).flatMap((d) => (d.id && !d.is_restricted ? [{ id: d.id, name: d.name, active: d.is_active, personal: /^(smartphone|tablet|computer)$/i.test(d.type ?? '') }] : []))
 }
 export async function playlists(): Promise<Playlist[]> {
   const r = (await api('/me/playlists?limit=50')) as { items?: ({ uri: string; name: string } | null)[] } | null
@@ -76,5 +81,9 @@ export async function playing(): Promise<Playing | null> {
 }
 const on = (device?: string) => (device ? `?device_id=${encodeURIComponent(device)}` : '')
 export const play = (o: { uri?: string; device?: string } = {}) => api(`/me/player/play${on(o.device)}`, { method: 'PUT', ...(o.uri ? { body: { context_uri: o.uri } } : {}) })
+/** Moves what was playing elsewhere to this device and carries on. */
+export const move = (device: string) => api('/me/player', { method: 'PUT', body: { device_ids: [device], play: true } })
 export const pause = () => api('/me/player/pause', { method: 'PUT' })
 export const skip = (way: 'next' | 'previous') => api(`/me/player/${way}`, { method: 'POST' })
+/** The playlist's own page, which a phone opens in the Spotify app. */
+export const pageOf = (uri: string) => { const m = /^spotify:playlist:([A-Za-z0-9]+)$/.exec(uri); return m ? `https://open.spotify.com/playlist/${m[1]}` : '' }

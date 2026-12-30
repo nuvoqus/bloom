@@ -103,7 +103,7 @@ function Triage() {
     <section aria-label="Does this still matter?">
       <Title>Does this still matter?</Title>
       {t ? <div className="card mt-2"><p className="font-title text-[22px] leading-tight break-words">{t.title}</p><p className="text-[15px] text-soft">{list.length === 1 ? 'The last one' : `${list.length} to look at, and you can stop any time`}</p>
-        <div className="mt-3 flex flex-wrap gap-2"><button className="btn btn-soft" onClick={() => run(act.setAnchor(t.id))}>Yes, today</button><button className="btn btn-soft" onClick={() => run(act.keepTask(t.id))}>Yes, later</button><button className="btn btn-soft" onClick={() => run(act.drop(t.id))}>Let it go</button></div></div>
+        <div className="mt-3 flex flex-wrap gap-2"><button className="btn btn-soft" onClick={() => run(act.setAnchor(t.id))}>Yes, today</button><button className="btn btn-soft" onClick={() => run(act.keepTask(t.id))}>Yes, later</button><button className="btn btn-soft" onClick={() => run(act.remove(t.id))}>Delete it</button></div></div>
         : <p className="mt-1 text-soft">Nothing left to sort.</p>}
     </section>
   )

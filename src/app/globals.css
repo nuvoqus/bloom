@@ -5,6 +5,8 @@
 @import '@fontsource-variable/source-sans-3';
 
 :root {
+  /* The tab bar: solid, on the very bottom edge. Everything else ends above it. */
+  --under: max(6px, calc(env(safe-area-inset-bottom) - 10px)); --bar: calc(62px + var(--under));
   /* The owner's palette: cream, lavender, rose, sage, powder blue and warm sand, with deep plum words. */
   color-scheme: light dark;
   --bg: #fdf9f2; --card: #ffffff; --ink: #40304f; --soft: #67587a; --line: #9785ae; --rest: #f3ecf9; --rail: #e8dff5;
@@ -44,6 +46,7 @@
 :root[data-mode='light'] { color-scheme: light; }
 :root[data-mode='dark'] { color-scheme: dark; }
 :root[data-calm='true'] .decor { display: none; }
+@custom-variant short (@media (max-height: 700px));
 @theme inline {
   --color-bg: var(--bg); --color-card: var(--card); --color-ink: var(--ink); --color-soft: var(--soft); --color-line: var(--line); --color-rest: var(--rest);
   --color-rail: var(--rail); --color-accent: var(--accent); --color-main: var(--main); --color-deep: var(--deep); --color-on-deep: var(--on-deep); --color-sun: var(--sun);
