@@ -2,6 +2,7 @@
   "name": "bloom",
   "version": "0.5.4",
   "private": true,
+  "license": "UNLICENSED",
   "type": "module",
   "scripts": {
     "dev": "next dev",
