@@ -112,7 +112,7 @@ test('crisis wording shows support and is not saved', async ({ page }) => {
 test('opens and saves with no internet', async ({ page, context }) => {
   await begin(page, 'Money'); await page.evaluate(() => navigator.serviceWorker.ready); await expect.poll(() => page.evaluate(async () => (await (await caches.open('bloom-app')).match('/')) !== undefined)).toBe(true)
   await context.setOffline(true); await page.reload(); await anchor(page, 'Offline task'); await page.reload(); await expect(page.getByText('Offline task')).toBeVisible()
-  expect(await page.evaluate(() => document.fonts.load('600 20px "Fraunces Variable"').then((f) => f.length))).toBeGreaterThan(0)
+  expect(await page.evaluate(() => document.fonts.load('600 20px "Lexend Variable"').then((f) => f.length))).toBeGreaterThan(0)
   await tab(page, 'Vault'); await expect(page.getByRole('button', { name: 'Money' })).toBeVisible()
 })
 
