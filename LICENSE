@@ -1,21 +1,17 @@
-MIT License
+Copyright (c) 2026 nuvoqus. All rights reserved.
 
-Copyright (c) 2026 nuvoqus
+This source code and everything else in this repository ("Bloom") belongs to
+the copyright holder. It is public so that it can be viewed, and no license is
+granted to use it.
 
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
+Without written permission from the copyright holder, you may not copy, modify,
+distribute, publish, sell, sublicense, host or offer as a service any part of
+Bloom, or make other works based on it, except where the law or GitHub's Terms
+of Service allow it.
 
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
+Bloom is provided "as is", without warranty of any kind. To the extent the law
+allows, the copyright holder is not liable for any claim or damage arising from
+it.
 
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
+Third-party packages and fonts used by Bloom belong to their own authors and
+stay under their own licenses, which this notice does not change.
