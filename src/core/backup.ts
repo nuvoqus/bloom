@@ -1,0 +1,95 @@
+import type { Assessment, Course, EventRow, Prefs, Task } from './types.ts'
+import { db, freshPrefs, init, load } from './db.ts'
+import { change, clearNotice } from './change.ts'
+import { blockById, validBlocks } from './compose.ts'
+import { NOTE_MAX, timerLength } from './day.ts'
+import { readMoney, readRow, SHAPED, texts } from './schema.ts'
+import { isHm, isYmd } from './dates.ts'
+import { forgetDevice } from './device.ts'
+import { validMusic } from './music.ts'
+import { moduleById } from './modules.ts'
+
+type Raw = Record<string, unknown>
+const isObj = (v: unknown): v is Raw => typeof v === 'object' && v !== null && !Array.isArray(v)
+const text = (v: unknown, max: number) => (typeof v === 'string' ? v.slice(0, max) : '')
+const num = (v: unknown, or: number) => (typeof v === 'number' && Number.isFinite(v) ? v : or)
+const list = (v: unknown): Raw[] => (Array.isArray(v) ? v.filter(isObj).slice(0, 20_000) : [])
+
+export async function exportAll(): Promise<string> {
+  // Recordings stay on the device: they would make the file huge. Their words are in it once saved.
+  const { voice: _, ...rest } = await load()
+  return JSON.stringify({ app: 'bloom', version: 4, exportedAt: new Date().toISOString(), ...rest }, null, 2)
+}
+
+function readTask(r: Raw, now: number): Task | null {
+  const id = text(r.id, 120), title = text(r.title, 200).trim()
+  if (!id || !title) return null
+  return {
+    id, title, step: text(r.step, 200) || null, note: text(r.note, NOTE_MAX), areaId: moduleById(text(r.areaId, 20))?.kind === 'page' ? text(r.areaId, 20) : null,
+    status: r.status === 'done' || r.status === 'dropped' ? r.status : 'open', minutes: Math.min(480, Math.max(1, num(r.minutes, 15))), due: isYmd(r.due) ? r.due : null, anchorDate: isYmd(r.anchorDate) ? r.anchorDate : null,
+    anchoredAt: num(r.anchoredAt, now), createdAt: num(r.createdAt, now), updatedAt: Math.min(now, num(r.updatedAt, 1)), completedAt: typeof r.completedAt === 'number' ? r.completedAt : null,
+    assessmentId: text(r.assessmentId, 120) || null, aim: isYmd(r.aim) ? r.aim : null, leftOff: text(r.leftOff, 500), leftAt: typeof r.leftAt === 'number' ? r.leftAt : null,
+  }
+}
+const some = (v: unknown, max: number) => (typeof v === 'number' && Number.isFinite(v) ? Math.min(max, Math.max(0, v)) : null)
+const stamps = (r: Raw, now: number) => ({ createdAt: num(r.createdAt, now), updatedAt: Math.min(now, num(r.updatedAt, 1)) })
+function readCourse(r: Raw, now: number): Course | null { const id = text(r.id, 120), name = text(r.name, 120).trim(); return id && name ? { id, name, term: text(r.term, 80), credits: some(r.credits, 1000), teacher: text(r.teacher, 200), finished: r.finished === true, ...stamps(r, now) } : null }
+function readAssessment(r: Raw, now: number): Assessment | null {
+  const id = text(r.id, 120), title = text(r.title, 200).trim(); if (!id || !title) return null
+  return { id, title, courseId: text(r.courseId, 120) || null, kind: r.kind === 'exam' || r.kind === 'project' ? r.kind : 'coursework', due: isYmd(r.due) ? r.due : null, weight: some(r.weight, 100), grade: some(r.grade, 100), brief: text(r.brief, 20_000), status: r.status === 'done' || r.status === 'dropped' ? r.status : 'open', completedAt: typeof r.completedAt === 'number' ? r.completedAt : null,
+    rubric: list(r.rubric).slice(0, 200).map((x, i) => ({ id: text(x.id, 120) || String(i), text: text(x.text, 300).trim(), covered: x.covered === true })).filter((x) => x.text), ...stamps(r, now) }
+}
+function readEvent(r: Raw, now: number): EventRow | null {
+  const id = text(r.id, 120), title = text(r.title, 200).trim(); if (!id || !title || !isYmd(r.date)) return null
+  return { id, title, date: r.date, start: isHm(r.start) ? r.start : null, end: isHm(r.end) ? r.end : null, weekly: r.weekly === true, until: isYmd(r.until) ? r.until : null, courseId: text(r.courseId, 120) || null, note: text(r.note, 2000), ...stamps(r, now) }
+}
+const AREAS: Raw = { study: 'study', work: 'work', home: 'home', wellbeing: 'me' }
+/** FirstStep keeps more than Bloom does so far. Open tasks come across; nothing in FirstStep changes. */
+const fromFirstStep = (r: Raw): Raw => ({ ...r, id: `fs-${text(r.id, 110)}`, areaId: AREAS[text(r.area, 20)], anchorDate: null, status: 'open' })
+
+/** On a new device, a Bloom backup also brings your look and layout. */
+function readPrefs(r: Raw): Partial<Prefs> {
+  const one = <T extends string>(v: unknown, of: readonly T[]) => of.find((x) => x === v), out: Partial<Prefs> = {}
+  const theme = one(r.theme, ['cream', 'lilac', 'blossom', 'mint', 'sky']), mode = one(r.mode, ['auto', 'light', 'dark']), view = one(r.anchorView, ['auto', 'cards', 'single', 'clock']), study = one(r.studyView, ['auto', 'cards', 'single', 'timeline']), offers = one(r.offers, ['off', 'seldom', 'normal'])
+  if (theme) out.theme = theme; if (mode) out.mode = mode; if (view) out.anchorView = view; if (offers) out.offers = offers
+  if (study) out.studyView = study
+  if (typeof r.calm === 'boolean') out.calm = r.calm
+  if (typeof r.timerMin === 'number' && Number.isFinite(r.timerMin)) { out.timerMin = timerLength(r.timerMin); out.timerByHand = r.timerByHand === true }
+  if (isObj(r.health)) out.health = { symptoms: texts(30, 40)(r.health.symptoms) as string[], track: texts(10, 20)(r.health.track) as string[], lighter: r.health.lighter === true, hushed: texts(200, 60)(r.health.hushed) as string[] }
+  if (isObj(r.money)) out.money = readMoney(r.money)
+  if (Array.isArray(r.music)) out.music = validMusic(r.music)
+  if (Array.isArray(r.pins)) out.pins = validBlocks(r.pins.map((id) => ({ id }))).map((b) => b.id).filter((id) => blockById(id)?.canPin)
+  if (Array.isArray(r.lockedLayout)) out.lockedLayout = validBlocks(r.lockedLayout)
+  return out
+}
+
+/** Bloom was called Twynd for its first day, so that name still works. Adds what is missing and takes the newer copy of what is here. Never removes anything. */
+export async function importAll(json: string, now = Date.now()): Promise<number> {
+  let file: unknown; try { file = JSON.parse(json) } catch { file = null }
+  if (!isObj(file) || (file.app !== 'bloom' && file.app !== 'twynd' && file.app !== 'firststep')) throw new Error('This is not a Bloom or FirstStep backup file.')
+  if (typeof file.version !== 'number' || file.version > 4) throw new Error('This backup comes from a newer version.')
+  const own = file.app !== 'firststep', f = file
+  const tasks = list(f.tasks).filter((r) => own || r.status === 'open').map((r) => readTask(own ? r : fromFirstStep(r), now)).filter((t): t is Task => t !== null)
+  return change((n: number) => (n === 1 ? 'Brought in 1 thing' : `Brought in ${n} things`), async (w) => {
+    let n = 0
+    if (own) {
+      // Newer copy wins, as with tasks.
+      for (const c of list(f.courses).map((r) => readCourse(r, now))) if (c && ((await db.courses.get(c.id))?.updatedAt ?? -1) < c.updatedAt) { await w.put('courses', c); n++ }
+      for (const a of list(f.assessments).map((r) => readAssessment(r, now))) if (a && ((await db.assessments.get(a.id))?.updatedAt ?? -1) < a.updatedAt) { await w.put('assessments', a); n++ }
+      for (const e of list(f.events).map((r) => readEvent(r, now))) if (e && ((await db.events.get(e.id))?.updatedAt ?? -1) < e.updatedAt) { await w.put('events', e); n++ }
+      for (const name of SHAPED) for (const raw of list(f[name])) { const row = readRow(name, raw, now); if (row && ((await db[name].get(row.id))?.updatedAt ?? -1) < row.updatedAt) { await w.put(name, row as never); n++ } }
+      // An entry without its account would count nowhere, so it is left out.
+      for (const e of await db.entries.toArray()) if (!(await db.accounts.get(e.accountId))) { await w.remove('entries', e.id); n-- }
+      for (const t of tasks) if (t.assessmentId && !(await db.assessments.get(t.assessmentId))) t.assessmentId = null
+    }
+    for (const t of tasks) { const had = await db.tasks.get(t.id); if (!had || (own && had.updatedAt < t.updatedAt)) { await w.put('tasks', t); n++ } }
+    if (own) {
+      for (const r of list(f.basics)) { const id = text(r.id, 120), words = text(r.text, 80).trim(); if (id && words && !(await db.basics.get(id))) await w.put('basics', { id, text: words, order: num(r.order, now) }) }
+      for (const r of list(f.modules)) { const id = text(r.id, 20); if (moduleById(id) && !(await db.modules.get(id)) && (r.size === 'simple' || r.size === 'tucked')) await w.put('modules', { id, size: r.size, changedAt: num(r.changedAt, now) }) }
+    }
+    const p = { ...freshPrefs(), ...(await db.prefs.get('prefs')) }, look = own && isObj(f.prefs) && !p.welcomed ? readPrefs(f.prefs) : {}
+    if (!p.welcomed) await w.put('prefs', { ...p, ...look, welcomed: true })
+    return n
+  })
+}
+export async function deleteAll() { await db.transaction('rw', db.tables, async () => { for (const t of db.tables) await t.clear() }); forgetDevice(); clearNotice(); await init() }

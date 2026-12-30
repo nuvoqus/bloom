@@ -1,0 +1,162 @@
+export type Energy = 'low' | 'mid' | 'high'
+/** What the person says they want from today. */
+export type Intent = 'plan' | 'start' | 'focus' | 'create' | 'admin' | 'study' | 'catchup' | 'sort' | 'slow' | 'reflect'
+export type Attention = 'scattered' | 'steady' | 'focused'
+export type BlockId = 'due' | 'money' | 'meds' | 'checkin' | 'anchors' | 'basics' | 'budget' | 'capture' | 'study' | 'ideas' | 'small' | 'triage' | 'lately'
+export type BlockVariant = 'list' | 'cards' | 'single' | 'clock' | 'timeline' | 'recover'
+export interface Block { id: BlockId; variant: BlockVariant }
+export type AnchorView = 'auto' | 'cards' | 'single' | 'clock'
+export type StudyView = 'auto' | 'cards' | 'single' | 'timeline'
+export type TaskStatus = 'open' | 'done' | 'dropped'
+
+export interface Task {
+  id: string
+  title: string
+  /** One tiny first action, or null. */
+  step: string | null
+  note: string
+  /** The Life page it lives on. null = Inbox. */
+  areaId: string | null
+  status: TaskStatus
+  minutes: number
+  /** The local day it must be done by, or null. */
+  due: string | null
+  /** The local day it is an Anchor for. null = not an Anchor. */
+  anchorDate: string | null
+  /** Order among that day's Anchors. */
+  anchoredAt: number
+  createdAt: number
+  updatedAt: number
+  completedAt: number | null
+  /** The assignment this is a step of, or null. A step is an ordinary task, so every screen can use it. */
+  assessmentId: string | null
+  /** The day the plan hopes for. Soft: missing it is never shown as late. */
+  aim: string | null
+  /** Where the person got to, in their own words, and when they were last asked. */
+  leftOff: string
+  leftAt: number | null
+}
+
+/** A module of the degree. */
+export interface Course { id: string; name: string; term: string; credits: number | null; teacher: string; finished: boolean; createdAt: number; updatedAt: number }
+export interface Requirement { id: string; text: string; covered: boolean }
+export type AssessmentKind = 'coursework' | 'exam' | 'project'
+/** An assignment, exam or project. status 'done' = handed in. */
+export interface Assessment {
+  id: string; courseId: string | null; title: string; kind: AssessmentKind; due: string | null
+  /** Per cent of the module, and the mark out of 100. */
+  weight: number | null; grade: number | null
+  brief: string; rubric: Requirement[]; status: TaskStatus; createdAt: number; updatedAt: number; completedAt: number | null
+}
+/** Something at a set day. weekly repeats it on the same weekday, up to and including `until`. */
+export interface EventRow { id: string; title: string; date: string; start: string | null; end: string | null; weekly: boolean; until: string | null; courseId: string | null; note: string; createdAt: number; updatedAt: number }
+
+/** id is the local date. */
+export interface Day {
+  id: string
+  /** null = not chosen yet; treated as 'mid'. */
+  energy: Energy | null
+  budgetMinutes: number | null
+  survival: boolean
+  intent: Intent | null
+  /** What the person says, never a guess. null = not said. */
+  attention: Attention | null
+  /** Free minutes, and when they run out. After that they no longer count. */
+  freeMin: number | null
+  freeUntil: number | null
+  basicsDone: string[]
+}
+
+export interface Session {
+  id: string
+  taskId: string
+  startedAt: number
+  plannedMin: number
+  endsAt: number
+  /** Milliseconds left while paused, else null. */
+  leftMs: number | null
+  outcome: 'live' | 'done' | 'stopped'
+  endedAt: number | null
+  /** Minutes the timer really ran. Set when it ends. */
+  ranMin: number | null
+}
+
+export type ModuleSize = 'tucked' | 'simple'
+/** The saved state of one module. No row = as it came. */
+export interface ModuleRow { id: string; size: ModuleSize; changedAt: number }
+
+/** An answer to one offer. */
+export interface OfferRow { id: string; yes: boolean; value: string; previous: string; answeredOn: string }
+
+/** One line of the bare-essentials list. */
+export interface Basic { id: string; text: string; order: number }
+
+/** A link to a playlist or song, copied from a music app. */
+export interface MusicLink { id: string; url: string; name: string }
+/** A recording on this device. The sound itself is in the audio table, so screens stay quick. used = its words are in a text box or saved. */
+export interface VoiceRow { id: string; at: number; seconds: number; mime: string; used: boolean }
+export interface AudioRow { id: string; data: ArrayBuffer }
+
+export type Bleeding = 'none' | 'spotting' | 'light' | 'medium' | 'heavy'
+type Three = 1 | 2 | 3 | null
+/** One day of the health journal. id is the local date. null always means "not said", never zero. */
+export interface CheckIn { id: string; energy: Three; mood: Three; stress: Three; focus: Three; sleep: number | null; weight: number | null; food: Three; movement: number | null; bleeding: Bleeding | null; symptoms: Record<string, 1 | 2 | 3>; note: string; createdAt: number; updatedAt: number }
+export interface Med { id: string; name: string; dose: string; times: string[]; startedOn: string; stoppedOn: string | null; note: string; createdAt: number; updatedAt: number }
+/** A dose the person ticked. No row means it was not ticked, which is not the same as missed. */
+export interface Dose { id: string; medId: string; date: string; time: string; takenAt: number; createdAt: number; updatedAt: number }
+/** A result a clinician ordered, copied as it was written. Bloom never interprets it. */
+export interface LabResult { id: string; date: string; name: string; value: string; unit: string; range: string; source: string; createdAt: number; updatedAt: number }
+export interface Question { id: string; text: string; asked: boolean; answer: string; createdAt: number; updatedAt: number }
+/** What the health journal shows. Weight starts off. lighter = the person agreed that a low check-in may offer an easier day. */
+export interface HealthPrefs { symptoms: string[]; track: string[]; lighter: boolean; hushed: string[] }
+
+export type Currency = 'RWF' | 'UGX' | 'BIF' | 'KES' | 'TZS' | 'USD' | 'EUR' | 'GBP' | 'ZAR' | 'NGN' | 'GHS' | 'ETB' | 'CDF' | 'INR' | 'CAD' | 'AUD' | 'CHF' | 'AED' | 'CNY' | 'JPY'
+export type AccountKind = 'cash' | 'mobile' | 'bank' | 'savings' | 'debt'
+/** Amounts everywhere are whole numbers of the smallest unit (francs, cents). counted = what the person said was in it, on countedOn at countedAt; only later entries move it. A debt is below zero. */
+export interface Account { id: string; name: string; kind: AccountKind; currency: Currency; counted: number; countedOn: string; countedAt: number; closed: boolean; createdAt: number; updatedAt: number }
+export type Avoid = 'forgotten' | 'late' | 'double' | 'unused'
+/** What an entry said before someone changed it. */
+export interface Fix { at: number; amount: number; date: string; what: string }
+/** One movement of money. Out is below zero. gone = taken out by the person, kept as a record. review = from a bank file and not checked yet. pairId joins the two halves of a transfer. clearedAt = when a payment on its way went through. correct = a note of the difference found at a balance check; it never counts. */
+export interface Entry { id: string; accountId: string; date: string; amount: number; kind: 'spend' | 'income' | 'refund' | 'transfer' | 'correct'; what: string; category: string; pending: boolean; clearedAt: number | null; review: boolean; gone: boolean; pairId: string | null; billId: string | null; potId: string | null; oops: Avoid | null; key: string | null; fixes: Fix[]; createdAt: number; updatedAt: number }
+/** A bill, subscription or expected income. amount is above zero; 0 = it varies. seenOn = when a subscription was last looked at. */
+export interface Bill { id: string; name: string; kind: 'bill' | 'subscription' | 'income'; amount: number; currency: Currency; accountId: string | null; every: 'once' | 'week' | 'month' | 'quarter' | 'year'; next: string | null; day: number; category: string; seenOn: string; ended: boolean; createdAt: number; updatedAt: number }
+/** Money kept for something. apart = it already sits in a savings account. fun = for enjoying, no questions asked. */
+export interface Pot { id: string; name: string; fun: boolean; target: number | null; by: string | null; put: number; currency: Currency; apart: boolean; ended: boolean; createdAt: number; updatedAt: number }
+export interface Wish { id: string; name: string; price: number; currency: Currency; why: string; mood: Three; until: string | null; state: 'want' | 'bought' | 'gone'; createdAt: number; updatedAt: number }
+/** rates: how much of the main currency one unit is worth, where that came from and when. budgets are per month in the main currency. */
+export interface MoneyPrefs { currency: Currency; buffer: number; horizon: 'payday' | 'week' | 'month'; budgets: Record<string, number>; rates: Partial<Record<Currency, { rate: number; on: string; from: string }>>; hide: boolean; dateOn: string | null }
+
+export interface Prefs {
+  id: 'prefs'
+  welcomed: boolean
+  startedOn: string
+  lastOpenOn: string
+  timerMin: number
+  /** The person chose the timer length by hand, so no pattern may change it. */
+  timerByHand: boolean
+  nowTaskId: string | null
+  /** Blocks that always show on Today. */
+  pins: BlockId[]
+  /** A saved layout that no rule may change, or null. */
+  lockedLayout: Block[] | null
+  anchorView: AnchorView
+  studyView: StudyView
+  calendarView: 'week' | 'month'
+  /** How often Bloom may offer a change. */
+  offers: 'off' | 'seldom' | 'normal'
+  /** Looks are separate from how Bloom works. */
+  theme: 'cream' | 'lilac' | 'blossom' | 'mint' | 'sky'
+  mode: 'auto' | 'light' | 'dark'
+  calm: boolean
+  music: MusicLink[]
+  health: HealthPrefs
+  money: MoneyPrefs
+  /** The day a backup was last saved from this device, or null. */
+  backupOn: string | null
+}
+
+/** One line of what changed in the layout and why. */
+export interface HistoryRow { id: string; at: number; text: string }
+
+export interface Snapshot { history: HistoryRow[]; tasks: Task[]; days: Day[]; sessions: Session[]; modules: ModuleRow[]; offers: OfferRow[]; basics: Basic[]; prefs: Prefs; courses: Course[]; assessments: Assessment[]; events: EventRow[]; voice: VoiceRow[]; checkins: CheckIn[]; meds: Med[]; doses: Dose[]; results: LabResult[]; questions: Question[]; accounts: Account[]; entries: Entry[]; bills: Bill[]; pots: Pot[]; wishes: Wish[] }
