@@ -1,2 +1,2 @@
-# bloom
+# Bloom
 ADHD OS
