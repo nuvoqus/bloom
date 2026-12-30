@@ -96,7 +96,7 @@ test('I’m stuck always ends in something small', async ({ page }) => {
 
 test('reset: buttons, swipe and undo', async ({ page }) => {
   await begin(page); await page.getByRole('button', { name: 'Sunny' }).click(); for (const t of ['One', 'Two', 'Three']) await anchor(page, t)
-  await tab(page, 'Reset'); await page.getByRole('button', { name: 'Tomorrow' }).click(); await expect(page.getByRole('heading', { name: 'Two' })).toBeVisible(); await undo(page); await expect(page.getByRole('heading', { name: 'One' })).toBeVisible()
+  await tab(page, 'Reset'); await page.getByRole('button', { name: 'Tomorrow', exact: true }).click(); await expect(page.getByRole('heading', { name: 'Two' })).toBeVisible(); await undo(page); await expect(page.getByRole('heading', { name: 'One' })).toBeVisible()
   const swipe = async (dx: number, dy: number) => { const b = (await page.getByTestId('reset-card').boundingBox())!, x = b.x + b.width / 2, y = b.y + b.height / 2; await page.mouse.move(x, y); await page.mouse.down(); await page.mouse.move(x + dx, y + dy, { steps: 6 }); await page.mouse.up() }
   await swipe(30, 0); await expect(page.getByRole('heading', { name: 'One' })).toBeVisible()
   await swipe(150, 0); await expect(page.getByText('Moved to tomorrow')).toBeVisible(); await expect(page.getByRole('heading', { name: 'Two' })).toBeVisible()

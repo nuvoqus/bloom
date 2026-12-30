@@ -2,7 +2,7 @@ import type { AnchorView, Assessment, Attention, CheckIn, HealthPrefs, LabResult
 import { db, freshPrefs } from './db.ts'
 import { change, type Writer } from './change.ts'
 import { addDays, ymd } from './dates.ts'
-import { anchorsOn, blankDay, capOf, leftOf, NOTE_MAX, timerLength } from './day.ts'
+import { anchorsOn, blankDay, capOf, DECK, deckOf, leftOf, NOTE_MAX, timerLength } from './day.ts'
 import { blankCheckIn, doseId, isBlank } from './health.ts'
 import { blockById, INTENTS } from './compose.ts'
 import { moduleById } from './modules.ts'
@@ -74,8 +74,9 @@ export const setAnchor = (id: string, date = ymd(), now = Date.now()) => change(
   const t = await task(id); if (t.anchorDate === date && t.status !== 'dropped') return
   const r = await roomOn(date, id); if (r.full) throw new DayFull(r.cap)
   await w.put('tasks', { ...t, status: 'open', completedAt: null, anchorDate: date, anchoredAt: r.next(now), updatedAt: now })
+  await dealt(w, date, [id])
 })
-export const letWait = (id: string, now = Date.now()) => change('It can wait. It is in the Vault.', async (w) => w.put('tasks', { ...(await task(id)), anchorDate: null, updatedAt: now }))
+export const letWait = (id: string, now = Date.now()) => change('It can wait. It is in the Vault.', async (w) => { await w.put('tasks', { ...(await task(id)), anchorDate: null, updatedAt: now }); await dealt(w, ymd(now), [id]) })
 /** With more Anchors than the day holds, this one goes first. */
 export const keepFirst = (id: string, now = Date.now()) => change('Swapped', async (w) => {
   const t = await task(id), others = anchorsOn(await db.tasks.toArray(), t.anchorDate!)
@@ -103,9 +104,43 @@ export const keepTask = (id: string, now = Date.now()) => change('Kept for later
 export const toTomorrow = (id: string, now = Date.now()) => change((to: 'tomorrow' | 'vault') => (to === 'tomorrow' ? 'Moved to tomorrow' : 'Tomorrow is full, so it is in the Vault'), async (w) => {
   const t = await task(id), date = addDays(ymd(now), 1), r = await roomOn(date, id)
   await w.put('tasks', { ...t, anchorDate: r.full ? null : date, anchoredAt: r.next(now), updatedAt: now })
+  if (!r.full) await intoPlan(w, date, id)
   return r.full ? 'vault' : 'tomorrow'
 })
 export const allToVault = (ids: string[], now = Date.now()) => change('All back in the Vault', async (w) => { for (const id of ids) await w.put('tasks', { ...(await task(id)), anchorDate: null, updatedAt: now }) })
+
+// ---- the evening plan and the morning cards
+/** Marks cards as answered, if they are in that day's plan. */
+async function dealt(w: Writer, date: string, ids: string[]) { const d = await day(date), more = ids.filter((id) => d.plan.includes(id) && !d.dealt.includes(id)); if (more.length) await w.put('days', { ...d, dealt: [...d.dealt, ...more] }) }
+async function intoPlan(w: Writer, date: string, id: string) { const d = await day(date); await w.put('days', { ...d, plan: [...d.plan.filter((x) => x !== id), id], dealt: d.dealt.filter((x) => x !== id) }) }
+/** Picks a task for a day ahead. The first ones also take that day's Anchor places, so the calendar shows them. */
+export const planTask = (id: string, date: string, now = Date.now()) => change(null, async (w) => {
+  const t = await task(id), d = await day(date), waiting = deckOf(await db.tasks.toArray(), { ...d, survival: false })
+  if (waiting.some((x) => x.id === id)) return true
+  if (waiting.length >= DECK) return false
+  const r = await roomOn(date, id)
+  await w.put('tasks', { ...t, anchorDate: r.full ? null : date, anchoredAt: r.next(now), updatedAt: now })
+  await intoPlan(w, date, id); return true
+})
+export const unplanTask = (id: string, date: string, now = Date.now()) => change(null, async (w) => {
+  const t = await task(id), d = await day(date); if (t.anchorDate === date) await w.put('tasks', { ...t, anchorDate: null, updatedAt: now })
+  await w.put('days', { ...d, plan: d.plan.filter((x) => x !== id), dealt: d.dealt.filter((x) => x !== id) })
+})
+/** Swiped right: today's Anchor. Only cards already kept count towards the cap, never the ones still waiting. */
+export const keepCard = (id: string, now = Date.now()) => change('Yes to today', async (w) => {
+  const date = ymd(now), t = await task(id), d = await day(date), all = await db.tasks.toArray(), waiting = deckOf(all, d), kept = anchorsOn(all, date).filter((x) => x.id !== id && !waiting.some((y) => y.id === x.id)), cap = capOf(d)
+  if (kept.length >= cap) throw new DayFull(cap)
+  await w.put('tasks', { ...t, anchorDate: date, anchoredAt: Math.max(now, ...kept.map((x) => x.anchoredAt + 1)), updatedAt: now })
+  // One that was holding a place but is still undecided steps back if this one takes the last place.
+  const holding = anchorsOn(all, date).filter((x) => x.id !== id && waiting.some((y) => y.id === x.id))
+  for (const x of holding.slice(Math.max(0, cap - kept.length - 1))) await w.put('tasks', { ...x, anchorDate: null, updatedAt: now })
+  await dealt(w, date, [id])
+})
+/** Swiped left, or left over once the day is full: back to the Vault. A deadline still shows in Coming up. */
+export const passCards = (ids: string[], now = Date.now()) => change(ids.length === 1 ? 'Not today. It is in the Vault.' : 'The rest can wait. They are in the Vault.', async (w) => {
+  for (const id of ids) { const t = await task(id); if (t.anchorDate !== null) await w.put('tasks', { ...t, anchorDate: null, updatedAt: now }) }
+  await dealt(w, ymd(now), ids)
+})
 
 // ---- the day
 export const setEnergy = (energy: Energy, date = ymd()) => change(null, async (w) => w.put('days', { ...(await day(date)), energy, budgetMinutes: null, survival: false }))

@@ -65,6 +65,9 @@ export interface Day {
   freeMin: number | null
   freeUntil: number | null
   basicsDone: string[]
+  /** Tasks picked for this day the evening before, as cards to go through. dealt = the ones already answered. */
+  plan: string[]
+  dealt: string[]
 }
 
 export interface Session {

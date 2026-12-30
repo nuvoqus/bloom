@@ -18,6 +18,7 @@ import { Sticker, type StickerName } from './stickers.tsx'
 import { Calendar, EventSheet, SearchSheet } from './screens/Calendar.tsx'
 import { AssessmentSheet, CourseSheet, NewAssessmentSheet } from './screens/Study.tsx'
 import { Now } from './screens/Now.tsx'
+import { PlanSheet } from './screens/Deck.tsx'
 import { Reset } from './screens/Reset.tsx'
 import { FitsSheet, PageSheet, PickSheet, StuckSheet, SupportSheet, TaskSheet, Welcome } from './screens/Sheets.tsx'
 import { Today } from './screens/Today.tsx'
@@ -61,7 +62,7 @@ export function App() {
       </nav>
       <main ref={main} className="mx-auto flex max-w-xl flex-col gap-5 px-5 pt-[calc(22px+env(safe-area-inset-top))] pb-[calc(170px+env(safe-area-inset-bottom))] lg:pb-24"><Screen />{player && <MusicDock key={player.id} link={player} />}</main>
       {sheet?.kind === 'stuck' && <StuckSheet />}{sheet?.kind === 'fits' && <FitsSheet />}{sheet?.kind === 'pick' && <PickSheet to={sheet.for} />}{sheet?.kind === 'task' && <TaskSheet key={sheet.id} id={sheet.id} />}{sheet?.kind === 'page' && <PageSheet id={sheet.id} />}
-      {sheet?.kind === 'assessment' && (sheet.id ? <AssessmentSheet key={sheet.id} id={sheet.id} /> : <NewAssessmentSheet courseId={sheet.courseId} />)}{sheet?.kind === 'course' && <CourseSheet key={sheet.id} id={sheet.id} />}{sheet?.kind === 'event' && <EventSheet key={sheet.id} id={sheet.id} date={sheet.date} courseId={sheet.courseId} />}{sheet?.kind === 'search' && <SearchSheet />}{sheet?.kind === 'spend' && <SpendSheet key={sheet.id} id={sheet.id} />}
+      {sheet?.kind === 'assessment' && (sheet.id ? <AssessmentSheet key={sheet.id} id={sheet.id} /> : <NewAssessmentSheet courseId={sheet.courseId} />)}{sheet?.kind === 'course' && <CourseSheet key={sheet.id} id={sheet.id} />}{sheet?.kind === 'event' && <EventSheet key={sheet.id} id={sheet.id} date={sheet.date} courseId={sheet.courseId} />}{sheet?.kind === 'search' && <SearchSheet />}{sheet?.kind === 'plan' && <PlanSheet />}{sheet?.kind === 'spend' && <SpendSheet key={sheet.id} id={sheet.id} />}
       {help && <SupportSheet onClose={() => setHelp(null)} onOther={() => { const r = help.retry; setHelp(null); r() }} />}
       {!sheet && <Toast />}
     </BloomContext>
