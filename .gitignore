@@ -1,0 +1,7 @@
+
+# Kept out of this public repository: planning notes, backups and packages
+docs/
+CLAUDE.md
+AGENTS.md
+backups/
+*.zip
