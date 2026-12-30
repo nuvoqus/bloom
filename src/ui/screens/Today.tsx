@@ -33,6 +33,7 @@ export function Today() {
         <button className="btn btn-soft" onClick={() => open({ kind: 'stuck' })}>I’m stuck</button>
       </header>
 
+      <div className="columns"><div>
       {(awayDays >= 3 || left) && !day.survival && (
         <section className="card flex items-center gap-3">
           <Sticker name="flower" size={52} tilt={-6} className="decor" />
@@ -53,18 +54,18 @@ export function Today() {
           <div className="mt-2.5 flex gap-2.5">
             {weather.map((w) => (
               <button key={w.value} aria-pressed={day.energy === w.value} onClick={() => run(act.setEnergy(w.value))}
-                className={`flex min-h-24 flex-1 flex-col items-center justify-center rounded-[22px] border-3 bg-card p-1 font-extrabold ${day.energy === w.value ? 'border-accent' : 'border-transparent'}`}>
-                <Sticker name={w.sticker} size={54} />{w.label}
+                className={`flex flex-1 items-center justify-center rounded-[22px] border-3 bg-card p-1 font-extrabold ${day.energy ? 'min-h-13 gap-1' : 'min-h-24 flex-col'} ${day.energy === w.value ? 'border-accent' : 'border-transparent'}`}>
+                <Sticker name={w.sticker} size={day.energy ? 28 : 54} />{w.label}
               </button>
             ))}
           </div>
           <label className="mt-3 flex items-center gap-3"><span className="flex-none">I want to</span>
             <select className="field font-extrabold" value={day.intent ?? 'plan'} onChange={(e) => run(act.setIntent(e.target.value as Intent))}>{INTENTS.map((i) => <option key={i.id} value={i.id}>{i.label.replace('Help me start', 'Get help starting')}</option>)}</select></label>
-          <RightNow />
-          <button className="btn-text -ml-2.5" onClick={() => run(act.setSurvival(true))}>Just surviving today</button>
+          <div className="flex flex-wrap items-start justify-between"><RightNow /><button className="btn-text -mx-2.5" onClick={() => run(act.setSurvival(true))}>Just surviving today</button></div>
         </section>
       )}
 
+      </div><div>
       {shape.workspace.blocks.map((b) => { const View = views[b.id]; return <div key={b.id} data-block={b.id} data-variant={b.variant}><View variant={b.variant} /></div> })}
 
       {new Date(now).getHours() >= 16 && !day.survival && <PlanAhead />}
@@ -76,6 +77,7 @@ export function Today() {
         </section>
       )}
       <p className="text-center text-[15px] text-soft">Showing {shape.workspace.why}. <button className="min-h-11 font-extrabold text-ink underline underline-offset-4" onClick={() => open({ kind: 'fits' })}>Change how it fits</button></p>
+      </div></div>
     </>
   )
 }
@@ -111,8 +113,8 @@ function RightNow() {
   const { day, now } = useBloom(), free = freeNow(day, now)
   const said = [day.attention && `${day.attention} attention`, free && `free until ${clock(day.freeUntil!)}`].filter(Boolean).join(', ')
   return (
-    <details>
-      <summary className="btn-text -ml-2.5 inline-flex cursor-pointer items-center">Right now{said ? `: ${said}` : ': attention and free time'}</summary>
+    <details className="open:w-full">
+      <summary className="btn-text -ml-2.5 inline-flex cursor-pointer items-center">{said ? `Right now: ${said}` : 'Attention and time'}</summary>
       <div className="mt-1 mb-2 flex flex-col gap-4">
         <Choice<Attention | ''> label="My attention is" value={day.attention ?? ''} options={[{ value: 'scattered', label: 'Scattered' }, { value: 'steady', label: 'Steady' }, { value: 'focused', label: 'Focused' }]} onPick={(v) => run(act.setAttention(v === day.attention ? null : v || null))} />
         <Choice label="I have" value={free ?? 0} options={[{ value: 0, label: 'No set time' }, ...[10, 20, 30, 60].map((n) => ({ value: n, label: `${n} minutes` }))]} onPick={(n) => run(act.setFree(n || null))} />
@@ -154,7 +156,7 @@ function Anchors({ variant }: { variant: BlockVariant }) {
       {deck.length > 0 && <p className="text-[15px] text-soft">Still in your cards above: {deck.map((t) => t.title).join(', ')}</p>}
       {variant === 'clock' && todo.length > 0 && <p className="text-[15px] text-soft">If you begin now, one after the other:</p>}
       <ul className="mt-2.5 flex flex-col gap-2.5">
-        {(single ? [first!] : active).map((t) => <Anchor key={t.id} t={t} prize={prizes[active.indexOf(t) % 3]!} big={single} side={variant === 'clock' ? times.get(t.id) : undefined} />)}
+        {(single ? [first!] : active).map((t) => <Anchor key={t.id} t={t} prize={prizes[active.indexOf(t) % 3]!} big={single} first={t === first} side={variant === 'clock' ? times.get(t.id) : undefined} />)}
         {!single && Array.from({ length: Math.max(0, cap - all.length) }, (_, i) => (
           <li key={`free-${i}`}><button onClick={() => open({ kind: 'pick', for: 'today' })} className="flex min-h-[74px] w-full items-center gap-3 rounded-[22px] border-2 border-dashed border-line px-3 text-left font-extrabold"><span aria-hidden="true" className="grid h-[54px] w-[54px] place-items-center text-3xl">+</span>Pick an anchor</button></li>
         ))}
@@ -175,14 +177,14 @@ function Anchors({ variant }: { variant: BlockVariant }) {
   )
 }
 
-function Anchor({ t, prize, big, side }: { t: Task; prize: StickerName; big?: boolean; side?: string }) {
+function Anchor({ t, prize, big, side, first }: { t: Task; prize: StickerName; big?: boolean; side?: string; first?: boolean }) {
   const { open, go } = useBloom(), done = t.status === 'done'
   return (
     <li className="flex min-h-[74px] items-center gap-2 rounded-[22px] bg-card py-2 pr-2 pl-2.5">
       <button aria-label={done ? `${t.title} is done. Open it again` : `Finish ${t.title}`} aria-pressed={done} onClick={() => run(done ? act.reopen(t.id) : act.complete(t.id))}
         className={`grid h-[54px] w-[54px] flex-none place-items-center rounded-full ${done ? '' : 'border-2 border-dashed border-line'}`}>{done && <Sticker name={prize} size={54} tilt={-6} className="pop" />}</button>
       <button className="min-h-11 min-w-0 flex-1 rounded-xl px-1 text-left" onClick={() => open({ kind: 'task', id: t.id })}><span className={`block break-words ${big ? 'font-title text-[22px] leading-tight' : 'font-extrabold'}`}>{t.title}</span>{big && t.step && <span className="block">First: {t.step}</span>}<span className="block text-[15px] text-soft">{done ? 'Done' : side ?? minutes(t.minutes)}</span></button>
-      {!done && <button className="btn btn-main flex-none" aria-label={`Start ${t.title}`} onClick={() => run(act.chooseNow(t.id)).then((ok) => ok && go('now'))}>Start</button>}
+      {!done && <button className={`btn flex-none ${first ? 'btn-main' : 'btn-soft'}`} aria-label={`Start ${t.title}`} onClick={() => run(act.chooseNow(t.id)).then((ok) => ok && go('now'))}>Start</button>}
     </li>
   )
 }

@@ -20,19 +20,22 @@ export function Vault() {
   return (
     <>
       <header className="flex items-center justify-between gap-2"><h1 className="text-[34px]">Vault</h1><button className="btn btn-soft" onClick={() => open({ kind: 'stuck' })}>I’m stuck</button></header>
+      <div className="columns"><div>
       <button className="btn btn-soft self-start" onClick={() => open({ kind: 'search' })}>Search everything</button>
       <Capture label="Add a thought" placeholder="What’s on your mind?" button="Save" />
       <section aria-labelledby="inbox"><h2 id="inbox" className="text-xl">Inbox</h2>
-        {inbox.length ? <ul className="card mt-2 divide-y divide-rest py-1">{inbox.map((t) => <TaskRow key={t.id} t={t} side={t.due ? dueText(t.due, today) : undefined} />)}</ul> : <p className="mt-1 text-soft">Empty. Anything you save lands here first.</p>}
+        {inbox.length ? <ul className="card mt-2 divide-y divide-rest py-1">{inbox.map((t) => <TaskRow key={t.id} t={t} side={t.due ? dueText(t.due, today) : t.anchorDate === today ? 'Today' : ''} />)}</ul> : <p className="mt-1 text-soft">Empty. Anything you save lands here first.</p>}
       </section>
       <VoiceNotes />
-      <section aria-labelledby="pages"><h2 id="pages" className="text-xl">Life pages</h2><div className="mt-2 grid grid-cols-2 gap-2.5 sm:grid-cols-3">{shape.pages.map((m) => <PageTile key={m.id} m={m} onClick={() => open({ kind: 'page', id: m.id })} />)}</div></section>
+      </div><div>
+      <section aria-labelledby="pages"><h2 id="pages" className="text-xl">Life pages</h2><div className="mt-2 grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-2">{shape.pages.map((m) => <PageTile key={m.id} m={m} onClick={() => open({ kind: 'page', id: m.id })} />)}</div></section>
       {shape.waiting.length > 0 && !shape.quiet && (
         <details className="group"><summary className="btn-text -ml-2.5 inline-flex cursor-pointer items-center">More pages, when you need them</summary>
           <ul className="card mt-2 divide-y divide-rest py-1">{shape.waiting.map((m) => <li key={m.id} className="flex items-center gap-3 py-2"><Sticker name={m.sticker} size={44} /><span className="flex-1"><span className="block font-extrabold">{m.name}</span><span className="block text-[15px] text-soft">{m.about}</span></span><button className="btn btn-soft" aria-label={`Open ${m.name}`} onClick={() => run(setModule(m.id, true))}>Open</button></li>)}</ul>
         </details>
       )}
       <button className="btn-text -ml-2.5 self-start" onClick={() => open({ kind: 'fits' })}>How Bloom fits you</button>
+      </div></div>
     </>
   )
 }

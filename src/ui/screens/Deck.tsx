@@ -49,7 +49,7 @@ export function MorningCards() {
 /** The way in to planning, with what is picked so far. */
 export function PlanAhead() {
   const { snap, today, now, open } = useBloom(), date = ahead(today, now), n = deckOf(snap.tasks, { ...(snap.days.find((d) => d.id === date) ?? blankDay(date)), survival: false }).length
-  return <button className="btn btn-main self-center" onClick={() => open({ kind: 'plan' })}>{date === today ? 'Plan the day ahead' : 'Plan tomorrow'}{n ? ` (${n} picked)` : ''}</button>
+  return <button className="btn btn-soft self-center" onClick={() => open({ kind: 'plan' })}>{date === today ? 'Plan the day ahead' : 'Plan tomorrow'}{n ? ` (${n} picked)` : ''}</button>
 }
 
 /** Up to five cards for the day ahead. Choosing between them waits for the morning. */

@@ -47,12 +47,6 @@ export function TaskSheet({ id }: { id: string }) {
       {t.assessmentId && snap.assessments.some((a) => a.id === t.assessmentId) && <button className="btn-text -mt-3 -ml-2.5 self-start text-left" onClick={() => void save().then(() => open({ kind: 'assessment', id: t.assessmentId }))}>A step of {snap.assessments.find((a) => a.id === t.assessmentId)!.title}</button>}
       {t.leftOff && <p className="rounded-2xl bg-rest px-3 py-2 break-words"><span className="block text-[15px] text-soft">Where you left off</span>{t.leftOff}</p>}
       <label className="flex flex-col gap-1.5"><span className="font-title text-lg">What is it?</span><input className="field" value={title} maxLength={200} onChange={(e) => setTitle(e.target.value)} /></label>
-      <label className="flex flex-col gap-1.5"><span className="font-title text-lg">First tiny step</span><input className="field" value={step} maxLength={200} placeholder="Put one cup in the sink" onChange={(e) => setStep(e.target.value)} /></label>
-      <Choice label="About how long?" value={t.minutes} options={sizes.sort((a, b) => a - b).map((v) => ({ value: v, label: minutes(v) }))} onPick={(v) => run(act.editTask(id, { minutes: v }))} />
-      <label className="flex flex-col gap-1.5"><span className="font-title text-lg">Must it be done by a day?</span><input type="date" className="field" value={t.due ?? ''} onChange={(e) => run(act.editTask(id, { due: e.target.value || null }))} /></label>
-      {t.assessmentId ? <label className="flex flex-col gap-1.5"><span className="font-title text-lg">Hoping to do it on</span><input type="date" className="field" value={t.aim ?? ''} onChange={(e) => run(act.editTask(id, { aim: e.target.value || null }))} /></label> :
-      <Choice label="Which page?" value={t.areaId ?? ''} options={[{ value: '', label: 'Inbox' }, ...MODULES.filter((m) => m.kind === 'page').map((m) => ({ value: m.id, label: m.name }))]} onPick={(v) => run(act.editTask(id, { areaId: v || null }))} />}
-      <label className="flex flex-col gap-1.5"><span className="font-title text-lg">Notes</span><textarea className="field" rows={2} value={note} maxLength={NOTE_MAX} onChange={(e) => setNote(e.target.value)} /></label>
       <div className="flex flex-wrap gap-2.5">
         {t.status === 'open' ? <>
           <button className="btn btn-main" onClick={() => void then(() => act.chooseNow(id))().then(() => go('now'))}>Start this</button>
@@ -60,6 +54,12 @@ export function TaskSheet({ id }: { id: string }) {
           <button className="btn btn-soft" onClick={then(() => act.complete(id))}>Done</button><button className="btn-text" onClick={then(() => act.drop(id))}>Let it go</button>
         </> : <button className="btn btn-soft" onClick={then(() => act.reopen(id))}>Open it again</button>}
       </div>
+      <label className="flex flex-col gap-1.5"><span className="font-title text-lg">First tiny step</span><input className="field" value={step} maxLength={200} placeholder="Put one cup in the sink" onChange={(e) => setStep(e.target.value)} /></label>
+      <Choice label="About how long?" value={t.minutes} options={sizes.sort((a, b) => a - b).map((v) => ({ value: v, label: minutes(v) }))} onPick={(v) => run(act.editTask(id, { minutes: v }))} />
+      <label className="flex flex-col gap-1.5"><span className="font-title text-lg">Must it be done by a day?</span><input type="date" className="field" value={t.due ?? ''} onChange={(e) => run(act.editTask(id, { due: e.target.value || null }))} /></label>
+      {t.assessmentId ? <label className="flex flex-col gap-1.5"><span className="font-title text-lg">Hoping to do it on</span><input type="date" className="field" value={t.aim ?? ''} onChange={(e) => run(act.editTask(id, { aim: e.target.value || null }))} /></label> :
+      <label className="flex flex-col gap-1.5"><span className="font-title text-lg">Which page?</span><select className="field" value={t.areaId ?? ''} onChange={(e) => run(act.editTask(id, { areaId: e.target.value || null }))}><option value="">Inbox</option>{MODULES.filter((m) => m.kind === 'page').map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}</select></label>}
+      <label className="flex flex-col gap-1.5"><span className="font-title text-lg">Notes</span><textarea className="field" rows={2} value={note} maxLength={NOTE_MAX} onChange={(e) => setNote(e.target.value)} /></label>
     </Dialog>
   )
 }
