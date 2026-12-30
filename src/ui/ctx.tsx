@@ -9,7 +9,7 @@ import { DayFull } from '../core/actions.ts'
 import { say } from '../core/change.ts'
 
 export type Tab = 'today' | 'now' | 'calendar' | 'vault' | 'reset'
-export type Sheet = { kind: 'stuck' } | { kind: 'fits' } | { kind: 'pick'; for: 'today' | 'now' } | { kind: 'task'; id: string } | { kind: 'page'; id: string } | { kind: 'assessment'; id: string | null; courseId?: string } | { kind: 'course'; id: string | null } | { kind: 'event'; id: string | null; date?: string; courseId?: string } | { kind: 'search' } | { kind: 'spend'; id: string | null } | null
+export type Sheet = { kind: 'stuck' } | { kind: 'fits' } | { kind: 'pick'; for: 'today' | 'now' } | { kind: 'task'; id: string } | { kind: 'page'; id: string } | { kind: 'assessment'; id: string | null; courseId?: string } | { kind: 'course'; id: string | null } | { kind: 'event'; id: string | null; date?: string; courseId?: string } | { kind: 'search' } | { kind: 'plan' } | { kind: 'spend'; id: string | null } | null
 export interface Ctx {
   snap: Snapshot; today: string; now: number; day: Day; shape: Shape; live: Session | undefined; nowTask: Task | undefined
   awayDays: number; tab: Tab; go: (t: Tab) => void; sheet: Sheet; open: (s: Sheet) => void

@@ -2,7 +2,7 @@
 import { useState, type ReactNode } from 'react'
 import type { Attention, BlockId, BlockVariant, Energy, Intent, Task } from '../../core/types.ts'
 import { dueSoon, fits, INTENTS, toSort } from '../../core/compose.ts'
-import { anchorsOn, budgetOf, capOf, freeNow, splitAnchors } from '../../core/day.ts'
+import { anchorsOn, budgetOf, capOf, deckOf, freeNow, splitAnchors } from '../../core/day.ts'
 import * as act from '../../core/actions.ts'
 import { fromYmd } from '../../core/dates.ts'
 import { clock, minutes, run, useBloom } from '../ctx.tsx'
@@ -13,6 +13,7 @@ import { StudyBlock } from './Study.tsx'
 import { TaskRow } from './Vault.tsx'
 import { MoneyToday } from './Money.tsx'
 import { CheckInBlock, MedsToday } from './Health.tsx'
+import { MorningCards, PlanAhead } from './Deck.tsx'
 import { Sticker, type StickerName } from '../stickers.tsx'
 
 const weather: { value: Energy; label: string; sticker: StickerName }[] = [{ value: 'low', label: 'Misty', sticker: 'mist' }, { value: 'mid', label: 'Cloudy', sticker: 'cloud' }, { value: 'high', label: 'Sunny', sticker: 'sun' }]
@@ -39,6 +40,8 @@ export function Today() {
         </section>
       )}
 
+      <MorningCards />
+
       {day.survival ? (
         <section className="card flex flex-wrap items-center gap-x-3" aria-labelledby="survival">
           <Sticker name="mist" size={64} tilt={-4} /><div className="flex-1"><h2 id="survival" className="text-xl">Survival mode</h2><p className="text-soft">Only the essentials, until midnight.</p></div>
@@ -63,6 +66,8 @@ export function Today() {
       )}
 
       {shape.workspace.blocks.map((b) => { const View = views[b.id]; return <div key={b.id} data-block={b.id} data-variant={b.variant}><View variant={b.variant} /></div> })}
+
+      {new Date(now).getHours() >= 16 && !day.survival && <PlanAhead />}
 
       {shape.offer && (
         <section className="card" aria-labelledby="offer">
@@ -118,15 +123,15 @@ function RightNow() {
 function Lately() { const { snap, now } = useBloom(), list = snap.tasks.filter((t) => t.status === 'done' && now - (t.completedAt ?? 0) < 7 * 86_400_000).sort((a, b) => b.completedAt! - a.completedAt!).slice(0, 12); return <section aria-label="Finished lately"><Title>Finished lately</Title>{list.length ? <Rows list={list} side={(t) => new Date(t.completedAt!).toLocaleDateString('en-GB', { weekday: 'short' })} /> : <p className="mt-1 text-soft">Rest counts too. Finished things will gather here.</p>}</section> }
 
 function Budget() {
-  const { snap, today, day } = useBloom(), active = splitAnchors(anchorsOn(snap.tasks, today), capOf(day)).active
+  const { snap, today, day } = useBloom(), deck = deckOf(snap.tasks, day), active = splitAnchors(anchorsOn(snap.tasks, today).filter((t) => !deck.includes(t)), capOf(day)).active
   const planned = active.reduce((n, t) => n + t.minutes, 0), room = budgetOf(day)
   return (
     <section aria-label="Time today">
-      <div className="flex items-center justify-between gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-x-2">
         <p>{minutes(planned)} planned</p>
         <div className="flex items-center">
           <button aria-label="15 minutes less room" disabled={room <= 15} className="btn-text min-w-11 text-xl no-underline" onClick={() => run(act.setBudget(room - 15))}>−</button>
-          <p className="text-soft">room for {minutes(room)}</p>
+          <p className="whitespace-nowrap text-soft">room for {minutes(room)}</p>
           <button aria-label="15 minutes more room" className="btn-text min-w-11 text-xl no-underline" onClick={() => run(act.setBudget(room + 15))}>+</button>
         </div>
       </div>
@@ -139,13 +144,14 @@ function Budget() {
 }
 
 function Anchors({ variant }: { variant: BlockVariant }) {
-  const { snap, today, now, day, live, open } = useBloom(), cap = capOf(day), all = anchorsOn(snap.tasks, today), { active, waiting } = splitAnchors(all, cap)
+  const { snap, today, now, day, live, open } = useBloom(), cap = capOf(day), all = anchorsOn(snap.tasks, today), deck = deckOf(snap.tasks, day), { active, waiting } = splitAnchors(all.filter((t) => !deck.includes(t)), cap)
   const todo = active.filter((t) => t.status === 'open'), single = variant === 'single' && todo.length > 0, first = todo[0]
   let at = live && live.taskId === first?.id && live.leftMs === null ? live.startedAt : now
   const times = new Map(todo.map((t) => { const from = at; at += t.minutes * 60_000; return [t.id, `${clock(from)} to ${clock(at)}`] }))
   return (
     <section aria-labelledby="anchors">
       <h2 id="anchors" className="text-xl">{day.survival ? 'One thing that can’t wait, if any' : single ? 'Just this one' : cap === 1 ? 'One anchor is plenty' : `Up to ${cap === 2 ? 'two' : 'three'} anchors`}</h2>
+      {deck.length > 0 && <p className="text-[15px] text-soft">Still in your cards above: {deck.map((t) => t.title).join(', ')}</p>}
       {variant === 'clock' && todo.length > 0 && <p className="text-[15px] text-soft">If you begin now, one after the other:</p>}
       <ul className="mt-2.5 flex flex-col gap-2.5">
         {(single ? [first!] : active).map((t) => <Anchor key={t.id} t={t} prize={prizes[active.indexOf(t) % 3]!} big={single} side={variant === 'clock' ? times.get(t.id) : undefined} />)}

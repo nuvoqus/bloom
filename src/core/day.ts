@@ -10,7 +10,7 @@ export function dueText(due: string, today: string): string {
   return n < 0 ? `Was due ${day}` : `Due ${day}`
 }
 
-export const blankDay = (id: string): Day => ({ id, energy: null, budgetMinutes: null, survival: false, intent: null, attention: null, freeMin: null, freeUntil: null, basicsDone: [] })
+export const blankDay = (id: string): Day => ({ id, energy: null, budgetMinutes: null, survival: false, intent: null, attention: null, freeMin: null, freeUntil: null, basicsDone: [], plan: [], dealt: [] })
 /** The free time the person gave, until it has passed. */
 export const freeNow = (d: Day, now: number): number | null => (d.freeMin && d.freeUntil && d.freeUntil > now ? d.freeMin : null)
 export const energyOf = (d: Day | undefined): Energy => d?.energy ?? 'mid'
@@ -22,6 +22,10 @@ export const budgetOf = (d: Day | undefined): number => d?.budgetMinutes ?? { lo
 export const anchorsOn = (tasks: Task[], date: string) =>
   tasks.filter((t) => t.anchorDate === date && t.status !== 'dropped').sort((a, b) => a.anchoredAt - b.anchoredAt || a.id.localeCompare(b.id))
 
+/** The most cards one evening's plan holds. More than a day fits, so the morning is a real choice. */
+export const DECK = 5
+/** Planned cards still waiting for an answer today. Survival mode deals none. */
+export const deckOf = (tasks: Task[], d: Day): Task[] => d.survival ? [] : d.plan.filter((id) => !d.dealt.includes(id)).flatMap((id) => tasks.find((t) => t.id === id && t.status === 'open' && (t.anchorDate === null || t.anchorDate <= d.id)) ?? [])
 /** After the weather drops there can be more Anchors than the day holds. Finished ones keep their place; the rest can wait. */
 export function splitAnchors(anchors: Task[], cap: number): { active: Task[]; waiting: Task[] } {
   const done = anchors.filter((t) => t.status === 'done').length
