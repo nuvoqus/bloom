@@ -25,7 +25,7 @@ export const when = (i: Item, today: string) => (i.kind === 'event' ? `${i.date 
 export function Calendar() {
   const { snap, today, open } = useBloom(), [day, setDay] = useState(today), view = snap.prefs.calendarView, d = fromYmd(day)
   const monday = (x: string) => addDays(x, -((fromYmd(x).getDay() + 6) % 7)), first = ymd(new Date(d.getFullYear(), d.getMonth(), 1, 12)), last = ymd(new Date(d.getFullYear(), d.getMonth() + 1, 0, 12))
-  const week = Array.from({ length: 7 }, (_, i) => addDays(monday(day), i)), grid: string[] = []
+  const week = Array.from({ length: 7 }, (_, i) => addDays(monday(day), i)), before = week.includes(today) ? week.filter((x) => x < today) : [], grid: string[] = []
   for (let x = monday(first); x <= last || grid.length % 7; x = addDays(x, 1)) grid.push(x)
   const move = (n: number) => setDay(view === 'week' ? addDays(day, 7 * n) : n > 0 ? addMonth(first) : ymd(new Date(d.getFullYear(), d.getMonth() - 1, 1, 12)))
   const heading = view === 'month' ? d.toLocaleDateString('en-GB', { month: 'long', year: 'numeric' }) : `${fromYmd(week[0]!).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })} to ${fromYmd(week[6]!).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}`
@@ -39,15 +39,18 @@ export function Calendar() {
       <header className="flex items-center justify-between gap-2"><h1 className="text-[34px]">Calendar</h1><button className="btn btn-soft" onClick={() => open({ kind: 'search' })}>Search</button></header>
       <Choice label="Show" value={view} options={[{ value: 'week', label: 'Week' }, { value: 'month', label: 'Month' }]} onPick={(v) => run(act.setCalendarView(v))} />
       <div className="flex items-center justify-between gap-1"><h2 className="text-xl" aria-live="polite">{heading}</h2><div className="flex flex-none"><button className="btn-text min-w-11 text-xl no-underline" aria-label={`${view === 'week' ? 'Week' : 'Month'} before`} onClick={() => move(-1)}>‹</button><button className="btn-text" onClick={() => setDay(today)}>Today</button><button className="btn-text min-w-11 text-xl no-underline" aria-label={`${view === 'week' ? 'Week' : 'Month'} after`} onClick={() => move(1)}>›</button></div></div>
-      {view === 'week' ? <div className="flex flex-col gap-3">{week.map((x) => oneDay(x))}</div> : <>
-        <div className="card px-2">
+      {view === 'week' ? <>
+        {before.length > 0 && <details><summary className="btn-text -ml-2.5 inline-flex cursor-pointer items-center">Earlier this week</summary><div className="mt-1 flex flex-col gap-3">{before.map((x) => oneDay(x))}</div></details>}
+        <div className="grid gap-3 lg:grid-cols-2 lg:gap-x-10">{week.filter((x) => !before.includes(x)).map((x) => oneDay(x))}</div>
+      </> : <div className="columns">
+        <div><div className="card px-2">
           <div aria-hidden="true" className="grid grid-cols-7 text-center text-[15px] text-soft">{['M', 'T', 'W', 'T', 'F', 'S', 'S'].map((x, i) => <span key={i}>{x}</span>)}</div>
           <div className="grid grid-cols-7">{grid.map((x) => { const items = itemsOn(snap, x), on = x === day; return (
             <button key={x} aria-pressed={on} aria-label={`${fromYmd(x).toLocaleDateString('en-GB', { day: 'numeric', month: 'long' })}${x === today ? ', today' : ''}, ${items.length === 1 ? '1 thing' : `${items.length} things`}`} onClick={() => setDay(x)}
               className={`flex min-h-13 flex-col items-center gap-1 rounded-2xl pt-2 ${on ? 'btn-on' : x === today ? 'font-extrabold ring-2 ring-line ring-inset' : x.slice(0, 7) !== day.slice(0, 7) ? 'text-soft' : ''}`}>{Number(x.slice(8))}<span className="flex h-2 gap-0.5">{items.slice(0, 3).map((i) => <span key={`${i.kind}${i.id}`} className="h-2 w-2 rounded-full" style={{ background: color[i.kind] }} />)}</span></button>) })}</div>
-        </div>
-        {oneDay(day, fromYmd(day).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' }))}
-      </>}
+        </div></div>
+        <div>{oneDay(day, fromYmd(day).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' }))}</div>
+      </div>}
       <p className="text-[15px] text-soft">Planned steps are only a plan. Moving or missing one is fine.</p>
     </>
   )
