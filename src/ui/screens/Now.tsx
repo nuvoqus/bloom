@@ -1,0 +1,84 @@
+'use client'
+import { useEffect, useRef, useState } from 'react'
+import * as act from '../../core/actions.ts'
+import { leftOf, TIMER_MAX } from '../../core/day.ts'
+import { shrink } from '../../steps/shrink.ts'
+import { clock, run, useBloom } from '../ctx.tsx'
+import { lastNote } from '../../core/study.ts'
+import { Music } from '../Music.tsx'
+import { Capture, Choice } from '../parts.tsx'
+import { Sticker } from '../stickers.tsx'
+import { LeaveNote } from './Study.tsx'
+
+export function Now() {
+  const { snap, now, live, nowTask: t, shape, open } = useBloom(), [said, say] = useState('')
+  const [timing, setTiming] = useState(false)
+  if (!t) return (
+    <>
+      <Head /><LeaveNote />
+      <div className="flex flex-col items-center gap-4 pt-10 text-center"><Sticker name="sun" size={150} className="decor" /><h2 className="text-2xl">What would you like to start?</h2><p className="text-soft">Pick one. Everything else can wait.</p><button className="btn btn-main" onClick={() => open({ kind: 'pick', for: 'now' })}>Pick one thing</button></div>
+      {shape.music && <Music />}
+    </>
+  )
+  const min = snap.prefs.timerMin, left = live ? leftOf(live, now) : min * 60_000, over = !!live && left === 0, paused = !!live && live.leftMs !== null && !over
+  const before = t.leftOff || (t.assessmentId ? lastNote(snap.tasks, t.assessmentId)?.leftOff : '')
+  const deg = live ? (left / (live.plannedMin * 60_000)) * 360 : 360, sec = Math.ceil(left / 1000)
+  const smaller = () => {
+    const r = shrink(t.title, t.step ? 'smaller' : 'normal', t.step ?? undefined)
+    if (r.result === 'step') { say(r.step === t.step ? 'That is as small as it gets.' : ''); void run(act.editTask(t.id, { step: r.step })) }
+    else { say(r.result === 'medical' ? 'Changes to medicine are best made with a doctor or pharmacist, so there’s no step here.' : 'What is the very first thing your hands would do? Write that as the step.'); if (r.result === 'manual') open({ kind: 'task', id: t.id }) }
+  }
+  return (
+    <>
+      <Head /><LeaveNote />
+      <div className="text-center">
+        <p className="text-soft">{t.step ? t.title : 'Your one thing'}</p><h2 className="mt-1 text-[28px] break-words">{t.step ?? t.title}</h2>
+        {!live && <div className="mt-1 flex flex-wrap justify-center"><button className="btn-text" onClick={smaller}>Make it smaller</button><button className="btn-text" onClick={() => open({ kind: 'pick', for: 'now' })}>Pick another</button></div>}
+        {before && <p className="mx-auto mt-2 max-w-md rounded-2xl bg-rest px-3 py-2 text-left break-words"><span className="block text-[15px] text-soft">Where you left off</span>{before}</p>}
+        {said && <p role="status" className="text-soft">{said}</p>}
+      </div>
+      <div className="mx-auto grid aspect-square w-[min(270px,66vw,40dvh)] place-items-center rounded-full border-[10px] border-card" style={{ background: `conic-gradient(var(--disc) ${deg}deg, var(--disc-off) ${deg}deg)` }}><Sticker name="sun" size={130} className="decor" /></div>
+      <div className="text-center">
+        <p role="timer" aria-live="off" className="font-title text-4xl tabular-nums">{Math.floor(sec / 60)}:{String(sec % 60).padStart(2, '0')}</p>
+        <p className="text-soft" role="status">{over ? 'You started. That counts.' : paused ? 'Paused' : live ? `Ends at ${clock(live.endsAt)}` : `Just ${min} ${min === 1 ? 'minute' : 'minutes'}, then you can stop`}</p>
+        {!timing && <button className="btn-text" onClick={() => setTiming(true)}>Change the time</button>}
+      </div>
+      {timing && <TimeEditor key={live?.id ?? 'idle'} running={!!live} from={live ? Math.max(1, Math.ceil(left / 60_000)) : min} onClose={() => setTiming(false)} />}
+      {live ? (
+        <div className="flex flex-wrap gap-2.5">
+          <button className="btn btn-main flex-1" onClick={() => run(act.complete(t.id))}>Done</button>
+          {!over && <button className="btn btn-soft flex-1" onClick={() => run(paused ? act.resumeTimer() : act.pauseTimer())}>{paused ? 'Carry on' : 'Pause'}</button>}
+          <button className="btn btn-soft" onClick={() => run(act.extendTimer(5))}>5 more</button>
+          <button className="btn btn-soft" onClick={() => run(act.stopTimer())}>Stop here</button>
+        </div>
+      ) : (
+        <>
+          <button className="btn btn-main min-h-14 w-full text-lg" onClick={() => { say(''); void run(act.startTimer(t.id, min)) }}>Start {min} {min === 1 ? 'minute' : 'minutes'}</button>
+          {!shape.quiet && <Choice label="Timer length" value={min} options={[...new Set([5, 10, 15, 25, min])].sort((a, b) => a - b).map((v) => ({ value: v, label: `${v} min` }))} onPick={(v) => run(act.setTimerMin(v))} />}
+        </>
+      )}
+      {shape.catcher && <section className="card"><h2 className="mb-2 text-xl">Down a rabbit hole?</h2><Capture label="Park a thought" placeholder="Park the thought here" button="Park" /><p className="mt-2 text-[15px] text-soft">It goes to your Inbox.{live ? ' The timer keeps going.' : ''}</p></section>}
+      {shape.music && (!shape.quiet || !!snap.prefs.music.length) && <Music />}
+    </>
+  )
+}
+function Head() { const { open } = useBloom(); return <header className="flex items-center justify-between"><h1 className="text-[34px]">Now</h1><button className="btn btn-soft" onClick={() => open({ kind: 'stuck' })}>I’m stuck</button></header> }
+
+/** Any whole number of minutes. While the timer runs, it changes how long is left. */
+function TimeEditor({ running, from, onClose }: { running: boolean; from: number; onClose: () => void }) {
+  const [text, set] = useState(String(from)), box = useRef<HTMLInputElement>(null), n = Number(text), ok = /^\d+$/.test(text) && n >= 1 && n <= TIMER_MAX
+  useEffect(() => { box.current?.focus(); box.current?.select() }, [])
+  const by = (d: number) => set(String(Math.min(TIMER_MAX, Math.max(1, (ok ? n : from) + d))))
+  return (
+    <form className="card" onSubmit={(e) => { e.preventDefault(); if (ok) void run(running ? act.setTimeLeft(n) : act.setTimerMin(n)).then((saved) => { if (saved) onClose() }) }}>
+      <label htmlFor="minutes" className="font-title text-lg">{running ? 'Minutes left' : 'Minutes'}</label>
+      <div className="mt-1.5 flex items-center gap-2">
+        <button type="button" className="btn btn-soft w-12 flex-none px-0 text-2xl" aria-label="One less" onClick={() => by(-1)}>−</button>
+        <input ref={box} id="minutes" className="field text-center font-title text-2xl" inputMode="numeric" autoComplete="off" maxLength={3} value={text} aria-invalid={!ok} aria-describedby="minutes-help" onChange={(e) => set(e.target.value.trim())} />
+        <button type="button" className="btn btn-soft w-12 flex-none px-0 text-2xl" aria-label="One more" onClick={() => by(1)}>+</button>
+      </div>
+      <p id="minutes-help" className="mt-1.5 text-[15px] text-soft">Any whole number from 1 to {TIMER_MAX}.</p>
+      <div className="mt-2 flex gap-2.5"><button className="btn btn-main" disabled={!ok}>Set the time</button><button type="button" className="btn btn-soft" onClick={onClose}>Never mind</button></div>
+    </form>
+  )
+}

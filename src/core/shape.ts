@@ -1,0 +1,73 @@
+// How Bloom fits itself to one person. Pure: it reads what is already saved and nothing else.
+// A pattern becomes an offer, with the numbers behind it. Nothing lasting changes until the answer is yes.
+import type { Day, Session, Snapshot, Task } from './types.ts'
+import { DAY, daysBetween, ymd } from './dates.ts'
+import { MODULES, type ModuleDef, isPage } from './modules.ts'
+import { compose, type Workspace } from './compose.ts'
+import { blankDay, energyOf, liveSession } from './day.ts'
+
+const LOOK_BACK = 28
+/** Days without any new offer after an answer, and days before a refused offer may return. */
+export const REST = 3, NO_REST = 60
+
+export interface Offer { id: string; value: string; title: string; reason: string; yes: string }
+export interface Shape {
+  /** Fewer things on screen today: Misty weather or Survival mode. */
+  quiet: boolean
+  pages: ModuleDef[]
+  /** Pages not opened yet, or tucked away. */
+  waiting: ModuleDef[]
+  workspace: Workspace
+  catcher: boolean
+  music: boolean; typing: boolean; voice: boolean
+  /** Pages that hold something and so cannot be tucked away. */
+  busy: string[]
+  offer: Offer | null
+}
+
+const bucket = (min: number) => (min <= 7 ? 5 : min <= 12 ? 10 : 15)
+export const isOpen = (s: Snapshot, m: ModuleDef) => (s.modules.find((r) => r.id === m.id)?.size ?? (m.starts === 'open' ? 'simple' : 'tucked')) !== 'tucked'
+/** Modules under way or assignments still open keep the Study page in place. */
+const studying = (s: Snapshot) => s.courses.some((c) => !c.finished) || s.assessments.some((a) => a.status === 'open')
+/** Someone still using the health journal is never offered to tuck it away. */
+const journalling = (s: Snapshot, now: number) => s.meds.some((m) => !m.stoppedOn) || s.checkins.some((c) => now - c.updatedAt < LOOK_BACK * DAY)
+/** Money on record keeps its page in place. */
+const counting = (s: Snapshot) => s.accounts.some((a) => !a.closed) || s.bills.some((b) => !b.ended)
+const holds = (tasks: Task[], id: string) => tasks.some((t) => t.areaId === id && t.status === 'open')
+
+export function patterns(s: Snapshot, now: number): Offer[] {
+  const out: Offer[] = [], today = ymd(now)
+  const ended = s.sessions.filter((x): x is Session & { ranMin: number } => x.outcome !== 'live' && x.ranMin !== null && x.startedAt <= now && now - x.startedAt < LOOK_BACK * DAY)
+    .sort((a, b) => b.startedAt - a.startedAt).slice(0, 12)
+  if (ended.length >= 10 && !s.prefs.timerByHand) {
+    const count = new Map<number, number>()
+    for (const x of ended) count.set(bucket(x.ranMin), (count.get(bucket(x.ranMin)) ?? 0) + 1)
+    const [min, n] = [...count].sort((a, b) => b[1] - a[1])[0]!
+    if (n / ended.length >= 0.7 && min !== s.prefs.timerMin) out.push({ id: 'timer', value: String(min), title: `Start timers at ${min} minutes?`, reason: `${n} of your last ${ended.length} starts ran about that long.`, yes: `Use ${min} minutes` })
+  }
+  if (daysBetween(s.prefs.startedOn, today) >= 21 && s.tasks.length >= 5) {
+    for (const m of MODULES) {
+      if (m.kind !== 'page' || !isOpen(s, m) || holds(s.tasks, m.id) || (m.id === 'study' && studying(s)) || (m.id === 'body' && journalling(s, now)) || (m.id === 'money' && counting(s))) continue
+      const row = s.modules.find((r) => r.id === m.id)
+      if (row && now - row.changedAt < LOOK_BACK * DAY) continue
+      if (s.tasks.some((t) => t.areaId === m.id && now - t.updatedAt < LOOK_BACK * DAY)) continue
+      if (!row && daysBetween(s.prefs.startedOn, today) < LOOK_BACK) continue
+      out.push({ id: `tuck-${m.id}`, value: 'tucked', title: `Tuck ${m.name} away?`, reason: 'Nothing has been on that page for four weeks. It comes back when you add something.', yes: 'Tuck it away' })
+    }
+  }
+  return out
+}
+
+export function shapeOf(s: Snapshot, day: Day | undefined, now: number): Shape {
+  const today = ymd(now), survival = !!day?.survival, quiet = survival || (day?.energy != null && energyOf(day) === 'low')
+  const tool = (id: string) => isOpen(s, MODULES.find((m) => m.id === id)!)
+  const allPages = MODULES.filter((m) => m.kind === 'page')
+  // A page with something on it is always shown, whatever was saved.
+  const shown = (m: ModuleDef) => isOpen(s, m) || holds(s.tasks, m.id) || (m.id === 'study' && studying(s)) || (m.id === 'money' && counting(s))
+  const lastAnswer = s.offers.reduce<string | null>((a, o) => (a && a > o.answeredOn ? a : o.answeredOn), null)
+  const rested = !lastAnswer || daysBetween(lastAnswer, today) >= (s.prefs.offers === 'seldom' ? 14 : REST)
+  const offer = !quiet && s.prefs.offers !== 'off' && !s.prefs.lockedLayout && rested && !liveSession(s.sessions)
+    ? patterns(s, now).find((p) => { const a = s.offers.find((o) => o.id === p.id); return !a || a.yes || daysBetween(a.answeredOn, today) >= NO_REST }) ?? null : null
+  return { quiet, pages: allPages.filter(shown), waiting: allPages.filter((m) => !shown(m)), workspace: compose(s, day ?? blankDay(today), today, { budget: tool('budget'), body: tool('body'), money: tool('money') || counting(s), now }), catcher: tool('catcher'), music: tool('music'), typing: tool('typing'), voice: tool('voice'), busy: allPages.filter((m) => holds(s.tasks, m.id) || (m.id === 'study' && studying(s)) || (m.id === 'money' && counting(s))).map((m) => m.id), offer }
+}
+export { isPage }

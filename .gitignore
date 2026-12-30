@@ -1,0 +1,15 @@
+node_modules/
+.next/
+.env*
+!.env.example
+test-results/
+playwright-report/
+*.tsbuildinfo
+next-env.d.ts
+
+# Kept out of this public repository: planning notes, backups and packages
+docs/
+CLAUDE.md
+AGENTS.md
+backups/
+*.zip

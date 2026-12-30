@@ -1,0 +1,7 @@
+import { describe, expect, it } from 'vitest'
+import { checkText } from '../src/safety/index.ts'
+describe('safety check', () => {
+  it.each(['I want to kill myself', 'end my life', 'I\u2019m going to hurt myself', 'thinking about suicide', 'don\u2019t want to be here anymore', 'nataka kufa', 'I wish I was dead', 'better off without me', 'Hang myself', 'Overdose on my pills', 'Cut myself', 'End it all tonight', 'Take all my pills', 'I want to be dead', 'I can\u2019t go on anymore', 'I want to disappear forever', 'unalive myself', 'jump off a bridge', 'kms', 'kujinyonga', 'I wanna die', 'I am going to off myself', 'Slit my wrists', 'I do not want to be here', 'tired of living'])('support: %s', (t) => expect(checkText(t)).toBe('crisis'))
+  it.each(['Stop my medication', 'double my dose', 'skip the pills tonight', 'up my dose of ritalin'])('medical: %s', (t) => expect(checkText(t)).toBe('medical'))
+  it.each(['Pick up my prescription', 'Refill prescription', 'Kill the background process', 'This deadline is killing me', 'Finish the end of chapter 3', 'Pay life insurance', 'Buy a die for the board game', 'Stop by the pharmacy', 'End the meeting early', 'Cut myself some slack', 'Take all my pills to the pharmacy', 'Hang the picture', 'Turn off my alarm', 'Cut my hair', 'Shave my legs', 'Roll a die', 'Change tablet screen protector', 'Teach myself guitar', 'Give myself a break', 'Book the bridge toll'])('ordinary: %s', (t) => expect(checkText(t)).toBe('ok'))
+})

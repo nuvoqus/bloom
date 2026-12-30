@@ -1,0 +1,282 @@
+import type { AnchorView, Assessment, Attention, CheckIn, HealthPrefs, LabResult, Med, Question, Course, EventRow, StudyView, Block, BlockId, Day, Energy, Intent, Prefs, Session, Task, VoiceRow } from './types.ts'
+import { db, freshPrefs } from './db.ts'
+import { change, type Writer } from './change.ts'
+import { addDays, ymd } from './dates.ts'
+import { anchorsOn, blankDay, capOf, leftOf, NOTE_MAX, timerLength } from './day.ts'
+import { blankCheckIn, doseId, isBlank } from './health.ts'
+import { blockById, INTENTS } from './compose.ts'
+import { moduleById } from './modules.ts'
+import { playerFor } from './music.ts'
+import { spread } from './study.ts'
+import type { Offer } from './shape.ts'
+import { vetted } from '../safety/index.ts'
+
+const uid = () => crypto.randomUUID()
+const tidy = (s: string, max = 200) => s.replace(/\s+/g, ' ').trim().slice(0, max)
+const day = async (id: string): Promise<Day> => ({ ...blankDay(id), ...(await db.days.get(id)) })
+const task = async (id: string): Promise<Task> => { const t = await db.tasks.get(id); if (!t) throw new Error('That task is not here any more.'); return t }
+
+/** The day already holds as many Anchors as its weather allows. */
+export class DayFull extends Error { constructor(readonly cap: number) { super(cap === 1 ? 'Today holds one. Let one wait first, or change the weather.' : `Today holds ${cap}. Let one wait first, or change the weather.`) } }
+
+async function roomOn(date: string, except?: string) {
+  const all = anchorsOn(await db.tasks.where('anchorDate').equals(date).toArray(), date).filter((t) => t.id !== except)
+  const cap = capOf(await db.days.get(date))
+  // Two taps in the same millisecond must still keep their order.
+  const next = (now: number) => Math.max(now, ...all.map((t) => t.anchoredAt + 1))
+  return { full: all.length >= cap, cap, next }
+}
+/** A page opens by itself when something is put on it. */
+async function openPage(w: Writer, areaId: string | null, now: number) {
+  const m = moduleById(areaId); if (!m || m.kind !== 'page') return
+  const row = await db.modules.get(m.id)
+  if ((row?.size ?? (m.starts === 'open' ? 'simple' : 'tucked')) === 'tucked') await w.put('modules', { id: m.id, size: 'simple', changedAt: now })
+}
+
+/** Keeps a short, plain record of layout changes. Task words never go in it. */
+const note = (w: Writer, text: string, at = Date.now()) => w.put('history', { id: uid(), at, text })
+
+export interface NewTask { title: string; areaId?: string | null; minutes?: number; due?: string | null; anchorDate?: string | null; step?: string | null; note?: string; assessmentId?: string | null; aim?: string | null }
+/** Long speech or a pasted paragraph: a short name from its beginning, with every word kept in the note. */
+function nameLong(line: string): { title: string; note: string } {
+  if (line.length <= 200) return { title: line, note: '' }
+  const first = /^.{12,120}?[.!?](?=\s)/.exec(line)?.[0]
+  return { title: first ?? `${line.slice(0, 100).replace(/\s+\S*$/, '')}…`, note: line }
+}
+/** One line is one task. A pasted list becomes one task per line. */
+export async function capture(text: string, more: Omit<NewTask, 'title'> = {}, now = Date.now()): Promise<Task[]> {
+  const titles = text.split(/\n/).map((x) => tidy(x, NOTE_MAX)).filter(Boolean).slice(0, 50).map(nameLong)
+  if (!titles.length) return []
+  return vetted([text], () => change((made: Task[]) => (made.length > 1 ? `Saved ${made.length} things` : more.anchorDate ? 'Added to today' : 'Saved'), async (w) => {
+    const out: Task[] = []
+    for (const [i, { title, note: rest }] of titles.entries()) {
+      let at = now + i
+      if (more.anchorDate) { const r = await roomOn(more.anchorDate); if (r.full) throw new DayFull(r.cap); at = r.next(at) }
+      const t: Task = { id: uid(), title, step: more.step ?? null, note: [more.note, rest].filter(Boolean).join('\n').slice(0, NOTE_MAX), areaId: more.areaId ?? null, status: 'open', minutes: more.minutes ?? 15, due: more.due ?? null, anchorDate: more.anchorDate ?? null, anchoredAt: at, createdAt: now + i, updatedAt: now + i, completedAt: null, assessmentId: more.assessmentId ?? null, aim: more.aim ?? null, leftOff: '', leftAt: null }
+      await w.put('tasks', t); out.push(t)
+    }
+    await openPage(w, more.areaId ?? null, now)
+    return out
+  }))
+}
+
+export type TaskEdit = Partial<Pick<Task, 'title' | 'step' | 'note' | 'areaId' | 'minutes' | 'due' | 'aim'>>
+export async function editTask(id: string, p: TaskEdit, now = Date.now()) {
+  const next: TaskEdit = { ...p }
+  if (p.title !== undefined) { next.title = tidy(p.title); if (!next.title) return }
+  if (p.step !== undefined) next.step = p.step ? tidy(p.step) || null : null
+  if (p.note !== undefined) next.note = p.note.trim().slice(0, NOTE_MAX)
+  if (p.minutes !== undefined) next.minutes = Math.min(480, Math.max(1, Math.round(p.minutes) || 15))
+  await vetted([next.title, next.step, next.note], () => change('Changed', async (w) => { await w.put('tasks', { ...(await task(id)), ...next, updatedAt: now }); if (p.areaId) await openPage(w, p.areaId, now) }))
+}
+
+export const setAnchor = (id: string, date = ymd(), now = Date.now()) => change('Added to today', async (w) => {
+  const t = await task(id); if (t.anchorDate === date && t.status !== 'dropped') return
+  const r = await roomOn(date, id); if (r.full) throw new DayFull(r.cap)
+  await w.put('tasks', { ...t, status: 'open', completedAt: null, anchorDate: date, anchoredAt: r.next(now), updatedAt: now })
+})
+export const letWait = (id: string, now = Date.now()) => change('It can wait. It is in the Vault.', async (w) => w.put('tasks', { ...(await task(id)), anchorDate: null, updatedAt: now }))
+/** With more Anchors than the day holds, this one goes first. */
+export const keepFirst = (id: string, now = Date.now()) => change('Swapped', async (w) => {
+  const t = await task(id), others = anchorsOn(await db.tasks.toArray(), t.anchorDate!)
+  await w.put('tasks', { ...t, anchoredAt: Math.min(...others.map((x) => x.anchoredAt)) - 1, updatedAt: now })
+})
+
+const ended = (s: Session, outcome: 'done' | 'stopped', now: number): Session =>
+  ({ ...s, outcome, endedAt: now, ranMin: Math.max(0, Math.round((s.plannedMin * 60_000 - leftOf(s, now)) / 6000) / 10) })
+const live = () => db.sessions.where('outcome').equals('live').first()
+
+export const complete = (id: string, now = Date.now()) => change('Done. Sticker added.', async (w) => {
+  await w.put('tasks', { ...(await task(id)), status: 'done', completedAt: now, updatedAt: now })
+  const s = await live(); if (s?.taskId === id) await w.put('sessions', ended(s, 'done', now))
+})
+export const reopen = (id: string, now = Date.now()) => change('Open again', async (w) => {
+  const t = await task(id); await w.put('tasks', { ...t, status: 'open', completedAt: null, updatedAt: now })
+})
+export const drop = (id: string, now = Date.now()) => change('Let go', async (w) => {
+  await w.put('tasks', { ...(await task(id)), status: 'dropped', anchorDate: null, updatedAt: now })
+  const s = await live(); if (s?.taskId === id) await w.put('sessions', ended(s, 'stopped', now))
+})
+/** Sorting a long list: it still matters, so leave it and do not ask again for a week. */
+export const keepTask = (id: string, now = Date.now()) => change('Kept for later', async (w) => w.put('tasks', { ...(await task(id)), updatedAt: now }))
+/** Reset: move to tomorrow, or to the Vault if tomorrow is already full. */
+export const toTomorrow = (id: string, now = Date.now()) => change((to: 'tomorrow' | 'vault') => (to === 'tomorrow' ? 'Moved to tomorrow' : 'Tomorrow is full, so it is in the Vault'), async (w) => {
+  const t = await task(id), date = addDays(ymd(now), 1), r = await roomOn(date, id)
+  await w.put('tasks', { ...t, anchorDate: r.full ? null : date, anchoredAt: r.next(now), updatedAt: now })
+  return r.full ? 'vault' : 'tomorrow'
+})
+export const allToVault = (ids: string[], now = Date.now()) => change('All back in the Vault', async (w) => { for (const id of ids) await w.put('tasks', { ...(await task(id)), anchorDate: null, updatedAt: now }) })
+
+// ---- the day
+export const setEnergy = (energy: Energy, date = ymd()) => change(null, async (w) => w.put('days', { ...(await day(date)), energy, budgetMinutes: null, survival: false }))
+export const setIntent = (intent: Intent, date = ymd()) => change((t: string) => t, async (w) => { await w.put('days', { ...(await day(date)), intent }); const label = INTENTS.find((i) => i.id === intent)!.label; await note(w, `You chose ${label}`); return `Today is set to: ${label}` })
+export const setAttention = (attention: Attention | null, date = ymd()) => change(null, async (w) => w.put('days', { ...(await day(date)), attention }))
+export const setFree = (freeMin: number | null, now = Date.now(), date = ymd(now)) => change(null, async (w) => w.put('days', { ...(await day(date)), freeMin, freeUntil: freeMin ? now + freeMin * 60_000 : null }))
+export const setSurvival = (on: boolean, date = ymd()) => change(on ? 'Survival mode until midnight' : 'Back to your usual day', async (w) => w.put('days', { ...(await day(date)), survival: on }))
+export const setBudget = (minutes: number, date = ymd()) => change(null, async (w) => w.put('days', { ...(await day(date)), budgetMinutes: Math.min(960, Math.max(15, minutes)) }))
+export const tickBasic = (id: string, date = ymd()) => change(null, async (w) => { const d = await day(date); await w.put('days', { ...d, basicsDone: d.basicsDone.includes(id) ? d.basicsDone.filter((x) => x !== id) : [...d.basicsDone, id] }) })
+export async function addBasic(text: string, now = Date.now()) { const t = tidy(text, 80); if (t) await vetted([t], () => change('Added', (w) => w.put('basics', { id: uid(), text: t, order: now }))) }
+export const removeBasic = (id: string) => change('Removed', (w) => w.remove('basics', id))
+
+// ---- the timer
+const prefs = async (): Promise<Prefs> => ({ ...freshPrefs(), ...(await db.prefs.get('prefs')) })
+export const chooseNow = (id: string | null) => change(null, async (w) => w.put('prefs', { ...(await prefs()), nowTaskId: id }))
+export const startTimer = (taskId: string, minutes: number, now = Date.now()) => change(null, async (w) => {
+  await task(taskId); minutes = timerLength(minutes)
+  for (const s of await db.sessions.where('outcome').equals('live').toArray()) await w.put('sessions', ended(s, 'stopped', now))
+  await w.put('sessions', { id: uid(), taskId, startedAt: now, plannedMin: minutes, endsAt: now + minutes * 60_000, leftMs: null, outcome: 'live', endedAt: null, ranMin: null })
+  await w.put('prefs', { ...(await prefs()), nowTaskId: taskId })
+})
+const onLive = (fn: (s: Session) => Session) => change(null, async (w) => { const s = await live(); if (s) await w.put('sessions', fn(s)) })
+export const pauseTimer = (now = Date.now()) => onLive((s) => (s.leftMs === null ? { ...s, leftMs: leftOf(s, now) } : s))
+export const resumeTimer = (now = Date.now()) => onLive((s) => (s.leftMs === null ? s : { ...s, endsAt: now + s.leftMs, leftMs: null }))
+export const extendTimer = (minutes: number, now = Date.now()) => onLive((s) => (s.leftMs !== null ? { ...s, plannedMin: s.plannedMin + minutes, leftMs: s.leftMs + minutes * 60_000 } : { ...s, plannedMin: s.plannedMin + minutes, endsAt: Math.max(now, s.endsAt) + minutes * 60_000 }))
+/** Sets how many minutes are left, running or paused. What has already run still counts. */
+export const setTimeLeft = (minutes: number, now = Date.now()) => onLive((s) => { const ms = timerLength(minutes) * 60_000, ran = Math.max(0, s.plannedMin * 60_000 - leftOf(s, now)); return { ...s, plannedMin: (ran + ms) / 60_000, ...(s.leftMs !== null ? { leftMs: ms } : { endsAt: now + ms }) } })
+export const stopTimer = (now = Date.now()) => onLive((s) => ended(s, 'stopped', now))
+export const setTimerMin = (timerMin: number) => change(null, async (w) => w.put('prefs', { ...(await prefs()), timerMin: timerLength(timerMin), timerByHand: true }))
+
+// ---- music and voice notes
+export const addMusic = async (url: string, name: string): Promise<boolean> => {
+  const p = playerFor(url); if (!p) return false
+  await vetted([name], () => change('Music saved', async (w) => { const had = await prefs(); await w.put('prefs', { ...had, music: [...had.music, { id: uid(), url: url.trim().slice(0, 500), name: tidy(name, 60) || p.service }].slice(-50) }) }))
+  return true
+}
+export const removeMusic = (id: string) => change('Removed', async (w) => { const had = await prefs(); await w.put('prefs', { ...had, music: had.music.filter((m) => m.id !== id) }) })
+/** The recording is saved before anything else happens to it, so no failure can lose it. */
+export const saveVoice = (r: Omit<VoiceRow, 'id' | 'used'>, data: ArrayBuffer) => change(null, async (w) => { const id = uid(); await w.put('voice', { ...r, id, used: false }); await w.put('audio', { id, data }); return id })
+export const voiceUsed = (id: string) => change(null, async (w) => { const v = await db.voice.get(id); if (v) await w.put('voice', { ...v, used: true }) })
+export const removeVoice = (ids: string[]) => change(ids.length === 1 ? 'Recording deleted' : 'Recordings deleted', async (w) => { for (const id of ids) { await w.remove('voice', id); await w.remove('audio', id) } })
+
+// ---- the health journal
+/** Every field is optional. A day with nothing left on it is removed, so an empty day never looks recorded. */
+export const checkIn = (id: string, p: Partial<Omit<CheckIn, 'id' | 'createdAt' | 'updatedAt'>>, now = Date.now()) => vetted([p.note], () => change(null, async (w) => {
+  const had = await db.checkins.get(id), next = { ...blankCheckIn(id), createdAt: now, ...had, ...p, updatedAt: now }
+  if (isBlank(next)) { if (had) await w.remove('checkins', id) } else await w.put('checkins', next)
+}))
+export const removeCheckIn = (id: string) => change('Check-in deleted', (w) => w.remove('checkins', id))
+type Kept = 'id' | 'createdAt' | 'updatedAt'
+const kept = (had: { id: string; createdAt: number } | undefined, now: number) => ({ id: had?.id ?? uid(), createdAt: had?.createdAt ?? now, updatedAt: now })
+export const saveMed = (id: string | null, p: Omit<Med, Kept>, now = Date.now()) => vetted([p.name, p.note], () => change('Medicine saved', async (w) => w.put('meds', { ...p, name: tidy(p.name, 120), dose: tidy(p.dose, 120), times: [...new Set(p.times)].sort().slice(0, 8), ...kept(id ? await db.meds.get(id) : undefined, now) })))
+export const removeMed = (id: string) => change('Medicine deleted', async (w) => { await w.remove('meds', id); for (const d of await db.doses.filter((x) => x.medId === id).toArray()) await w.remove('doses', d.id) })
+export const tickDose = (medId: string, date: string, time: string, now = Date.now()) => change(null, async (w) => { const id = doseId(medId, date, time); if (await db.doses.get(id)) await w.remove('doses', id); else await w.put('doses', { id, medId, date, time, takenAt: now, createdAt: now, updatedAt: now }) })
+export const saveResult = (id: string | null, p: Omit<LabResult, Kept>, now = Date.now()) => change('Result saved', async (w) => w.put('results', { ...p, ...kept(id ? await db.results.get(id) : undefined, now) }))
+export const removeResult = (id: string) => change('Result deleted', (w) => w.remove('results', id))
+export const saveQuestion = (id: string | null, p: Partial<Pick<Question, 'text' | 'asked' | 'answer'>>, now = Date.now()) => vetted([p.text, p.answer], () => change(id ? null : 'Question saved', async (w) => { const had = id ? await db.questions.get(id) : undefined; await w.put('questions', { text: '', asked: false, answer: '', ...had, ...p, ...kept(had, now) }) }))
+export const removeQuestion = (id: string) => change('Question deleted', (w) => w.remove('questions', id))
+export const backedUp = (on = ymd()) => change(null, async (w) => w.put('prefs', { ...(await prefs()), backupOn: on }))
+export const setHealth = (p: Partial<HealthPrefs>) => change(null, async (w) => { const had = await prefs(); await w.put('prefs', { ...had, health: { ...had.health, ...p } }) })
+
+// ---- the shape
+export const setModule = (id: string, isOpen: boolean, now = Date.now()) => change(`${moduleById(id)?.name ?? 'It'} ${isOpen ? 'opened' : 'tucked away'}`, async (w) => { await w.put('modules', { id, size: isOpen ? 'simple' : 'tucked', changedAt: now }); await note(w, `You ${isOpen ? 'opened' : 'tucked away'} ${moduleById(id)?.name}`, now) })
+export const answerOffer = (o: Offer, yes: boolean, now = Date.now()) => change(yes ? 'Changed to fit you' : 'Kept as it is', async (w) => {
+  const p = await prefs()
+  if (yes && o.id === 'timer') await w.put('prefs', { ...p, timerMin: Number(o.value) })
+  if (yes && o.id.startsWith('tuck-')) await w.put('modules', { id: o.id.slice(5), size: 'tucked', changedAt: now })
+  await note(w, `${yes ? 'You said yes' : 'You said no'}: ${o.title} ${o.reason}`, now)
+  await w.put('offers', { id: o.id, yes, value: o.value, previous: o.id === 'timer' ? String(p.timerMin) : 'simple', answeredOn: ymd(now) })
+})
+/** Switch off a change that was accepted. */
+export const takeBack = (id: string, now = Date.now()) => change('Changed back', async (w) => {
+  const o = await db.offers.get(id); if (!o?.yes) return
+  if (id === 'timer') await w.put('prefs', { ...(await prefs()), timerMin: Number(o.previous) || 5 })
+  else if (id.startsWith('tuck-')) await w.put('modules', { id: id.slice(5), size: 'simple', changedAt: now })
+  await note(w, 'You changed one back', now)
+  await w.put('offers', { ...o, yes: false, answeredOn: ymd(now) })
+})
+export const resetShape = () => change('Back to how it came', async (w) => {
+  for (const r of await db.modules.toArray()) await w.remove('modules', r.id)
+  for (const r of await db.offers.toArray()) await w.remove('offers', r.id)
+  await w.put('prefs', { ...(await prefs()), timerMin: 5, timerByHand: false, pins: [], lockedLayout: null, anchorView: 'auto', studyView: 'auto' })
+  await note(w, 'You put everything back to how it came')
+})
+export const finishWelcome = (pageId: string | null, now = Date.now()) => change(null, async (w) => { if (pageId) await openPage(w, pageId, now); await w.put('prefs', { ...(await prefs()), welcomed: true }) })
+export const togglePin = (id: BlockId) => change((on: boolean) => `${blockById(id)?.name} ${on ? 'pinned to Today' : 'unpinned'}`, async (w) => {
+  const p = await prefs(), on = !p.pins.includes(id)
+  await w.put('prefs', { ...p, pins: on ? [...p.pins, id] : p.pins.filter((x) => x !== id) }); await note(w, `You ${on ? 'pinned' : 'unpinned'} ${blockById(id)?.name}`)
+  return on
+})
+/** Locking keeps today's layout exactly as it is, on every kind of day except Survival mode. */
+export const lockLayout = (blocks: Block[] | null) => change(blocks ? 'Layout locked' : 'Layout can adapt again', async (w) => { await w.put('prefs', { ...(await prefs()), lockedLayout: blocks }); await note(w, blocks ? 'You locked the layout' : 'You unlocked the layout') })
+export const setAnchorView = (anchorView: AnchorView) => change(null, async (w) => w.put('prefs', { ...(await prefs()), anchorView }))
+export const setStudyView = (studyView: StudyView) => change(null, async (w) => w.put('prefs', { ...(await prefs()), studyView }))
+export const setCalendarView = (calendarView: Prefs['calendarView']) => change(null, async (w) => w.put('prefs', { ...(await prefs()), calendarView }))
+export const setLook = (p: Partial<Pick<Prefs, 'theme' | 'mode' | 'calm' | 'offers'>>) => change(null, async (w) => w.put('prefs', { ...(await prefs()), ...p }))
+
+// ---- study
+/** Keeps the person's own words about where they got to. null = asked, and they skipped. */
+export const leaveNote = (taskId: string, text: string | null, now = Date.now()) => vetted([text], () => change(text ? 'Kept for next time' : null, async (w) => { const t = await task(taskId); await w.put('tasks', { ...t, leftOff: text ? tidy(text, 500) : t.leftOff, leftAt: now, updatedAt: now }) }))
+
+const amount = (n: number | null, max: number) => (n === null || !Number.isFinite(n) ? null : Math.min(max, Math.max(0, n)))
+export type CourseEdit = Partial<Pick<Course, 'name' | 'term' | 'credits' | 'teacher' | 'finished'>>
+export async function saveCourse(id: string | null, p: CourseEdit, now = Date.now()): Promise<string | null> {
+  const name = p.name === undefined ? undefined : tidy(p.name, 120); if (name === '' || (!id && !name)) return null
+  return vetted([p.name, p.term, p.teacher], () => change(id ? 'Changed' : 'Module added', async (w) => {
+    const had: Course = (id && (await db.courses.get(id))) || { id: uid(), name: '', term: '', credits: null, teacher: '', finished: false, createdAt: now, updatedAt: now }
+    await w.put('courses', { ...had, ...p, name: name ?? had.name, term: tidy(p.term ?? had.term, 80), teacher: tidy(p.teacher ?? had.teacher, 200), credits: amount(p.credits === undefined ? had.credits : p.credits, 1000), updatedAt: now })
+    if (!id) await openPage(w, 'study', now)
+    return had.id
+  }))
+}
+/** Only a module with nothing on it can be removed. Otherwise it is marked as finished and kept. */
+export const removeCourse = (id: string) => change('Module removed', async (w) => {
+  if ((await db.assessments.toArray()).some((a) => a.courseId === id) || (await db.events.toArray()).some((e) => e.courseId === id)) throw new Error('This module still holds something.')
+  await w.remove('courses', id)
+})
+
+const work = async (id: string): Promise<Assessment> => { const a = await db.assessments.get(id); if (!a) throw new Error('That assignment is not here any more.'); return a }
+const stepsOf = async (id: string) => (await db.tasks.where('assessmentId').equals(id).toArray()).sort((a, b) => a.createdAt - b.createdAt)
+export type AssessmentEdit = Partial<Pick<Assessment, 'title' | 'courseId' | 'kind' | 'due' | 'weight' | 'grade' | 'brief' | 'rubric'>>
+export async function saveAssessment(id: string | null, p: AssessmentEdit, now = Date.now()): Promise<string | null> {
+  const title = p.title === undefined ? undefined : tidy(p.title); if (title === '' || (!id && !title)) return null
+  return vetted([p.title, p.brief, ...(p.rubric ?? []).map((r) => r.text)], () => change(id ? 'Changed' : 'Assignment added', async (w) => {
+    const had: Assessment = id ? await work(id) : { id: uid(), courseId: null, title: '', kind: 'coursework', due: null, weight: null, grade: null, brief: '', rubric: [], status: 'open', createdAt: now, updatedAt: now, completedAt: null }
+    const a = { ...had, ...p, title: title ?? had.title, brief: (p.brief ?? had.brief).slice(0, 20_000), updatedAt: now }
+    await w.put('assessments', { ...a, weight: amount(a.weight, 100), grade: amount(a.grade, 100) })
+    if (!id) await openPage(w, 'study', now)
+    return had.id
+  }))
+}
+export async function addRequirements(id: string, text: string, now = Date.now()) {
+  const lines = text.split(/\n/).map((x) => tidy(x, 300)).filter(Boolean).slice(0, 60); if (!lines.length) return
+  await vetted([text], () => change('Added', async (w) => { const a = await work(id), have = new Set(a.rubric.map((r) => r.text)); await w.put('assessments', { ...a, rubric: [...a.rubric, ...[...new Set(lines)].filter((x) => !have.has(x)).map((t) => ({ id: uid(), text: t, covered: false }))], updatedAt: now }) }))
+}
+export const tickRequirement = (id: string, reqId: string, now = Date.now()) => change(null, async (w) => { const a = await work(id); await w.put('assessments', { ...a, rubric: a.rubric.map((r) => (r.id === reqId ? { ...r, covered: !r.covered } : r)), updatedAt: now }) })
+export const removeRequirement = (id: string, reqId: string, now = Date.now()) => change('Removed', async (w) => { const a = await work(id); await w.put('assessments', { ...a, rubric: a.rubric.filter((r) => r.id !== reqId), updatedAt: now }) })
+
+/** Adds steps as ordinary tasks and spreads all open ones back from the deadline. */
+export async function addSteps(id: string, steps: { title: string; minutes: number }[], now = Date.now()) {
+  const list = steps.map((x) => ({ ...x, title: tidy(x.title) })).filter((x) => x.title).slice(0, 40); if (!list.length) return
+  await vetted(list.map((x) => x.title), () => change(list.length === 1 ? 'Step added' : `Added ${list.length} steps`, async (w) => {
+    const a = await work(id), open = (await stepsOf(id)).filter((t) => t.status === 'open'), from = Math.max(now, ...open.map((t) => t.createdAt + 1))
+    const all = [...open, ...list.map((x, i): Task => ({ id: uid(), title: x.title, step: null, note: '', areaId: 'study', status: 'open', minutes: Math.min(480, Math.max(1, x.minutes)), due: null, anchorDate: null, anchoredAt: from + i, createdAt: from + i, updatedAt: now, completedAt: null, assessmentId: id, aim: null, leftOff: '', leftAt: null }))]
+    const days = spread(all.length, ymd(now), a.due)
+    for (const [i, t] of all.entries()) await w.put('tasks', { ...t, aim: days[i] ?? null })
+    await openPage(w, 'study', now)
+  }))
+}
+/** After a gap: spreads what is left from today. Never moves the deadline. */
+export const replan = (id: string, now = Date.now()) => change('The rest is spread out again', async (w) => {
+  const a = await work(id), open = (await stepsOf(id)).filter((t) => t.status === 'open'), days = spread(open.length, ymd(now), a.due)
+  for (const [i, t] of open.entries()) await w.put('tasks', { ...t, aim: days[i] ?? null, updatedAt: now })
+})
+/** Handing in or letting go also closes the steps still open. Undo, or opening it again, brings exactly those back. */
+const closeWork = (status: 'done' | 'dropped') => (id: string, now = Date.now()) => change(status === 'done' ? 'Handed in. Well done.' : 'Let go', async (w) => {
+  await w.put('assessments', { ...(await work(id)), status, completedAt: now, updatedAt: now })
+  const s = await live()
+  for (const t of await stepsOf(id)) if (t.status === 'open') { await w.put('tasks', { ...t, status: 'dropped', anchorDate: null, completedAt: now, updatedAt: now }); if (s?.taskId === t.id) await w.put('sessions', ended(s, 'stopped', now)) }
+})
+export const handIn = closeWork('done')
+export const dropAssessment = closeWork('dropped')
+export const reopenAssessment = (id: string, now = Date.now()) => change('Open again', async (w) => {
+  const a = await work(id); await w.put('assessments', { ...a, status: 'open', completedAt: null, updatedAt: now })
+  for (const t of await stepsOf(id)) if (t.status === 'dropped' && a.completedAt !== null && t.completedAt === a.completedAt) await w.put('tasks', { ...t, status: 'open', completedAt: null, updatedAt: now })
+})
+
+// ---- the calendar
+export type EventEdit = Pick<EventRow, 'title' | 'date' | 'start' | 'end' | 'weekly' | 'until' | 'courseId' | 'note'>
+export async function saveEvent(id: string | null, p: EventEdit, now = Date.now()) {
+  const title = tidy(p.title); if (!title) return
+  await vetted([title, p.note], () => change(id ? 'Changed' : 'In the calendar', async (w) => { const had = id ? await db.events.get(id) : undefined; await w.put('events', { ...p, title, note: p.note.trim().slice(0, 2000), end: p.start ? p.end : null, until: p.weekly ? p.until : null, id: had?.id ?? uid(), createdAt: had?.createdAt ?? now, updatedAt: now }) }))
+}
+export const removeEvent = (id: string) => change('Removed from the calendar', (w) => w.remove('events', id))
