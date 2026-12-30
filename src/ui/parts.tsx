@@ -10,17 +10,15 @@ import { VoiceButton } from './Voice.tsx'
 
 export function Dialog({ title, onClose, children, lead }: { title: string; onClose: () => void; children: ReactNode; lead?: ReactNode }) {
   const ref = useRef<HTMLDialogElement>(null), id = useId()
-  useEffect(() => { const d = ref.current; if (d && !d.open) d.showModal(); return () => d?.close() }, [])
+  useEffect(() => { const d = ref.current; if (d && !d.open) d.showModal(); document.getElementById(id)?.focus({ preventScroll: true }); return () => d?.close() }, [id])
   return (
     <dialog ref={ref} aria-labelledby={id} onCancel={(e) => { e.preventDefault(); onClose() }} onClick={(e) => { if (e.target === e.currentTarget) onClose() }}
-      className="m-auto mb-0 max-h-[92dvh] w-full max-w-xl overflow-y-auto overscroll-contain rounded-t-[28px] bg-bg text-ink sm:mb-auto sm:rounded-[28px]">
-      <div className="flex flex-col gap-4 px-5 pt-5 pb-[calc(20px+env(safe-area-inset-bottom))]">
-        <div className="flex items-start justify-between gap-3">
-          <div className="flex items-center gap-3">{lead}<h2 id={id} className="text-2xl">{title}</h2></div>
-          <button className="btn-text -mt-1 flex-none" onClick={onClose}>Close</button>
-        </div>
-        {children}
+      className="m-auto mb-0 max-h-[92dvh] w-full max-w-xl flex-col overflow-hidden rounded-t-[28px] bg-bg text-ink open:flex sm:mb-auto sm:rounded-[28px]">
+      <div className="flex flex-none items-center justify-between gap-3 px-5 pt-4 pb-2.5">
+        <div className="flex min-w-0 items-center gap-3">{lead}<h2 id={id} tabIndex={-1} className="text-2xl outline-none">{title}</h2></div>
+        <button className="btn-text -mr-2.5 flex-none" onClick={onClose}>Close</button>
       </div>
+      <div className="flex min-h-0 flex-col gap-4 overflow-y-auto overscroll-contain px-5 pt-1.5 pb-[calc(20px+env(safe-area-inset-bottom))]">{children}</div>
       <Toast inside />
     </dialog>
   )
@@ -31,7 +29,7 @@ export function Toast({ inside = false }: { inside?: boolean }) {
   const n = useSyncExternalStore(onNotice, getNotice, () => null), [held, hold] = useState(false)
   useEffect(() => { if (!n || held) return; const t = setTimeout(() => clearNotice(n.id), 12_000); return () => clearTimeout(t) }, [n, held])
   return (
-    <div role="status" className={`pointer-events-none z-40 flex justify-center px-5 ${inside ? 'sticky bottom-3' : 'fixed inset-x-0 bottom-[calc(98px+env(safe-area-inset-bottom))] lg:bottom-6'}`}>
+    <div role="status" className={`pointer-events-none z-40 flex justify-center px-5 ${inside ? `flex-none ${n ? 'pt-2 pb-[calc(12px+env(safe-area-inset-bottom))]' : ''}` : 'fixed inset-x-0 bottom-[calc(var(--bar)+10px)] lg:bottom-6'}`}>
       {n && (
         <div className="pointer-events-auto flex min-h-[52px] w-full max-w-md items-center justify-between gap-3 rounded-2xl bg-deep shadow-lg py-1 pr-1.5 pl-4 text-on-deep" onPointerEnter={() => hold(true)} onPointerLeave={() => hold(false)} onFocus={() => hold(true)} onBlur={() => hold(false)}>
           <span className="py-1">{n.text}</span>

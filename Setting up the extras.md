@@ -5,10 +5,10 @@ Bloom works without any of this, and everything in it is free to run. Paid extra
 ## Spotify (free, needs your Premium account)
 1. In Bloom, open **Now**, find **Music** and choose **Link Spotify**. Bloom shows the exact address you need.
 2. Open https://developer.spotify.com/dashboard, sign in and choose **Create app**. Any name works.
-3. Paste Bloom's address as the **Redirect URI**, tick **Web API** and save.
+3. Paste Bloom's address as the **Redirect URI**, tick **Web API** and **Web Playback SDK**, and save.
 4. Copy the **Client ID** into Bloom and continue. Never copy the Client Secret; Bloom doesn't need it.
 
-Do the last step once on each device. Open Spotify on the phone, computer or speaker you want to hear before you press play. Spotify asks you to link again after about six months.
+Do the last step once on each device. Music then plays inside Bloom. To hear it on another device instead, open Spotify there first, then choose it under **Play it on**. Spotify asks you to link again after about six months.
 
 ## Paid extras (off; skip this unless you change your mind)
 | Extra | Company | Cost on 30 December 2026 |

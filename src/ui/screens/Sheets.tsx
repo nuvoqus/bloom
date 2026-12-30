@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { Task } from '../../core/types.ts'
 import * as act from '../../core/actions.ts'
-import { deleteAll, exportAll, importAll } from '../../core/backup.ts'
+import { exportAll, importAll } from '../../core/backup.ts'
 import { ymd } from '../../core/dates.ts'
 import { lockedFile, seal, unseal } from '../../core/seal.ts'
 import { handOver } from '../files.ts'
@@ -19,7 +19,8 @@ import { SmartExtras } from '../Voice.tsx'
 import { MoneySpace } from './Money.tsx'
 import { HealthSpace } from './Health.tsx'
 import { StudySpace } from './Study.tsx'
-import { PageTile, TaskRow } from './Vault.tsx'
+import { EraseAll } from './Reset.tsx'
+import { PageTile, TaskList } from './Vault.tsx'
 
 export function PickSheet({ to }: { to: 'today' | 'now' }) {
   const { snap, today, now, open, go } = useBloom(), [all, setAll] = useState(false)
@@ -51,8 +52,8 @@ export function TaskSheet({ id }: { id: string }) {
         {t.status === 'open' ? <>
           <button className="btn btn-main" onClick={() => void then(() => act.chooseNow(id))().then(() => go('now'))}>Start this</button>
           {t.anchorDate === today ? <button className="btn btn-soft" onClick={then(() => act.letWait(id))}>Let it wait</button> : <button className="btn btn-soft" onClick={then(() => act.setAnchor(id))}>Anchor for today</button>}
-          <button className="btn btn-soft" onClick={then(() => act.complete(id))}>Done</button><button className="btn-text" onClick={then(() => act.drop(id))}>Let it go</button>
-        </> : <button className="btn btn-soft" onClick={then(() => act.reopen(id))}>Open it again</button>}
+          <button className="btn btn-soft" onClick={then(() => act.complete(id))}>Done</button></> : <button className="btn btn-soft" onClick={then(() => act.reopen(id))}>Open it again</button>}
+        <button className="btn btn-soft" onClick={() => void run(act.remove(id)).then((ok) => { if (ok) open(null) })}>Delete</button>
       </div>
       <label className="flex flex-col gap-1.5"><span className="font-title text-lg">First tiny step</span><input className="field" value={step} maxLength={200} placeholder="Put one cup in the sink" onChange={(e) => setStep(e.target.value)} /></label>
       <Choice label="About how long?" value={t.minutes} options={sizes.sort((a, b) => a - b).map((v) => ({ value: v, label: minutes(v) }))} onPick={(v) => run(act.editTask(id, { minutes: v }))} />
@@ -76,8 +77,8 @@ export function PageSheet({ id }: { id: string }) {
       {id === 'body' && <h3 className="text-xl">Health tasks</h3>}
       {id === 'study' && <h3 className="text-xl">Other study tasks</h3>}
       <Capture label={`Add to ${m.name}`} placeholder={`Add to ${m.name}`} button="Add" more={{ areaId: id }} />
-      {here.length ? <ul className="card divide-y divide-rest py-1">{here.map((t) => <TaskRow key={t.id} t={t} />)}</ul> : <p className="text-soft">{m.about}. Nothing here yet.</p>}
-      {done.length > 0 && <details><summary className="btn-text -ml-2.5 inline-flex cursor-pointer items-center">Finished lately</summary><ul className="card mt-2 divide-y divide-rest py-1">{done.map((t) => <TaskRow key={t.id} t={t} />)}</ul></details>}
+      {here.length ? <TaskList name={`${m.name} tasks`} list={here} /> : <p className="text-soft">{m.about}. Nothing here yet.</p>}
+      {done.length > 0 && <details><summary className="btn-text -ml-2.5 inline-flex cursor-pointer items-center">Finished lately</summary><TaskList name="finished tasks" list={done} /></details>}
       {!here.length && !shape.busy.includes(id) && <button className="btn-text -ml-2.5 self-start" onClick={() => run(act.setModule(id, false)).then(() => open(null))}>Tuck this page away</button>}
     </Dialog>
   )
@@ -127,7 +128,7 @@ function Switch({ name, about, on, words, onClick }: { name: string; about: stri
   return <li className="flex items-center justify-between gap-3 py-2"><span><span className="block font-extrabold">{name}</span><span className="block text-[15px] text-soft">{about}</span></span><button role="switch" aria-checked={on} aria-label={name} className={`btn flex-none ${on ? 'btn-on' : 'btn-soft'}`} onClick={onClick}>{on ? words[0] : words[1]}</button></li>
 }
 export function FitsSheet() {
-  const { snap, shape, open } = useBloom(), [ask, setAsk] = useState(false), [said, say] = useState(''), file = useRef<HTMLInputElement>(null)
+  const { snap, shape, open } = useBloom(), [said, say] = useState(''), file = useRef<HTMLInputElement>(null)
   const yes = snap.offers.filter((o) => o.yes)
   const [pass, setPass] = useState(''), [shut, setShut] = useState<string | null>(null), [open2, setOpen2] = useState('')
   const save = async () => { const text = await exportAll(); if (await handOver(`bloom-backup-${ymd()}${pass ? '-locked' : ''}.json`, pass ? await seal(text, pass) : text, 'application/json')) { setPass(''); say(pass ? 'Locked backup made. Keep the password somewhere safe: nobody can open the file without it.' : 'Backup file made.'); await run(act.backedUp()) } }
@@ -167,7 +168,7 @@ export function FitsSheet() {
         <div className="mt-2 flex flex-wrap gap-2.5"><button className="btn btn-soft" onClick={() => void save()}>{pass ? 'Save a locked backup' : 'Save a backup'}</button><button className="btn btn-soft" onClick={() => file.current?.click()}>Bring in a backup</button><input ref={file} type="file" accept=".json,application/json" hidden aria-label="Backup file" onChange={(e) => { void bring(e.target.files?.[0]); e.target.value = '' }} /></div>
         {shut && <form className="card mt-2" onSubmit={(e) => { e.preventDefault(); void unlock() }}><label className="flex flex-col gap-1.5"><span className="font-extrabold">This backup is locked. What is its password?</span><input type="password" autoComplete="off" className="field" value={open2} onChange={(e) => setOpen2(e.target.value)} /></label><div className="mt-2 flex gap-2.5"><button className="btn btn-main">Open it</button><button type="button" className="btn btn-soft" onClick={() => setShut(null)}>Never mind</button></div></form>}
         <p className="mt-2 text-[15px] text-soft">FirstStep backups work too. Their open tasks come across.</p><p role="status">{said}</p>
-        {ask ? <div className="card mt-2"><p>Everything in Bloom on this device will be gone. This can’t be undone.</p><div className="mt-2 flex flex-wrap gap-2.5"><button className="btn btn-main" onClick={() => void deleteAll().then(() => open(null))}>Delete everything</button><button className="btn btn-soft" onClick={() => setAsk(false)}>Keep it</button></div></div> : <button className="btn-text -ml-2.5" onClick={() => setAsk(true)}>Delete everything</button>}
+        <EraseAll label="Delete everything" />
       </section>
     </Dialog>
   )

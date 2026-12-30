@@ -6,7 +6,7 @@ import { shrink } from '../../steps/shrink.ts'
 import { clock, run, useBloom } from '../ctx.tsx'
 import { lastNote } from '../../core/study.ts'
 import { Music } from '../Music.tsx'
-import { Capture, Choice } from '../parts.tsx'
+import { Capture, Fold } from '../parts.tsx'
 import { Sticker } from '../stickers.tsx'
 import { LeaveNote } from './Study.tsx'
 
@@ -16,7 +16,7 @@ export function Now() {
   if (!t) return (
     <>
       <Head /><LeaveNote />
-      <div className="flex flex-col items-center gap-4 pt-10 text-center"><Sticker name="sun" size={150} className="decor" /><h2 className="text-2xl">What would you like to start?</h2><p className="text-soft">Pick one. Everything else can wait.</p><button className="btn btn-main" onClick={() => open({ kind: 'pick', for: 'now' })}>Pick one thing</button></div>
+      <div className="flex flex-col items-center gap-3 pt-3 text-center"><Sticker name="sun" size={116} className="decor" /><h2 className="text-2xl">What would you like to start?</h2><p className="text-soft">Pick one. Everything else can wait.</p><button className="btn btn-main" onClick={() => open({ kind: 'pick', for: 'now' })}>Pick one thing</button></div>
       {shape.music && <Music />}
     </>
   )
@@ -37,27 +37,27 @@ export function Now() {
         {before && <p className="mx-auto mt-2 max-w-md rounded-2xl bg-rest px-3 py-2 text-left break-words"><span className="block text-[15px] text-soft">Where you left off</span>{before}</p>}
         {said && <p role="status" className="text-soft">{said}</p>}
       </div>
-      <div className="mx-auto grid aspect-square w-[min(270px,66vw,40dvh)] place-items-center rounded-full border-[10px] border-card" style={{ background: `conic-gradient(var(--disc) ${deg}deg, var(--disc-off) ${deg}deg)` }}><Sticker name="sun" size={130} className="decor" /></div>
-      <div className="text-center">
-        <p role="timer" aria-live="off" className="font-title text-4xl tabular-nums">{Math.floor(sec / 60)}:{String(sec % 60).padStart(2, '0')}</p>
-        <p className="text-soft" role="status">{over ? 'You started. That counts.' : paused ? 'Paused' : live ? `Ends at ${clock(live.endsAt)}` : `Just ${min} ${min === 1 ? 'minute' : 'minutes'}, then you can stop`}</p>
-        {!timing && <button className="btn-text" onClick={() => setTiming(true)}>Change the time</button>}
-      </div>
-      {timing && <TimeEditor key={live?.id ?? 'idle'} running={!!live} from={live ? Math.max(1, Math.ceil(left / 60_000)) : min} onClose={() => setTiming(false)} />}
-      {live ? (
-        <div className="flex flex-wrap gap-2.5">
-          <button className="btn btn-main flex-1" onClick={() => run(act.complete(t.id))}>Done</button>
-          {!over && <button className="btn btn-soft flex-1" onClick={() => run(paused ? act.resumeTimer() : act.pauseTimer())}>{paused ? 'Carry on' : 'Pause'}</button>}
-          <button className="btn btn-soft" onClick={() => run(act.extendTimer(5))}>5 more</button>
-          <button className="btn btn-soft" onClick={() => run(act.stopTimer())}>Stop here</button>
+      <div className="mx-auto grid aspect-square w-[clamp(204px,30dvh,248px)] flex-none place-items-center rounded-full border-[7px] border-card" style={{ background: `conic-gradient(var(--disc) ${deg}deg, var(--disc-off) ${deg}deg)` }}>
+        <div className="flex size-[84%] flex-col items-center justify-center rounded-full bg-card px-3 text-center">
+          <Sticker name="sun" size={44} className="decor short:hidden" />
+          <p role="timer" aria-live="off" className="font-title text-4xl leading-tight tabular-nums">{Math.floor(sec / 60)}:{String(sec % 60).padStart(2, '0')}</p>
+          <p className="text-[15px] leading-tight text-soft" role="status">{over ? 'You started. That counts.' : paused ? 'Paused' : live ? `Ends at ${clock(live.endsAt)}` : 'then you can stop'}</p>
         </div>
-      ) : (
-        <>
-          <button className="btn btn-main min-h-14 w-full text-lg" onClick={() => { say(''); void run(act.startTimer(t.id, min)) }}>Start {min} {min === 1 ? 'minute' : 'minutes'}</button>
-          {!shape.quiet && <Choice label="Timer length" value={min} options={[...new Set([5, 10, 15, 25, min])].sort((a, b) => a - b).map((v) => ({ value: v, label: `${v} min` }))} onPick={(v) => run(act.setTimerMin(v))} />}
-        </>
-      )}
-      {shape.catcher && <section className="card"><h2 className="mb-2 text-xl">Down a rabbit hole?</h2><Capture label="Park a thought" placeholder="Park the thought here" button="Park" /><p className="mt-2 text-[15px] text-soft">It goes to your Inbox.{live ? ' The timer keeps going.' : ''}</p></section>}
+      </div>
+      {timing ? <TimeEditor key={live?.id ?? 'idle'} running={!!live} from={live ? Math.max(1, Math.ceil(left / 60_000)) : min} onClose={() => setTiming(false)} />
+        : live ? (
+          <div className="flex flex-col gap-1.5">
+            <div className="flex gap-2.5"><button className="btn btn-main min-h-14 flex-1 text-lg" onClick={() => run(act.complete(t.id))}>Done</button>{!over && <button className="btn btn-soft min-h-14 flex-1 text-lg" onClick={() => run(paused ? act.resumeTimer() : act.pauseTimer())}>{paused ? 'Carry on' : 'Pause'}</button>}</div>
+            <div className="flex flex-wrap justify-center"><button className="btn-text" onClick={() => run(act.extendTimer(5))}>5 more</button><button className="btn-text" onClick={() => setTiming(true)}>Change the time</button><button className="btn-text" onClick={() => run(act.stopTimer())}>Stop here</button></div>
+          </div>
+        ) : (
+          <div className="flex flex-col gap-3">
+            {shape.quiet ? <button className="btn-text self-center" onClick={() => setTiming(true)}>Change the time</button>
+              : <div role="group" aria-label="Minutes on the timer" className="flex gap-1.5">{[...new Set([5, 10, 15, 25, min])].sort((a, b) => a - b).slice(0, 5).map((v) => <button key={v} aria-label={`${v} minutes`} aria-pressed={v === min} className={`btn min-w-0 flex-1 px-1 tabular-nums ${v === min ? 'btn-on' : 'btn-soft'}`} onClick={() => run(act.setTimerMin(v))}>{v}</button>)}<button className="btn btn-soft flex-none px-3" onClick={() => setTiming(true)}>Other</button></div>}
+            <button className="btn btn-main min-h-14 w-full text-lg" onClick={() => { say(''); void run(act.startTimer(t.id, min)) }}>Start {min} {min === 1 ? 'minute' : 'minutes'}</button>
+          </div>
+        )}
+      {shape.catcher && <Fold title="Park a stray thought"><Capture label="Park a thought" placeholder="Park the thought here" button="Park" /><p className="text-[15px] text-soft">It goes to your Inbox.{live ? ' The timer keeps going.' : ''}</p></Fold>}
       {shape.music && (!shape.quiet || !!snap.prefs.music.length) && <Music />}
     </>
   )

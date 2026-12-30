@@ -36,7 +36,7 @@ describe('the evening plan and the morning cards', () => {
   it('something due stays in Coming up after a swipe left', async () => { const a = await add('Pay rent', { due: next }); await act.planTask(a.id, next, NOW); await act.passCards([a.id], MORNING); expect(coming(await load(), next).map((i) => i.title)).toContain('Pay rent') })
   it('Survival mode deals no cards, and finished or let-go tasks leave the deck', async () => {
     const a = await add('a'), b = await add('b'), c = await add('c'); for (const x of [a, b, c]) await act.planTask(x.id, next, NOW)
-    await act.complete(a.id, MORNING); await act.drop(b.id, MORNING); expect(await deck()).toEqual(['c']); await act.setSurvival(true, next); expect(await deck()).toEqual([])
+    await act.complete(a.id, MORNING); await act.remove(b.id); expect(await deck()).toEqual(['c']); await act.setSurvival(true, next); expect(await deck()).toEqual([])
   })
   it('moving to tomorrow in Reset makes a card; an unanswered plan loses nothing', async () => {
     const a = await add('a', { anchorDate: today }); await act.toTomorrow(a.id, NOW); expect(await deck()).toEqual(['a'])

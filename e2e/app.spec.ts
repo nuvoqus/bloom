@@ -21,7 +21,7 @@ test('anchors: cap, sticker, undo, and still there after a reload', async ({ pag
 test('timer: right after a reload, pause, park a thought, finish', async ({ page }) => {
   await page.clock.install(); await begin(page); await anchor(page, 'Essay slides'); await page.getByRole('button', { name: 'Start Essay slides' }).click()
   await page.getByRole('button', { name: 'Start 5 minutes' }).click(); await page.clock.runFor(61_000); await expect(page.getByRole('timer')).toHaveText(/3:5\d/)
-  await page.getByLabel('Park a thought').fill('Buy string'); await page.getByRole('button', { name: 'Park' }).click(); await expect(page.getByLabel('Park a thought')).toHaveValue(''); await expect(page.getByRole('timer')).toHaveText(/3:5\d/)
+  await page.getByText('Park a stray thought').click(); await page.getByLabel('Park a thought').fill('Buy string'); await page.getByRole('button', { name: 'Park' }).click(); await expect(page.getByLabel('Park a thought')).toHaveValue(''); await expect(page.getByRole('timer')).toHaveText(/3:5\d/)
   await page.reload(); await expect(page.getByRole('timer')).toHaveText(/3:5\d/)
   await page.getByRole('button', { name: 'Pause' }).click(); await page.clock.runFor(60_000); await expect(page.getByRole('timer')).toHaveText(/3:5\d/)
   await page.getByRole('button', { name: 'Carry on' }).click(); await page.clock.runFor(245_000); await expect(page.getByText('You started. That counts.')).toBeVisible()
@@ -42,7 +42,7 @@ test('attention, free time and sorting a long list', async ({ page }) => {
   await page.getByText('Attention and time').click(); await page.getByRole('button', { name: '20 minutes', exact: true }).click(); await expect(page.getByRole('heading', { name: 'Fits in 20 minutes' })).toBeVisible(); await expect(page.getByText('Water plants')).toBeVisible()
   await page.getByRole('button', { name: 'Scattered' }).click(); await expect(page.getByLabel('Brain dump').last()).toBeVisible(); await page.reload(); await expect(page.getByText(/Right now: scattered attention, free until/)).toBeVisible()
   await page.getByText(/Right now: scattered/).click(); await page.getByRole('button', { name: 'No set time' }).click(); await page.getByLabel('I want to').selectOption('sort')
-  const card = page.getByRole('region', { name: 'Does this still matter?' }); await expect(card.getByText('Water plants')).toBeVisible(); await card.getByRole('button', { name: 'Let it go' }).click(); await expect(card.getByText('Learn robotics')).toBeVisible(); await undo(page); await expect(card.getByText('Water plants')).toBeVisible()
+  const card = page.getByRole('region', { name: 'Does this still matter?' }); await expect(card.getByText('Water plants')).toBeVisible(); await card.getByRole('button', { name: 'Delete it' }).click(); await expect(card.getByText('Learn robotics')).toBeVisible(); await undo(page); await expect(card.getByText('Water plants')).toBeVisible()
   await card.getByRole('button', { name: 'Yes, later' }).click(); await card.getByRole('button', { name: 'Yes, today' }).click(); await expect(card.getByText('Nothing left to sort.')).toBeVisible(); await expect(page.getByRole('button', { name: 'Finish Learn robotics' })).toBeVisible()
 })
 
@@ -96,12 +96,12 @@ test('I’m stuck always ends in something small', async ({ page }) => {
 
 test('reset: buttons, swipe and undo', async ({ page }) => {
   await begin(page); await page.getByRole('button', { name: 'Sunny' }).click(); for (const t of ['One', 'Two', 'Three']) await anchor(page, t)
-  await tab(page, 'Reset'); await page.getByRole('button', { name: 'Tomorrow', exact: true }).click(); await expect(page.getByRole('heading', { name: 'Two' })).toBeVisible(); await undo(page); await expect(page.getByRole('heading', { name: 'One' })).toBeVisible()
+  await tab(page, 'Reset'); await page.getByRole('button', { name: 'Tomorrow', exact: true }).click(); await expect(page.getByRole('heading', { name: 'Two' })).toBeVisible(); await undo(page); await expect(page.getByRole('heading', { name: 'One', exact: true })).toBeVisible()
   const swipe = async (dx: number, dy: number) => { const b = (await page.getByTestId('reset-card').boundingBox())!, x = b.x + b.width / 2, y = b.y + b.height / 2; await page.mouse.move(x, y); await page.mouse.down(); await page.mouse.move(x + dx, y + dy, { steps: 6 }); await page.mouse.up() }
-  await swipe(30, 0); await expect(page.getByRole('heading', { name: 'One' })).toBeVisible()
+  await swipe(30, 0); await expect(page.getByRole('heading', { name: 'One', exact: true })).toBeVisible()
   await swipe(150, 0); await expect(page.getByText('Moved to tomorrow')).toBeVisible(); await expect(page.getByRole('heading', { name: 'Two' })).toBeVisible()
   await swipe(0, -140); await expect(page.getByText('It can wait. It is in the Vault.')).toBeVisible(); await expect(page.getByRole('heading', { name: 'Three' })).toBeVisible(); await swipe(-150, 0)
-  await expect(page.getByText('Tomorrow’s page is ready')).toBeVisible(); await tab(page, 'Vault'); await expect(page.getByText('Two')).toBeVisible()
+  await expect(page.getByTestId('reset-card')).toHaveCount(0); await tab(page, 'Vault'); await expect(page.getByText('Two')).toBeVisible()
 })
 
 test('crisis wording shows support and is not saved', async ({ page }) => {
@@ -135,4 +135,12 @@ for (const [name, scheme, width] of [['phone, light', 'light', 390], ['phone, da
   await page.getByLabel('I want to').selectOption('catchup'); await page.waitForTimeout(200); await check('catchup'); await tab(page, 'Calendar'); await check('calendar-week'); await page.getByRole('button', { name: 'Month', exact: true }).click(); await page.waitForTimeout(200); await check('calendar-month'); await page.getByRole('button', { name: /^Add on/ }).click(); await check('event'); await page.getByRole('button', { name: 'Close' }).click(); await page.getByRole('button', { name: 'Search' }).click(); await page.getByLabel('Find anything you saved').fill('essay'); await check('search'); await page.getByRole('button', { name: 'Close' }).click()
   await tab(page, 'Vault'); await page.getByRole('button', { name: 'Study' }).click(); await check('study-page'); await page.getByRole('region', { name: 'Modules' }).getByRole('button', { name: /^Research methods/ }).click(); await check('module'); await page.getByRole('button', { name: 'Close' }).click(); await tab(page, 'Today')
   await page.getByRole('button', { name: 'Just surviving today' }).click(); await check('survival')
+})
+test('tasks can be deleted from a list and from the task, and Reset really resets', async ({ page }) => {
+  await page.goto('/'); await page.getByRole('button', { name: 'Not sure yet' }).click(); await tab(page, 'Vault')
+  for (const t of ['One', 'Two', 'Three']) { await page.getByLabel('Add a thought').fill(t); await page.getByRole('button', { name: 'Save', exact: true }).click(); await expect(page.getByLabel('Add a thought')).toHaveValue('') }
+  await page.getByRole('button', { name: 'Edit Inbox' }).click(); await page.getByRole('button', { name: 'Delete One' }).click(); await expect(page.getByRole('button', { name: 'Delete One' })).toHaveCount(0); await undo(page); await expect(page.getByRole('button', { name: 'Delete One' })).toBeVisible(); await page.getByRole('button', { name: 'Delete One' }).click(); await page.getByRole('button', { name: 'Finish editing Inbox' }).click()
+  await page.getByRole('button', { name: /^Two/ }).click(); await page.getByRole('dialog').getByRole('button', { name: 'Delete' }).click(); await expect(page.getByRole('dialog')).toHaveCount(0); await page.reload(); await expect(page.getByRole('button', { name: /^Three/ })).toBeVisible(); await expect(page.getByRole('button', { name: /^Two|^One/ })).toHaveCount(0)
+  await page.getByRole('button', { name: /^Three/ }).click(); await page.getByRole('button', { name: 'Anchor for today' }).click(); await tab(page, 'Reset'); await expect(page.getByTestId('reset-card')).toBeVisible(); await page.getByRole('button', { name: 'Clear today' }).click(); await expect(page.getByText('Today is clear.')).toBeVisible(); await tab(page, 'Vault'); await expect(page.getByRole('button', { name: /^Three/ })).toBeVisible()
+  await tab(page, 'Reset'); await page.getByRole('button', { name: 'Erase everything' }).click(); await page.getByRole('button', { name: 'Keep everything' }).click(); await page.getByRole('button', { name: 'Erase everything' }).click(); await page.getByRole('button', { name: 'Yes, erase everything' }).click(); await expect(page.getByRole('button', { name: 'Not sure yet' })).toBeVisible()
 })

@@ -1,6 +1,6 @@
 // Settings that belong to this one device: links to other companies, and the passcode for paid extras.
 // They sit outside the database on purpose, so a backup file never carries them. "Delete everything" clears them.
-export interface Spotify { clientId: string; access: string; refresh: string; until: number }
+export interface Spotify { clientId: string; access: string; refresh: string; until: number; /** What the person agreed to, as Spotify names it. Missing on links made before 0.5.5. */ scopes?: string }
 export interface Device {
   passcode?: string
   /** What the server said it can do with that passcode. */

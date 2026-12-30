@@ -94,9 +94,21 @@ export const complete = (id: string, now = Date.now()) => change('Done. Sticker 
 export const reopen = (id: string, now = Date.now()) => change('Open again', async (w) => {
   const t = await task(id); await w.put('tasks', { ...t, status: 'open', completedAt: null, updatedAt: now })
 })
-export const drop = (id: string, now = Date.now()) => change('Let go', async (w) => {
-  await w.put('tasks', { ...(await task(id)), status: 'dropped', anchorDate: null, updatedAt: now })
-  const s = await live(); if (s?.taskId === id) await w.put('sessions', ended(s, 'stopped', now))
+/** Really deletes a task: the words, its timer records and its place in any plan. Undo brings all of it back. */
+export const remove = (id: string) => change('Deleted', async (w) => {
+  const t = await task(id), p = await prefs()
+  for (const s of await db.sessions.where('taskId').equals(t.id).toArray()) await w.remove('sessions', s.id)
+  for (const d of await db.days.toArray()) if (d.plan?.includes(id)) await w.put('days', { ...d, plan: d.plan.filter((x) => x !== id), dealt: (d.dealt ?? []).filter((x) => x !== id) })
+  if (p.nowTaskId === id) await w.put('prefs', { ...p, nowTaskId: null })
+  await w.remove('tasks', id)
+})
+/** Reset's "Clear today": the day starts again from blank. Tasks go to the Vault, deadlines and ticked essentials stay. Nothing is deleted. */
+export const clearToday = (now = Date.now()) => change('Today is clear. Your tasks are in the Vault.', async (w) => {
+  const date = ymd(now), d = await day(date), s = await live(), p = await prefs()
+  for (const t of await db.tasks.toArray()) if (t.status === 'open' && t.anchorDate !== null && t.anchorDate <= date) await w.put('tasks', { ...t, anchorDate: null, updatedAt: now })
+  if (s) await w.put('sessions', ended(s, 'stopped', now))
+  await w.put('days', { ...blankDay(date), basicsDone: d.basicsDone })
+  if (p.nowTaskId) await w.put('prefs', { ...p, nowTaskId: null })
 })
 /** Sorting a long list: it still matters, so leave it and do not ask again for a week. */
 export const keepTask = (id: string, now = Date.now()) => change('Kept for later', async (w) => w.put('tasks', { ...(await task(id)), updatedAt: now }))
@@ -107,7 +119,6 @@ export const toTomorrow = (id: string, now = Date.now()) => change((to: 'tomorro
   if (!r.full) await intoPlan(w, date, id)
   return r.full ? 'vault' : 'tomorrow'
 })
-export const allToVault = (ids: string[], now = Date.now()) => change('All back in the Vault', async (w) => { for (const id of ids) await w.put('tasks', { ...(await task(id)), anchorDate: null, updatedAt: now }) })
 
 // ---- the evening plan and the morning cards
 /** Marks cards as answered, if they are in that day's plan. */
