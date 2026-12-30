@@ -150,6 +150,8 @@ export function FitsSheet() {
       </section>
       <section><h3 className="text-xl">How it looks</h3>
         <div className="mt-2 flex flex-col gap-4">
+          <Choice label="Letters" value={snap.prefs.letters} options={[{ value: 'story', label: 'Storybook' }, { value: 'airy', label: 'Airy' }, { value: 'clear', label: 'Clear' }]} onPick={(v) => run(act.setLook({ letters: v }))} />
+          <Choice label="Size of words" value={snap.prefs.size} options={[{ value: 'normal', label: 'Usual' }, { value: 'large', label: 'Larger' }]} onPick={(v) => run(act.setLook({ size: v }))} />
           <Choice label="Colour" value={snap.prefs.theme} options={[{ value: 'cream', label: 'Cream' }, { value: 'lilac', label: 'Lilac' }, { value: 'blossom', label: 'Rose' }, { value: 'mint', label: 'Sage' }, { value: 'sky', label: 'Powder blue' }]} onPick={(v) => run(act.setLook({ theme: v }))} />
           <Choice label="Light or dark" value={snap.prefs.mode} options={[{ value: 'auto', label: 'Same as device' }, { value: 'light', label: 'Light' }, { value: 'dark', label: 'Dark' }]} onPick={(v) => run(act.setLook({ mode: v }))} />
           <ul className="card py-1"><Switch name="Fewer stickers" about="Hides the ones that are only for show" on={snap.prefs.calm} words={['On', 'Off']} onClick={() => run(act.setLook({ calm: !snap.prefs.calm }))} /></ul>

@@ -122,11 +122,11 @@ function Budget() {
   const planned = active.reduce((n, t) => n + t.minutes, 0), room = budgetOf(day)
   return (
     <section aria-label="Time today">
-      <div className="flex items-center justify-between gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-x-2">
         <p>{minutes(planned)} planned</p>
         <div className="flex items-center">
           <button aria-label="15 minutes less room" disabled={room <= 15} className="btn-text min-w-11 text-xl no-underline" onClick={() => run(act.setBudget(room - 15))}>−</button>
-          <p className="text-soft">room for {minutes(room)}</p>
+          <p className="whitespace-nowrap text-soft">room for {minutes(room)}</p>
           <button aria-label="15 minutes more room" className="btn-text min-w-11 text-xl no-underline" onClick={() => run(act.setBudget(room + 15))}>+</button>
         </div>
       </div>

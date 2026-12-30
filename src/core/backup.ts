@@ -51,6 +51,7 @@ const fromFirstStep = (r: Raw): Raw => ({ ...r, id: `fs-${text(r.id, 110)}`, are
 function readPrefs(r: Raw): Partial<Prefs> {
   const one = <T extends string>(v: unknown, of: readonly T[]) => of.find((x) => x === v), out: Partial<Prefs> = {}
   const theme = one(r.theme, ['cream', 'lilac', 'blossom', 'mint', 'sky']), mode = one(r.mode, ['auto', 'light', 'dark']), view = one(r.anchorView, ['auto', 'cards', 'single', 'clock']), study = one(r.studyView, ['auto', 'cards', 'single', 'timeline']), offers = one(r.offers, ['off', 'seldom', 'normal'])
+  const letters = one(r.letters, ['clear', 'airy', 'story']), size = one(r.size, ['normal', 'large']); if (letters) out.letters = letters; if (size) out.size = size
   if (theme) out.theme = theme; if (mode) out.mode = mode; if (view) out.anchorView = view; if (offers) out.offers = offers
   if (study) out.studyView = study
   if (typeof r.calm === 'boolean') out.calm = r.calm

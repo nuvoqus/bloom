@@ -201,7 +201,7 @@ export const lockLayout = (blocks: Block[] | null) => change(blocks ? 'Layout lo
 export const setAnchorView = (anchorView: AnchorView) => change(null, async (w) => w.put('prefs', { ...(await prefs()), anchorView }))
 export const setStudyView = (studyView: StudyView) => change(null, async (w) => w.put('prefs', { ...(await prefs()), studyView }))
 export const setCalendarView = (calendarView: Prefs['calendarView']) => change(null, async (w) => w.put('prefs', { ...(await prefs()), calendarView }))
-export const setLook = (p: Partial<Pick<Prefs, 'theme' | 'mode' | 'calm' | 'offers'>>) => change(null, async (w) => w.put('prefs', { ...(await prefs()), ...p }))
+export const setLook = (p: Partial<Pick<Prefs, 'theme' | 'mode' | 'calm' | 'letters' | 'size' | 'offers'>>) => change(null, async (w) => w.put('prefs', { ...(await prefs()), ...p }))
 
 // ---- study
 /** Keeps the person's own words about where they got to. null = asked, and they skipped. */

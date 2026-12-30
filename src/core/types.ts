@@ -149,6 +149,8 @@ export interface Prefs {
   theme: 'cream' | 'lilac' | 'blossom' | 'mint' | 'sky'
   mode: 'auto' | 'light' | 'dark'
   calm: boolean
+  letters: 'clear' | 'airy' | 'story'
+  size: 'normal' | 'large'
   music: MusicLink[]
   health: HealthPrefs
   money: MoneyPrefs

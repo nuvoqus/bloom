@@ -39,7 +39,7 @@ export function App() {
     return () => { gone = true; onSupport(null) }
   }, [])
   const look = snap?.prefs
-  useEffect(() => { if (!look) return; const d = document.documentElement.dataset; d.theme = look.theme; d.mode = look.mode; d.calm = String(look.calm) }, [look])
+  useEffect(() => { if (!look) return; const d = document.documentElement.dataset; d.theme = look.theme; d.mode = look.mode; d.letters = look.letters; d.size = look.size; d.calm = String(look.calm) }, [look])
   useEffect(() => { window.scrollTo(0, 0) }, [tab])
   const value = useMemo(() => {
     if (!snap || !boot || boot === 'broken') return null
