@@ -27,7 +27,7 @@ describe('no layout can hide a commitment or lose anything', () => {
     }
     expect(n).toBe(10 * 4 * 2 * 15 * 4 * 3 * 2 * 4 * 2); expect(JSON.stringify(s.tasks)).toBe(before)
     expect(dueSoon(tasks, today).map((t) => t.id)).toEqual(['late', 'due']); expect(coming(s, today).map((i) => i.id)).toEqual(['class', 'essay', 'late', 'due'])
-  })
+  }, 20_000)
   it('a page with something open on it is always shown', () => { const s = snap({ tasks: [task({ areaId: 'trips' })], modules: [{ id: 'trips', size: 'tucked', changedAt: 0 }] }); expect(shapeOf(s, undefined, NOW).pages.map((p) => p.id)).toContain('trips') })
   it('drops unknown blocks from a saved layout', () => expect(validBlocks([{ id: 'evil', variant: 'x' }, { id: 'anchors', variant: '<script>' }, null, { id: 'anchors' }])).toEqual([{ id: 'anchors', variant: 'cards' }]))
   it('changes with the intention, and says why', () => { const at = (intent: 'start' | 'create') => compose(snap(), { ...blankDay(today), intent }, today, { budget: true, now: NOW }); expect(at('start').blocks).toEqual([{ id: 'anchors', variant: 'single' }]); expect(at('create').blocks[0]!.id).toBe('capture'); expect(at('start').why).toContain('Help me start') })

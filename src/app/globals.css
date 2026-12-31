@@ -90,6 +90,10 @@
   textarea.field { padding-block: 11px; }
   .sticker { filter: drop-shadow(0 2px 2px rgb(53 38 77 / .22)); }
   .pop { animation: pop .25s ease-out; }
+  .pop-in { animation: pop-in .28s ease-out; }
+  .shelf { display: flex; gap: 12px; overflow-x: auto; scroll-snap-type: x proximity; scrollbar-width: none; padding-block: 4px; }
+  .shelf > * { scroll-snap-align: start; scroll-margin-left: 16px; }
 }
 @keyframes pop { from { scale: 1.35; opacity: 0; } }
+@keyframes pop-in { from { translate: 0 10px; opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; } }

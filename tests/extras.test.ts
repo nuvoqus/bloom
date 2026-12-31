@@ -1,3 +1,5 @@
+import { coverOf } from '../src/music/spotify.ts'
+import { lightAt } from '../src/core/day.ts'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import * as act from '../src/core/actions.ts'
 import { deleteAll, exportAll, importAll } from '../src/core/backup.ts'
@@ -54,6 +56,13 @@ describe('recordings and linked accounts', () => {
     const id = await act.saveVoice({ at: 1, seconds: 3, mime: 'audio/webm' }, new Uint8Array([1, 2, 3]).buffer); expect(await exportAll()).not.toContain('audio/webm')
     await act.removeVoice([id]); expect(await db.audio.count()).toBe(0); await getNotice()!.undo!(); expect(new Uint8Array((await db.audio.get(id))!.data)).toEqual(new Uint8Array([1, 2, 3]))
   })
+  it('takes covers only from Spotify, big enough and no bigger', () => {
+    expect(coverOf([{ url: 'https://i.scdn.co/a', width: 640 }, { url: 'https://i.scdn.co/b', width: 300 }, { url: 'https://i.scdn.co/c', width: 60 }])).toBe('https://i.scdn.co/b')
+    expect(coverOf([{ url: 'https://image-cdn-ak.spotifycdn.com/x', width: null }])).toBe('https://image-cdn-ak.spotifycdn.com/x')
+    for (const url of ['http://i.scdn.co/a', 'https://evilscdn.co/a', 'https://scdn.co.evil.com/a', 'nonsense']) expect(coverOf([{ url }])).toBeUndefined()
+    expect(coverOf(null)).toBeUndefined()
+  })
+  it('the picture on Now follows the clock', () => expect([3, 7, 13, 18, 23].map((h) => lightAt(new Date(2026, 11, 31, h).getTime()))).toEqual(['night', 'morning', 'day', 'evening', 'night']))
   it('keeps keys out of backups, and forgets them with everything else', async () => { setDevice({ passcode: 'secret-passcode', spotify: { clientId: 'c', access: 'tok-a', refresh: 'tok-r', until: 1 } }); expect(await exportAll()).not.toMatch(/secret-passcode|tok-/); await deleteAll(); expect(device()).toEqual({}) })
 })
 
