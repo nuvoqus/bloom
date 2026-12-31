@@ -5,8 +5,14 @@ import { device, setDevice } from '../core/device.ts'
 const ACCOUNTS = 'https://accounts.spotify.com', API = 'https://api.spotify.com/v1'
 const SCOPES = 'user-read-playback-state user-modify-playback-state playlist-read-private playlist-read-collaborative streaming user-read-email user-read-private'
 export interface Speaker { id: string; name: string; active: boolean; /** A phone, tablet or computer, not a television or a speaker. */ personal: boolean }
-export interface Playlist { uri: string; name: string }
-export interface Playing { on: boolean; title: string; by: string; where: string }
+export interface Playlist { uri: string; name: string; /** The cover, on Spotify’s own picture servers. */ art?: string }
+export interface Playing { on: boolean; title: string; by: string; where: string; art?: string }
+export interface Picture { url: string; width?: number | null }
+/** The smallest cover that still looks sharp. Only Spotify’s own picture addresses get through. */
+export function coverOf(all: Picture[] | null | undefined): string | undefined {
+  const ok = (all ?? []).filter((p) => { try { const u = new URL(p.url); return u.protocol === 'https:' && /(^|\.)(scdn\.co|spotifycdn\.com)$/.test(u.hostname) } catch { return false } }).sort((a, b) => (a.width ?? 640) - (b.width ?? 640))
+  return (ok.find((p) => (p.width ?? 640) >= 200) ?? ok.at(-1))?.url
+}
 
 const says: Record<string, string> = {
   link: 'Spotify needs linking again. It asks for this about every six months.', premium: 'Spotify only lets Premium accounts be controlled from another app.',
@@ -72,12 +78,12 @@ export async function speakers(): Promise<Speaker[]> {
   return (r?.devices ?? []).flatMap((d) => (d.id && !d.is_restricted ? [{ id: d.id, name: d.name, active: d.is_active, personal: /^(smartphone|tablet|computer)$/i.test(d.type ?? '') }] : []))
 }
 export async function playlists(): Promise<Playlist[]> {
-  const r = (await api('/me/playlists?limit=50')) as { items?: ({ uri: string; name: string } | null)[] } | null
-  return (r?.items ?? []).flatMap((p) => (p ? [{ uri: p.uri, name: p.name || 'Playlist' }] : []))
+  const r = (await api('/me/playlists?limit=50')) as { items?: ({ uri: string; name: string; images?: Picture[] | null } | null)[] } | null
+  return (r?.items ?? []).flatMap((p) => (p ? [{ uri: p.uri, name: p.name || 'Playlist', art: coverOf(p.images) }] : []))
 }
 export async function playing(): Promise<Playing | null> {
-  const r = (await api('/me/player')) as { is_playing: boolean; item?: { name?: string; artists?: { name: string }[] } | null; device?: { name?: string } } | null
-  return r ? { on: r.is_playing, title: r.item?.name ?? '', by: (r.item?.artists ?? []).map((a) => a.name).join(', '), where: r.device?.name ?? '' } : null
+  const r = (await api('/me/player')) as { is_playing: boolean; item?: { name?: string; artists?: { name: string }[]; album?: { images?: Picture[] } } | null; device?: { name?: string } } | null
+  return r ? { on: r.is_playing, title: r.item?.name ?? '', by: (r.item?.artists ?? []).map((a) => a.name).join(', '), where: r.device?.name ?? '', art: coverOf(r.item?.album?.images) } : null
 }
 const on = (device?: string) => (device ? `?device_id=${encodeURIComponent(device)}` : '')
 export const play = (o: { uri?: string; device?: string } = {}) => api(`/me/player/play${on(o.device)}`, { method: 'PUT', ...(o.uri ? { body: { context_uri: o.uri } } : {}) })

@@ -80,3 +80,6 @@ export function todayOf(tasks: Task[], d: Day, nowId: string | null): TodayList 
   const room = Math.max(0, capOf(d) - done.length - 1)
   return { next, all, rest: others.slice(0, room), later: others.slice(room), done }
 }
+/** What the light is like outside, by the clock. */
+export type Light = 'morning' | 'day' | 'evening' | 'night'
+export const lightAt = (now: number): Light => { const h = new Date(now).getHours(); return h >= 5 && h < 10 ? 'morning' : h >= 10 && h < 17 ? 'day' : h >= 17 && h < 20 ? 'evening' : 'night' }

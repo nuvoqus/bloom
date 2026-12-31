@@ -1,11 +1,11 @@
 // Plays Spotify inside Bloom, with Spotify's own Web Playback SDK. Premium only.
 // Spotify's rules forbid this SDK in a commercial product without its written approval, so a paid Bloom must set PLAY_HERE to false.
 import { device, onDevice } from '../core/device.ts'
-import { access, mayPlayHere, move, play, SpotifyError } from './spotify.ts'
+import { access, coverOf, mayPlayHere, move, play, SpotifyError, type Picture } from './spotify.ts'
 
 export const PLAY_HERE: boolean = true
 const SCRIPT = 'https://sdk.scdn.co/spotify-player.js'
-interface Track { name: string; artists: { name: string }[] }
+interface Track { name: string; artists: { name: string }[]; album?: { images?: Picture[] } }
 interface State { paused: boolean; track_window: { current_track: Track | null } }
 interface Player {
   connect(): Promise<boolean>; disconnect(): void; activateElement?(): Promise<void>
@@ -14,7 +14,7 @@ interface Player {
 }
 declare global { interface Window { onSpotifyWebPlaybackSDKReady?: () => void; Spotify?: { Player: new (o: { name: string; getOAuthToken: (cb: (t: string) => void) => void; volume?: number; enableMediaSession?: boolean }) => Player } } }
 
-export interface Here { id: string; on: boolean; title: string; by: string; trouble: string }
+export interface Here { id: string; on: boolean; title: string; by: string; art?: string; trouble: string }
 const blank: Here = { id: '', on: false, title: '', by: '', trouble: '' }
 let here = blank, player: Player | null = null, opening: Promise<void> | null = null
 const listeners = new Set<() => void>()
@@ -41,7 +41,7 @@ export function openHere(): Promise<void> {
     const hear = <T>(name: string, fn: (x: T) => void) => p.addListener(name, ((x: T) => { if (player === p) fn(x) }) as (x: never) => void)
     hear<{ device_id: string }>('ready', (x) => set({ id: x.device_id, trouble: '' }))
     hear('not_ready', () => set({ id: '', on: false }))
-    hear<State | null>('player_state_changed', (s) => { const t = s?.track_window.current_track; set(t ? { on: !s.paused, title: t.name, by: t.artists.map((a) => a.name).join(', '), ...(s.paused ? {} : { trouble: '' }) } : { on: false, title: '', by: '' }) })
+    hear<State | null>('player_state_changed', (s) => { const t = s?.track_window.current_track; set(t ? { on: !s.paused, title: t.name, by: t.artists.map((a) => a.name).join(', '), art: coverOf(t.album?.images), ...(s.paused ? {} : { trouble: '' }) } : { on: false, title: '', by: '', art: undefined }) })
     hear('autoplay_failed', () => set({ on: false, trouble: TAP }))
     hear('initialization_error', () => set({ trouble: 'This browser can’t play Spotify inside Bloom.' }))
     hear('authentication_error', () => set({ trouble: 'Spotify did not accept this link for playing here. Unlink Spotify, then link it again.' }))

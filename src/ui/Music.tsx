@@ -1,12 +1,13 @@
 'use client'
-import { useCallback, useEffect, useId, useRef, useState, useSyncExternalStore, type FormEvent } from 'react'
+import { useCallback, useEffect, useId, useRef, useState, useSyncExternalStore, type FormEvent, type ReactNode } from 'react'
 import { addMusic, removeMusic } from '../core/actions.ts'
 import { playerFor } from '../core/music.ts'
 import type { MusicLink } from '../core/types.ts'
 import { hereNow, onHere, openHere, pauseHere, playHere, PLAY_HERE, skipHere } from '../music/here.ts'
 import * as sp from '../music/spotify.ts'
 import { run, useBloom, useDevice } from './ctx.tsx'
-import { Dialog } from './parts.tsx'
+import { Icon } from './art.tsx'
+import { Dialog, Fold } from './parts.tsx'
 
 /** The company's own player. App keeps it in one place, so the music goes on when the tab changes. */
 export function MusicDock({ link }: { link: MusicLink }) {
@@ -22,14 +23,20 @@ export function MusicDock({ link }: { link: MusicLink }) {
 
 export function Music() {
   const { snap, listen, player } = useBloom(), d = useDevice(), [adding, setAdding] = useState(false), [setup, setSetup] = useState(false), links = snap.prefs.music
+  const add = adding ? <AddLink onClose={() => setAdding(false)} /> : <button className="btn-text -ml-2.5 block self-start" onClick={() => setAdding(true)}>Add a playlist link</button>
   return (
-    <section aria-labelledby="music" className="card"><h2 id="music" className="text-xl">Music</h2>
-      {d.spotify ? <Remote /> : <button className="btn btn-soft mt-2" onClick={() => setSetup(true)}>Link Spotify</button>}
-      {links.length > 0 && <ul className="mt-3 flex flex-wrap gap-2">{links.map((m) => <li key={m.id} className="flex max-w-full items-center rounded-2xl bg-rest"><button className="min-h-11 min-w-0 truncate px-3.5 text-left font-extrabold" aria-pressed={player?.id === m.id} onClick={() => listen(player?.id === m.id ? null : m)}>{m.name}</button><button className="min-h-11 w-11 flex-none text-xl" aria-label={`Remove ${m.name}`} onClick={() => { if (player?.id === m.id) listen(null); void run(removeMusic(m.id)) }}>×</button></li>)}</ul>}
-      {adding ? <AddLink onClose={() => setAdding(false)} /> : <button className="btn-text -ml-2.5 mt-2 block" onClick={() => setAdding(true)}>Add a playlist link</button>}
+    <section aria-labelledby="music" className="card overflow-hidden"><h2 id="music" className="text-xl">Music</h2>
+      {links.length > 0 && <ul className="mt-2 flex flex-wrap gap-2">{links.map((m) => <li key={m.id} className="flex max-w-full items-center rounded-2xl bg-rest"><button className="flex min-h-11 min-w-0 items-center gap-2 py-1.5 pl-3.5 text-left font-extrabold" aria-pressed={player?.id === m.id} onClick={() => listen(player?.id === m.id ? null : m)}><Icon name="note" size={20} /><span className="min-w-0 break-words">{m.name}</span></button><button className="min-h-11 w-11 flex-none text-xl" aria-label={`Remove ${m.name}`} onClick={() => { if (player?.id === m.id) listen(null); void run(removeMusic(m.id)) }}>×</button></li>)}</ul>}
+      {d.spotify ? <Remote>{add}</Remote> : <><p className="mt-1 text-soft">A song can make starting easier.</p><button className="btn btn-soft mt-2" onClick={() => setSetup(true)}>Link Spotify</button><div className="mt-1">{add}</div></>}
       {setup && <SetupSheet onClose={() => setSetup(false)} />}
     </section>
   )
+}
+/** A cover from Spotify, or a pastel square with a note while there is none. */
+const tints = ['pink', 'sky', 'butter', 'lilac', 'mint', 'peach']
+function Cover({ art, at = 0, className }: { art?: string; at?: number; className: string }) {
+  const [bad, setBad] = useState('')
+  return <span className={`relative grid flex-none place-items-center overflow-hidden rounded-[6px] ${className}`} style={{ background: `var(--${tints[at % tints.length]})` }}><Icon name="note" size={28} />{art && bad !== art && <img src={art} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer" draggable={false} className="decor absolute inset-0 size-full object-cover" onError={() => setBad(art)} />}</span>
 }
 
 function AddLink({ onClose }: { onClose: () => void }) {
@@ -68,7 +75,7 @@ function SetupSheet({ onClose }: { onClose: () => void }) {
 /** Plays Spotify in Bloom, or on another device the person picks. It never picks a television or speaker for them. */
 let picked = ''
 const HERE = 'here'
-function Remote() {
+function Remote({ children }: { children: ReactNode }) {
   const { listen } = useBloom(), d = useDevice(), h = useSyncExternalStore(onHere, hereNow, hereNow), able = PLAY_HERE && sp.mayPlayHere(), id = useId()
   const [far, setFar] = useState<sp.Playing | null>(null), [lists, setLists] = useState<sp.Playlist[]>([]), [places, setPlaces] = useState<sp.Speaker[]>([]), [choice, setChoice] = useState(picked), [list, setList] = useState(''), [said, tell] = useState(''), [trouble, setTrouble] = useState(''), [busy, setBusy] = useState(false), got = useRef(false)
   const look = useCallback(async () => {
@@ -82,7 +89,8 @@ function Remote() {
   const others = places.filter((p) => p.id !== h.id).sort((a, b) => Number(b.personal) - Number(a.personal)), mine = others.filter((p) => p.personal)
   const where = (choice === HERE ? able : others.some((p) => p.id === choice)) ? choice : able ? HERE : (mine.find((p) => p.active) ?? mine[0])?.id ?? ''
   useEffect(() => { if (able && where === HERE) void openHere() }, [able, where])
-  const local = !!h.title, now = local ? { on: h.on, title: h.title, by: h.by, where: 'Bloom' } : far
+  const unset = useRef(false); if (!where) unset.current = true   // Nothing chosen yet, so the choice is in view and stays there.
+  const local = !!h.title, now = local ? { on: h.on, title: h.title, by: h.by, where: 'Bloom', art: h.art } : far
   const press = (fn: () => Promise<unknown>) => async () => { setBusy(true); tell(''); try { await fn(); await new Promise((r) => setTimeout(r, 500)); await look() } catch (e) { tell((e as Error).message) } finally { setBusy(false) } }
   const start = (uri?: string) => press(async () => {
     if (where === HERE) return playHere(uri)
@@ -93,17 +101,21 @@ function Remote() {
   return (
     <div className="mt-2 flex flex-col gap-3">
       {PLAY_HERE && !able && <div className="rounded-2xl bg-rest p-3.5"><p>Spotify can now play inside Bloom. It needs one more yes from you.</p><button className="btn btn-main mt-2.5" onClick={() => void sp.startLink(d.spotify!.clientId)}>Let Spotify play here</button></div>}
-      {now?.title && <p className="break-words"><span className="block font-extrabold">{now.title}</span><span className="block text-[15px] text-soft">{now.by}{now.where && ` on ${now.where}`}</span></p>}
-      <div className="flex flex-wrap gap-2">
-        {now?.on ? <button className="btn btn-main" disabled={busy} onClick={press(local ? pauseHere : sp.pause)}>Pause music</button> : now?.title && <button className="btn btn-main" disabled={busy} onClick={start()}>Play music</button>}
-        {now?.title && <><button className="btn btn-soft" disabled={busy} onClick={press(() => (local ? skipHere('previous') : sp.skip('previous')))}>Back</button><button className="btn btn-soft" disabled={busy} onClick={press(() => (local ? skipHere('next') : sp.skip('next')))}>Next</button></>}
-      </div>
-      {lists.length > 0 && <div className="flex items-end gap-2"><label className="flex min-w-0 flex-1 flex-col gap-1.5"><span className="font-title text-lg">Playlist</span><select className="field" value={list} onChange={(e) => setList(e.target.value)}>{lists.map((l) => <option key={l.uri} value={l.uri}>{l.name}</option>)}</select></label><button className="btn btn-soft flex-none" disabled={busy} onClick={start(list)}>Play this</button></div>}
-      {(able || others.length > 0) && <label className="flex flex-col gap-1.5"><span className="font-title text-lg">Play it on</span><select className="field" value={where} aria-describedby={id} onChange={(e) => { picked = e.target.value; setChoice(picked); tell('') }}>{!where && <option value="">Choose where</option>}{able && <option value={HERE}>Here, in Bloom</option>}{others.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></label>}
+      {now?.title && <div className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-2xl bg-rest p-2.5">
+        <Cover art={now.art} at={3} className="size-16" /><p className="min-w-0 flex-1 basis-24 break-words"><span className="block font-extrabold">{now.title}</span><span className="block text-[15px] text-soft">{now.by}{now.where && ` on ${now.where}`}</span></p>
+        <div className="flex w-full items-center justify-center gap-4"><button className="grid size-11 place-items-center rounded-full" aria-label="Back" disabled={busy} onClick={press(() => (local ? skipHere('previous') : sp.skip('previous')))}><Icon name="behind" size={24} /></button>
+          {now.on ? <button className="grid size-13 place-items-center rounded-full bg-accent text-bg" aria-label="Pause music" disabled={busy} onClick={press(local ? pauseHere : sp.pause)}><Icon name="pause" size={26} bold /></button> : <button className="grid size-13 place-items-center rounded-full bg-accent text-bg" aria-label="Play music" disabled={busy} onClick={start()}><Icon name="start" size={26} /></button>}
+          <button className="grid size-11 place-items-center rounded-full" aria-label="Next" disabled={busy} onClick={press(() => (local ? skipHere('next') : sp.skip('next')))}><Icon name="ahead" size={24} /></button></div>
+      </div>}
+      {lists.length > 0 && <ul aria-label="Your playlists" className="shelf -mx-4 px-4">{lists.map((l, i) => <li key={l.uri} className="w-[116px] flex-none"><button className="flex w-full flex-col gap-1.5 rounded-xl text-left" aria-label={`Play ${l.name}`} onClick={() => { if (busy) return; setList(l.uri); void start(l.uri)() }}><Cover art={l.art} at={i} className="size-[116px]" /><span className="line-clamp-2 text-[15px] leading-tight break-words">{l.name}</span></button></li>)}</ul>}
       {!able && mine.length === 0 && <p className="text-[15px] text-soft">To hear it on this device for now, open Spotify here, play anything for a second, then come back. <button className="font-extrabold underline" onClick={() => void look()}>Look again</button></p>}
-      <p id={id} role="status">{said || note || trouble}</p>
+      <p id={id} role="status" className="empty:-mt-3">{said || note || trouble}</p>
       {note && page && <button className="btn btn-soft self-start" onClick={() => listen({ id: `spotify-${list}`, name, url: page })}>Use Spotify’s small player</button>}
-      <div className="-ml-2.5 flex flex-wrap">{page && <a className="btn-text inline-flex items-center" href={page} target="_blank" rel="noreferrer">Open in Spotify</a>}<button className="btn-text" onClick={sp.unlink}>Unlink Spotify</button></div>
+      <Fold plain open={unset.current} title="Music options">
+        {(able || others.length > 0) && <label className="flex flex-col gap-1.5"><span className="font-title text-lg">Play it on</span><select className="field" value={where} aria-describedby={id} onChange={(e) => { picked = e.target.value; setChoice(picked); tell('') }}>{!where && <option value="">Choose where</option>}{able && <option value={HERE}>Here, in Bloom</option>}{others.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></label>}
+        <div className="-my-1">{children}</div>
+        <div className="-my-1 -ml-2.5 flex flex-wrap">{page && <a className="btn-text inline-flex items-center" href={page} target="_blank" rel="noreferrer">Open in Spotify</a>}<button className="btn-text" onClick={sp.unlink}>Unlink Spotify</button></div>
+      </Fold>
     </div>
   )
 }

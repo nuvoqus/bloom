@@ -1,12 +1,15 @@
 'use client'
 import { useEffect, useRef, useState } from 'react'
 import * as act from '../../core/actions.ts'
-import { leftOf, TIMER_MAX } from '../../core/day.ts'
+import { leftOf, lightAt, suggest, TIMER_MAX } from '../../core/day.ts'
 import { shrink } from '../../steps/shrink.ts'
-import { progress } from '../../steps/tiny.ts'
+import { progress, tinyStep } from '../../steps/tiny.ts'
 import { clock, run, useBloom } from '../ctx.tsx'
 import { lastNote } from '../../core/study.ts'
 import { readySound } from '../chime.ts'
+import { JOYS } from '../../core/joys.ts'
+import { Desk, Icon } from '../art.tsx'
+import { useSwipe } from '../swipe.ts'
 import { Top } from '../Top.tsx'
 import { Music } from '../Music.tsx'
 import { Capture, Fold } from '../parts.tsx'
@@ -17,13 +20,7 @@ export function Now() {
   const { snap, now, live, nowTask: t, shape, open, go } = useBloom(), [said, say] = useState('')
   const end = (fn: () => Promise<unknown>) => { const id = live!.id; void run(fn()).then((ok) => { if (ok) go('finish', id) }) }
   const [timing, setTiming] = useState(false)
-  if (!t) return (
-    <>
-      <Top title="Now" />
-      <div className="flex flex-col items-center gap-3 pt-3 text-center"><Sticker name="sun" size={116} className="decor" /><h2 className="text-2xl">What would you like to start?</h2><p className="text-soft">Pick one. Everything else can wait.</p><button className="btn btn-go" onClick={() => open({ kind: 'pick', for: 'now' })}>Pick one thing</button></div>
-      {shape.music && <Music />}
-    </>
-  )
+  if (!t) return <Choose />
   const steps = progress(t), resting = snap.prefs.rest, min = t.minutes, left = live ? leftOf(live, now) : min * 60_000, over = !!live && left === 0, paused = !!live && live.leftMs !== null && !over
   const before = t.leftOff || (t.assessmentId ? lastNote(snap.tasks, t.assessmentId)?.leftOff : '')
   const deg = live ? (left / (live.plannedMin * 60_000)) * 360 : 360, sec = Math.ceil(left / 1000)
@@ -85,5 +82,36 @@ function TimeEditor({ running, from, save, onClose }: { running: boolean; from: 
       <p id="minutes-help" className="mt-1.5 text-[15px] text-soft">Any whole number from 1 to {TIMER_MAX}.</p>
       <div className="mt-2 flex gap-2.5"><button className="btn btn-main" disabled={!ok}>Set the time</button><button type="button" className="btn btn-soft" onClick={onClose}>Never mind</button></div>
     </form>
+  )
+}
+
+/** Nothing is picked yet: the desk is ready and one idea is on it, never the whole list. A swipe or a tap brings the next one. */
+function Choose() {
+  const { snap, today, now, day, shape, open, go } = useBloom(), [n, setN] = useState(0), all = suggest(snap.tasks, today, now), ideas = day.survival ? all.slice(0, 1) : all, at = ideas.length ? n % ideas.length : 0, idea = ideas[at], more = ideas.length > 1
+  const { way, bind, style } = useSwipe((s) => { if (more) setN(s === 'right' ? (at + ideas.length - 1) % ideas.length : at + 1) }), step = idea && tinyStep(idea.task).step, joy = JOYS[2][Math.floor(now / 3_600_000) % JOYS[2].length]!
+  return (
+    <>
+      <Top title="Now" />
+      <div className="decor -mx-5 overflow-hidden lg:mx-0 lg:rounded-[24px]"><Desk light={lightAt(now)} className="h-[clamp(128px,22dvh,186px)] short:h-[104px]" /></div>
+      <div className="text-center"><h2 className="text-2xl">{idea ? 'What would you like to start?' : 'The desk is clear'}</h2><p className="mt-1 text-soft short:hidden">{idea ? 'Here’s one idea. Everything else can wait.' : 'Pick something, or simply enjoy it.'}</p></div>
+      {idea ? (
+        <div className="flex flex-col gap-2.5">
+          <div className={`relative ${more ? 'mb-3' : ''}`}>
+            {more && <><span aria-hidden="true" className="decor absolute inset-x-7 -bottom-3 h-12 rounded-[22px] bg-main opacity-60" /><span aria-hidden="true" className="decor absolute inset-x-3.5 -bottom-1.5 h-12 rounded-[22px] bg-lav" /></>}
+            <section key={idea.task.id} {...(more ? bind : {})} style={style} data-testid="idea" aria-live="polite" aria-label="One idea" className={`pop-in relative rounded-[24px] border border-hair bg-card px-5 py-4 text-center ${more ? 'cursor-grab touch-pan-y select-none' : ''}`}>
+              <p className="inline-block rounded-full bg-rest px-3 py-0.5 text-[15px]">{idea.reason}</p>
+              <h3 className="mt-2 text-[22px] break-words">{idea.task.title}</h3>
+              {step && <p className="mt-1 break-words text-soft">First: {step}</p>}
+              {way && <p aria-hidden="true" className="absolute top-3 left-1/2 -translate-x-1/2 rounded-full bg-deep px-4 py-1 whitespace-nowrap text-on-deep">Another one</p>}
+            </section>
+          </div>
+          <button className="btn btn-go min-h-14 w-full text-lg" onClick={() => { readySound(); void run(act.startNow(idea.task.id)) }}><Icon name="start" size={22} />Start {idea.task.minutes} {idea.task.minutes === 1 ? 'minute' : 'minutes'}</button>
+          <div className="flex gap-2.5"><button className="btn btn-soft min-w-0 flex-1 px-2" onClick={() => go('step', idea.task.id)}><Icon name="scissors" size={20} />Tiny step</button>{more && <button className="btn btn-soft min-w-0 flex-1 px-2" onClick={() => setN(at + 1)}><Icon name="shuffle" size={20} />Another one</button>}</div>
+          <button className="btn-text self-center" onClick={() => open({ kind: 'pick', for: 'now' })}>Pick one thing myself</button>
+        </div>
+      ) : <button className="btn btn-go self-center" onClick={() => open({ kind: 'pick', for: 'now' })}>Pick one thing</button>}
+      {shape.music && <Music />}
+      <button className="flex min-h-16 w-full items-center gap-3 rounded-[20px] px-4 py-2.5 text-left" style={{ background: `var(--${joy.tint})` }} onClick={() => go('life', 'joys')}><Icon name={joy.icon} size={24} /><span className="min-w-0 flex-1"><span className="block text-[15px]">Not ready yet? A little joy first</span><span className="block font-extrabold">{joy.text}</span></span><Icon name="next" size={20} /></button>
+    </>
   )
 }
