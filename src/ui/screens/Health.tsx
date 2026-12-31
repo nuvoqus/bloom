@@ -82,7 +82,7 @@ function Medicines() {
   return (
     <>
       <DoseRows date={today} />
-      {list.length > 0 && <ul className="divide-y divide-rest">{list.map((m) => <li key={m.id}><button className="flex min-h-12 w-full items-center justify-between gap-3 py-2 text-left" onClick={() => setEdit(m)}><span className="min-w-0 break-words"><span className="font-extrabold">{m.name}</span> {m.dose}</span><span className="flex-none text-[15px] text-soft">{m.stoppedOn ? `Stopped ${short(m.stoppedOn)}` : m.times.join(', ') || 'No set time'}</span></button></li>)}</ul>}
+      {list.length > 0 && <ul className="divide-y divide-hair">{list.map((m) => <li key={m.id}><button className="flex min-h-12 w-full items-center justify-between gap-3 py-2 text-left" onClick={() => setEdit(m)}><span className="min-w-0 break-words"><span className="font-extrabold">{m.name}</span> {m.dose}</span><span className="flex-none text-[15px] text-soft">{m.stoppedOn ? `Stopped ${short(m.stoppedOn)}` : m.times.join(', ') || 'No set time'}</span></button></li>)}</ul>}
       <button className="btn btn-soft self-start" onClick={() => setEdit('new')}>Add a medicine</button>
       {timed.length > 0 && <div><p className="font-extrabold">Reminders on your phone</p><p className="text-[15px] text-soft">Bloom can’t ring while it’s closed, so it makes a daily alarm for your calendar app. Open the file on your phone and choose Add. If a time changes, or you stop, delete the old alarm there.</p>
         <label className="mt-1 flex min-h-11 items-center gap-3"><input type="checkbox" className="h-5 w-5 accent-(--accent)" checked={names} onChange={(e) => setNames(e.target.checked)} />Show the medicine’s name in the alarm</label>
@@ -116,7 +116,7 @@ function Timeline({ onPick }: { onPick: (d: string) => void }) {
     <>
       <div><p className="font-extrabold">The last six weeks</p><div className="mt-1.5 grid grid-cols-7 gap-1" role="img" aria-label={`Bleeding in the last six weeks: ${days.filter((d) => { const x = by.get(d)?.bleeding; return x && x !== 'none' }).map((d) => `${short(d)} ${by.get(d)!.bleeding}`).join(', ') || 'none recorded'}`}>{days.map((d) => { const c = by.get(d); return <span key={d} className={`grid h-9 place-items-center rounded-lg text-[13px] ${c ? 'ring-1 ring-line' : 'text-soft'}`} style={{ background: c?.bleeding ? tint[c.bleeding] : undefined, color: c?.bleeding && c.bleeding !== 'none' && c.bleeding !== 'spotting' ? (c.bleeding === 'heavy' ? '#fff' : '#40304f') : undefined, fontWeight: 800 }}>{Number(d.slice(8))}</span> })}</div><p className="mt-1.5 text-[15px] text-soft">Pink means bleeding, darker is heavier. An outline means you checked in. A plain day is unknown.</p></div>
       {gaps.length > 0 && <p>Days between starts: {gaps.slice(-6).join(', ')}. Yours don’t need to match a 28-day pattern, and Bloom won’t guess the next one.</p>}
-      {list.length ? <ul className="divide-y divide-rest">{list.slice(0, n).map((c) => <li key={c.id} className="py-2"><p className="break-words"><span className="font-extrabold">{short(c.id)}</span> {line(c)}</p><div className="flex"><button className="btn-text -ml-2.5" aria-label={`Change ${short(c.id)}`} onClick={() => { onPick(c.id); document.querySelector('dialog')?.scrollTo({ top: 0 }) }}>Change</button><button className="btn-text" aria-label={`Delete ${short(c.id)}`} onClick={() => run(act.removeCheckIn(c.id))}>Delete</button></div></li>)}</ul> : <p className="text-soft">Nothing yet.</p>}
+      {list.length ? <ul className="divide-y divide-hair">{list.slice(0, n).map((c) => <li key={c.id} className="py-2"><p className="break-words"><span className="font-extrabold">{short(c.id)}</span> {line(c)}</p><div className="flex"><button className="btn-text -ml-2.5" aria-label={`Change ${short(c.id)}`} onClick={() => { onPick(c.id); document.querySelector('dialog')?.scrollTo({ top: 0 }) }}>Change</button><button className="btn-text" aria-label={`Delete ${short(c.id)}`} onClick={() => run(act.removeCheckIn(c.id))}>Delete</button></div></li>)}</ul> : <p className="text-soft">Nothing yet.</p>}
       {list.length > n && <button className="btn-text self-start" onClick={() => more(n + 30)}>Show earlier days</button>}
     </>
   )
@@ -126,7 +126,7 @@ function Questions() {
   return (
     <>
       <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); if (text.trim()) void run(act.saveQuestion(null, { text: text.trim() })).then((ok) => ok && set('')) }}><input className="field" aria-label="A question to ask" placeholder="What do you want to ask?" maxLength={500} value={text} onChange={(e) => set(e.target.value)} /><button className="btn btn-main flex-none">Add</button></form>
-      <ul className="divide-y divide-rest">{list.map((q) => <li key={q.id} className="py-2"><label className="flex min-h-11 items-center gap-3"><input type="checkbox" className="h-5 w-5 flex-none accent-(--accent)" checked={q.asked} onChange={() => run(act.saveQuestion(q.id, { asked: !q.asked }))} /><span className="min-w-0 break-words">{q.text}</span></label>
+      <ul className="divide-y divide-hair">{list.map((q) => <li key={q.id} className="py-2"><label className="flex min-h-11 items-center gap-3"><input type="checkbox" className="h-5 w-5 flex-none accent-(--accent)" checked={q.asked} onChange={() => run(act.saveQuestion(q.id, { asked: !q.asked }))} /><span className="min-w-0 break-words">{q.text}</span></label>
         {q.asked && <textarea aria-label={`What they said about: ${q.text}`} placeholder="What they said" rows={2} className="field" maxLength={2000} defaultValue={q.answer} onBlur={(e) => { if (e.target.value !== q.answer) void run(act.saveQuestion(q.id, { answer: e.target.value })) }} />}<button className="btn-text -ml-2.5" aria-label={`Delete question: ${q.text}`} onClick={() => run(act.removeQuestion(q.id))}>Delete</button></li>)}</ul>
     </>
   )
@@ -143,7 +143,7 @@ function Results() {
   return (
     <>
       <p className="text-[15px] text-soft">Copy them as the lab wrote them. Bloom doesn’t say what they mean.</p>
-      {list.length > 0 && <ul className="divide-y divide-rest">{list.map((r: LabResult) => <li key={r.id}><button className="flex min-h-12 w-full items-center justify-between gap-3 py-2 text-left" onClick={() => set(r)}><span className="min-w-0 break-words"><span className="font-extrabold">{r.name}</span> {r.value} {r.unit}{r.range && <span className="block text-[15px] text-soft">Lab range {r.range}</span>}</span><span className="flex-none text-[15px] text-soft">{short(r.date)}</span></button></li>)}</ul>}
+      {list.length > 0 && <ul className="divide-y divide-hair">{list.map((r: LabResult) => <li key={r.id}><button className="flex min-h-12 w-full items-center justify-between gap-3 py-2 text-left" onClick={() => set(r)}><span className="min-w-0 break-words"><span className="font-extrabold">{r.name}</span> {r.value} {r.unit}{r.range && <span className="block text-[15px] text-soft">Lab range {r.range}</span>}</span><span className="flex-none text-[15px] text-soft">{short(r.date)}</span></button></li>)}</ul>}
       <button className="btn btn-soft self-start" onClick={() => set(blank)}>Add a result</button>
     </>
   )

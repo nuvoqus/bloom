@@ -14,9 +14,9 @@ export const MODULES: ModuleDef[] = [
   { id: 'trips', name: 'Trips', kind: 'page', sticker: 'case', tint: 'lilac', about: 'Travel and days out', starts: 'tucked' },
   { id: 'goals', name: 'Goals', kind: 'page', sticker: 'star', tint: 'butter', about: 'Bigger dreams and projects', starts: 'tucked' },
   { id: 'budget', name: 'Time bar', kind: 'tool', sticker: 'sun', tint: 'butter', about: 'Planned minutes on Today', starts: 'open' },
-  { id: 'catcher', name: 'Rabbit-hole catcher', kind: 'tool', sticker: 'flower', tint: 'pink', about: 'Parks stray thoughts on Now', starts: 'open' },
+  { id: 'catcher', name: 'Thought parking', kind: 'tool', sticker: 'flower', tint: 'pink', about: 'A place for stray thoughts, on Now', starts: 'open' },
   { id: 'music', name: 'Music', kind: 'tool', sticker: 'heart', tint: 'sky', about: 'Your playlists on Now', starts: 'open' },
-  { id: 'typing', name: 'Typing help', kind: 'tool', sticker: 'star', tint: 'mint', about: 'Offers to finish your words', starts: 'open' },
+  { id: 'typing', name: 'Typing suggestions', kind: 'tool', sticker: 'star', tint: 'mint', about: 'Offers to finish your words', starts: 'open' },
   { id: 'voice', name: 'Voice notes', kind: 'tool', sticker: 'cloud', tint: 'lilac', about: 'A microphone beside text boxes', starts: 'tucked' },
 ]
 export const moduleById = (id: string | null) => MODULES.find((m) => m.id === id)

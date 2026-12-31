@@ -6,12 +6,12 @@
 
 :root {
   /* The tab bar: solid, on the very bottom edge. Everything else ends above it. */
-  --under: max(6px, calc(env(safe-area-inset-bottom) - 10px)); --bar: calc(62px + var(--under));
-  /* The owner's palette: cream, lavender, rose, sage, powder blue and warm sand, with deep plum words. */
+  --under: max(6px, calc(env(safe-area-inset-bottom) - 10px)); --bar: calc(66px + var(--under));
+  /* The owner's palette: pink cream, lavender, rose, sage, powder blue and warm sand, with deep plum words. */
   color-scheme: light dark;
-  --bg: #fdf9f2; --card: #ffffff; --ink: #40304f; --soft: #67587a; --line: #9785ae; --rest: #f3ecf9; --rail: #e8dff5;
-  --main: #f6cbd9; --on-main: #40304f; --accent: #9a4a75; --deep: #dccdf1; --on-deep: #40304f; --sun: #f8e3b4; --disc: #f5c9d8; --disc-off: #e8dff5;
-  --peach: #f7e1d5; --pink: #f8dfe8; --butter: #f7e9cc; --mint: #dfeddb; --sky: #dae7f5; --lilac: #e6def5;
+  --bg: #fef6f8; --card: #ffffff; --ink: #43264a; --soft: #6d5676; --line: #a07f98; --hair: #ead5e2; --rest: #f8e7ef; --rail: #ffffff;
+  --main: #f6cbd9; --on-main: #43264a; --accent: #a13f68; --deep: #dccdf1; --on-deep: #43264a; --sun: #f8e3b4; --disc: #c77398; --disc-off: #f6dbe6;
+  --peach: #fbe6d3; --pink: #fbdfe8; --butter: #f7e9cc; --mint: #dfeddb; --sky: #dbe7f6; --lilac: #e9e0f7; --lav: #efe6fa;
 }
 /* Letters: a choice, because studies find no single best font. Each is stored in the app. */
 :root { --title: 'Atkinson Hyperlegible Next Variable', system-ui, sans-serif; --words: 'Atkinson Hyperlegible Next Variable', system-ui, sans-serif; --heavy: 700; --bold: 700; --plain: 450; --tight: -.012em; }
@@ -22,34 +22,37 @@
 :root[data-size='large'] { font-size: 112.5%; }
 :root[data-size='large'] { --size: 20px; } :root[data-size='large'] .text-\[15px\] { font-size: 17.5px; }
 :root[data-theme='lilac'] { --bg: #f3eefb; --rest: #e9e0f7; }
-:root[data-theme='blossom'] { --bg: #fdf0f4; --rest: #fae3eb; --rail: #f7d9e3; --disc-off: #f9e2ea; --disc: #f3bfd1; }
-:root[data-theme='mint'] { --bg: #f1f7ee; --rest: #e3efde; --rail: #d8e8d2; --disc-off: #dfeddb; --main: #cfe5c8; --disc: #c3ddba; }
-:root[data-theme='sky'] { --bg: #eff5fb; --rest: #e0eaf6; --rail: #d3e2f3; --disc-off: #dce8f5; --main: #c9ddf3; --disc: #bdd5ef; }
+:root[data-theme='blossom'] { --bg: #fdf0f4; --rest: #fae3eb; --disc-off: #f9e2ea; }
+:root[data-theme='mint'] { --bg: #f1f7ee; --rest: #e3efde; --disc-off: #dfeddb; --main: #cfe5c8; --disc: #7ea672; }
+:root[data-theme='sky'] { --bg: #eff5fb; --rest: #e0eaf6; --disc-off: #dce8f5; --main: #c9ddf3; --disc: #6f97c4; }
 @media (prefers-color-scheme: dark) {
 :root:not([data-mode='light']) {
-    --bg: #2b2438; --card: #3a3149; --ink: #f6f0fb; --soft: #cfc3df; --line: #a696c0; --rest: #342b43; --rail: #453a58;
+    --bg: #2b2438; --card: #3a3149; --ink: #f6f0fb; --soft: #cfc3df; --line: #a696c0; --hair: #51456a; --rest: #342b43; --rail: #362d45;
     --main: #f0c1d1; --on-main: #40304f; --accent: #f0c1d1; --deep: #d6c6ee; --on-deep: #40304f; --disc: #d9a5b9; --disc-off: #453a58;
-    --peach: #5a463f; --pink: #5a4150; --butter: #57503d; --mint: #41544a; --sky: #414f66; --lilac: #4d4364;
+    --peach: #5a463f; --pink: #5a4150; --butter: #57503d; --mint: #41544a; --sky: #414f66; --lilac: #4d4364; --lav: #463c5c;
 }
-:root[data-theme='blossom']:not([data-mode='light']) { --bg: #33252d; --card: #44333d; --rest: #3c2c35; --rail: #523c48; --disc-off: #523c48; }
-:root[data-theme='mint']:not([data-mode='light']) { --bg: #26312c; --card: #33413a; --rest: #2d3a34; --rail: #3d4f46; --disc-off: #3d4f46; }
-:root[data-theme='sky']:not([data-mode='light']) { --bg: #252d3b; --card: #323c4e; --rest: #2c3546; --rail: #3b475c; --disc-off: #3b475c; }
+:root[data-theme='blossom']:not([data-mode='light']) { --bg: #33252d; --card: #44333d; --rest: #3c2c35; --disc-off: #523c48; }
+:root[data-theme='mint']:not([data-mode='light']) { --bg: #26312c; --card: #33413a; --rest: #2d3a34; --disc-off: #3d4f46; }
+:root[data-theme='sky']:not([data-mode='light']) { --bg: #252d3b; --card: #323c4e; --rest: #2c3546; --disc-off: #3b475c; }
 }
 :root[data-mode='dark'] {
-    --bg: #2b2438; --card: #3a3149; --ink: #f6f0fb; --soft: #cfc3df; --line: #a696c0; --rest: #342b43; --rail: #453a58;
+    --bg: #2b2438; --card: #3a3149; --ink: #f6f0fb; --soft: #cfc3df; --line: #a696c0; --hair: #51456a; --rest: #342b43; --rail: #362d45;
     --main: #f0c1d1; --on-main: #40304f; --accent: #f0c1d1; --deep: #d6c6ee; --on-deep: #40304f; --disc: #d9a5b9; --disc-off: #453a58;
-    --peach: #5a463f; --pink: #5a4150; --butter: #57503d; --mint: #41544a; --sky: #414f66; --lilac: #4d4364;
+    --peach: #5a463f; --pink: #5a4150; --butter: #57503d; --mint: #41544a; --sky: #414f66; --lilac: #4d4364; --lav: #463c5c;
 }
-:root[data-theme='blossom'][data-mode='dark'] { --bg: #33252d; --card: #44333d; --rest: #3c2c35; --rail: #523c48; --disc-off: #523c48; }
-:root[data-theme='mint'][data-mode='dark'] { --bg: #26312c; --card: #33413a; --rest: #2d3a34; --rail: #3d4f46; --disc-off: #3d4f46; }
-:root[data-theme='sky'][data-mode='dark'] { --bg: #252d3b; --card: #323c4e; --rest: #2c3546; --rail: #3b475c; --disc-off: #3b475c; }
+:root[data-theme='blossom'][data-mode='dark'] { --bg: #33252d; --card: #44333d; --rest: #3c2c35; --disc-off: #523c48; }
+:root[data-theme='mint'][data-mode='dark'] { --bg: #26312c; --card: #33413a; --rest: #2d3a34; --disc-off: #3d4f46; }
+:root[data-theme='sky'][data-mode='dark'] { --bg: #252d3b; --card: #323c4e; --rest: #2c3546; --disc-off: #3b475c; }
 :root[data-mode='light'] { color-scheme: light; }
 :root[data-mode='dark'] { color-scheme: dark; }
 :root[data-calm='true'] .decor { display: none; }
+/* The bunny's window is a daytime picture, so it is turned down at night. */
+:root[data-mode='dark'] .picture { filter: brightness(.78) saturate(.9); }
+@media (prefers-color-scheme: dark) { :root[data-mode='auto'] .picture { filter: brightness(.78) saturate(.9); } }
 @custom-variant short (@media (max-height: 700px));
 @theme inline {
   --color-bg: var(--bg); --color-card: var(--card); --color-ink: var(--ink); --color-soft: var(--soft); --color-line: var(--line); --color-rest: var(--rest);
-  --color-rail: var(--rail); --color-accent: var(--accent); --color-main: var(--main); --color-deep: var(--deep); --color-on-deep: var(--on-deep); --color-sun: var(--sun);
+  --color-rail: var(--rail); --color-hair: var(--hair); --color-on-main: var(--on-main); --color-lav: var(--lav); --color-accent: var(--accent); --color-main: var(--main); --color-deep: var(--deep); --color-on-deep: var(--on-deep); --color-sun: var(--sun);
   --font-title: var(--title); --font-body: var(--words);
 }
 @layer base {
@@ -64,12 +67,14 @@
 }
 @layer utilities { .font-extrabold { font-weight: var(--bold); } .font-title { font-weight: var(--heavy); letter-spacing: var(--tight); } }
 @layer components {
-  .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 48px; padding: 6px 18px; border-radius: 18px; font-weight: var(--bold); text-align: center; }
-  .btn-main { background: var(--main); color: var(--on-main); box-shadow: inset 0 0 0 2px rgb(64 48 79 / .14); }
-  .btn-soft { background: var(--card); color: var(--ink); box-shadow: inset 0 0 0 2px var(--line); }
+  .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 48px; padding: 6px 18px; border-radius: 16px; font-weight: var(--bold); text-align: center; }
+  .btn-main { background: var(--main); color: var(--on-main); }
+  .btn-soft { background: var(--rest); color: var(--ink); }
+  /* The one thing to press. At most one on a screen. */
+  .btn-go { background: var(--accent); color: var(--bg); }
   .btn-on { background: var(--deep); color: var(--on-deep); box-shadow: inset 0 0 0 2.5px var(--accent); }
-  .btn-text { min-height: 44px; padding: 4px 10px; font-weight: var(--bold); text-decoration: underline; text-underline-offset: 4px; }
-  .card { background: var(--card); border-radius: 22px; padding: 14px 16px; }
+  .btn-text { min-height: 44px; padding: 4px 10px; font-weight: var(--bold); color: var(--accent); border-radius: 14px; }
+  .card { background: var(--card); border: 1px solid var(--hair); border-radius: 20px; padding: 14px 16px; }
   /* On a computer a screen opens into two columns, read left then right. On a phone it is one. */
   .columns { display: flex; flex-direction: column; gap: 20px; }
   .columns > * { min-width: 0; display: flex; flex-direction: column; gap: 20px; }

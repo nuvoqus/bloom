@@ -1,6 +1,8 @@
 import type { NextConfig } from 'next'
+import pkg from './package.json' with { type: 'json' }
 
 const config: NextConfig = {
+  env: { VERSION: pkg.version },
   reactStrictMode: true,
   poweredByHeader: false,
   devIndicators: false,

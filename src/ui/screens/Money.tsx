@@ -28,7 +28,7 @@ function Category({ value, onPick }: { value: string; onPick: (v: string) => voi
 }
 const Check = ({ on, flip, children }: { on: boolean; flip: () => void; children: ReactNode }) => <label className="flex min-h-11 items-center gap-3"><input type="checkbox" className="h-5 w-5 flex-none accent-(--accent)" checked={on} onChange={flip} /><span>{children}</span></label>
 const Buttons = ({ save = 'Save', off, onClose, children }: { save?: string; off?: boolean; onClose?: () => void; children?: ReactNode }) => <div className="flex flex-wrap gap-2.5"><button className="btn btn-main" disabled={off}>{save}</button>{onClose && <button type="button" className="btn btn-soft" onClick={onClose}>Never mind</button>}{children}</div>
-const Rows = ({ children }: { children: ReactNode }) => <ul className="divide-y divide-rest">{children}</ul>
+const Rows = ({ children }: { children: ReactNode }) => <ul className="divide-y divide-hair">{children}</ul>
 const Row = ({ title, about, side, onClick }: { title: string; about?: string; side: ReactNode; onClick?: () => void }) => { const inner = <><span className="min-w-0 break-words"><span className="font-extrabold">{title}</span>{about && <span className="block text-[15px] text-soft">{about}</span>}</span><span className="flex-none text-right tabular-nums">{side}</span></>; return <li>{onClick ? <button className="flex min-h-12 w-full items-center justify-between gap-3 py-2 text-left" onClick={onClick}>{inner}</button> : <div className="flex min-h-12 items-center justify-between gap-3 py-2">{inner}</div>}</li> }
 
 /** The one number, with everything it is made of a tap away. */

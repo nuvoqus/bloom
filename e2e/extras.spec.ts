@@ -1,16 +1,17 @@
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
+import { begin as start, inbox, settings, shut, tab } from './help.ts'
 
-const begin = async (page: Page, to = 'Vault') => { await page.goto('/'); await page.getByRole('button', { name: 'Not sure yet' }).click(); await page.getByRole('navigation').getByRole('link', { name: to }).click(); await expect(page.getByRole('heading', { name: to, level: 1 })).toBeVisible() }
-const tab = (page: Page, name: string) => page.getByRole('navigation').getByRole('link', { name }).click()
+const begin = async (page: Page, to = 'Inbox') => { await start(page); if (to === 'Inbox') await inbox(page); else await tab(page, to) }
 const add = async (page: Page, text: string) => { await page.getByLabel('Add a thought').fill(text); await page.getByRole('button', { name: 'Save', exact: true }).click(); await expect(page.getByLabel('Add a thought')).toHaveValue('') }
-const voiceOn = async (page: Page) => { await page.getByRole('button', { name: 'How Bloom fits you' }).click(); await page.getByRole('switch', { name: 'Voice notes' }).click(); await expect(page.getByRole('switch', { name: 'Voice notes' })).toHaveAttribute('aria-checked', 'true') }
+/** Voice notes are out of sight on purpose, so the tests switch them on underneath. */
+const voiceOn = async (page: Page) => { await page.evaluate(() => new Promise<void>((yes) => { const o = indexedDB.open('bloom'); o.onsuccess = () => { const t = o.result.transaction('modules', 'readwrite'); t.objectStore('modules').put({ id: 'voice', size: 'simple', changedAt: Date.now() }); t.oncomplete = () => { o.result.close(); yes() } } })); await page.reload() }
 const clean = async (page: Page) => { await page.waitForTimeout(300); const r = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa']).exclude('iframe').analyze(); expect(r.violations.map((v) => `${v.id}: ${v.nodes[0]?.html}`)).toEqual([]); expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true) }
 const device = (page: Page, d: object) => page.addInitScript((x) => { if (!localStorage.getItem('bloom-device')) localStorage.setItem('bloom-device', x) }, JSON.stringify(d))
 test.beforeEach(({ page }) => { page.on('pageerror', (e) => { throw e }) })
 
 test('any timer length, before and during, and it stays after a reload', async ({ page }) => {
-  await page.clock.install(); await begin(page); await add(page, 'Essay slides'); await page.getByRole('button', { name: /Essay slides/ }).click(); await page.getByRole('button', { name: 'Start this' }).click()
+  await page.clock.install(); await begin(page); await add(page, 'Essay slides'); await page.getByRole('button', { name: /Essay slides/ }).click(); await shut(page); await tab(page, 'Now'); await page.getByRole('button', { name: 'Pick one thing' }).click(); await page.getByRole('dialog').getByRole('button', { name: /Essay slides/ }).click(); await page.getByRole('button', { name: 'Stop here' }).click()
   await page.getByRole('button', { name: 'Other', exact: true }).click(); const box = page.getByLabel('Minutes', { exact: true }); await expect(box).toBeFocused(); await box.fill('0'); await expect(page.getByRole('button', { name: 'Set the time' })).toBeDisabled(); await box.fill('37'); await page.getByRole('button', { name: 'One more' }).click(); await clean(page); await box.press('Enter')
   await expect(page.getByRole('timer')).toHaveText('38:00'); await page.reload(); await page.getByRole('button', { name: 'Start 38 minutes' }).click(); await page.clock.runFor(61_000)
   await page.getByRole('button', { name: 'Change the time' }).click(); await page.getByLabel('Minutes left').fill('12'); await page.getByRole('button', { name: 'Set the time' }).click(); await expect(page.getByRole('timer')).toHaveText(/1[12]:\d\d/)
@@ -27,24 +28,24 @@ test('finishes words from what was saved, by tap and by key', async ({ page }) =
 test('smarter typing help sends nothing until it is turned on', async ({ page }) => {
   const sent: string[] = []; await page.route('**/api/ai/typing', async (r) => { sent.push(r.request().postDataJSON().text); await r.fulfill({ json: { ending: 'nd post it to Kigali' } }) }); await page.route('**/api/ai', (r) => r.fulfill(r.request().headers()['x-bloom-passcode'] === 'long-enough-passcode' ? { json: { voice: true, typing: true } } : { status: 401, json: { error: 'passcode' } }))
   await begin(page); const box = page.getByLabel('Add a thought'); await box.pressSequentially('Wrap the present a'); await page.waitForTimeout(900); expect(sent).toEqual([]); await box.fill('')
-  await expect(page.getByRole('button', { name: 'Speak instead' })).toHaveCount(0); await voiceOn(page); await page.getByText('Use my own paid keys').click(); await page.getByLabel('Your Bloom passcode').fill('wrong-passcode-1'); await page.getByRole('button', { name: 'Connect' }).click(); await expect(page.getByText('That passcode did not match.')).toBeVisible()
-  await page.getByLabel('Your Bloom passcode').fill('long-enough-passcode'); await page.getByRole('button', { name: 'Connect' }).click(); await page.getByRole('group', { name: 'Smarter typing help' }).getByRole('button', { name: 'On' }).click(); await clean(page); await page.getByRole('button', { name: 'Close' }).click()
+  await expect(page.getByRole('button', { name: 'Speak instead' })).toHaveCount(0); await voiceOn(page); await settings(page, 'help'); await page.getByText('Use my own paid keys').click(); await page.getByLabel('Your Bloom passcode').fill('wrong-passcode-1'); await page.getByRole('button', { name: 'Connect' }).click(); await expect(page.getByText('That passcode did not match.')).toBeVisible()
+  await page.getByLabel('Your Bloom passcode').fill('long-enough-passcode'); await page.getByRole('button', { name: 'Connect' }).click(); await page.getByRole('group', { name: 'Smarter typing help' }).getByRole('button', { name: 'On' }).click(); await clean(page); await inbox(page)
   await box.pressSequentially('I want to kill myself a'); await page.waitForTimeout(900); expect(sent).toEqual([]); await box.fill('')
   await box.pressSequentially('Wrap the present a'); await page.getByRole('button', { name: 'and post it to Kigali' }).click(); await expect(box).toHaveValue('Wrap the present and post it to Kigali'); expect(sent[0]).toBe('Wrap the present a')
 })
 
 test('a voice note becomes text, and a failure never loses it', async ({ page }) => {
   let ok = false, size = 0; await page.route('**/api/ai/voice', async (r) => { size = r.request().postDataBuffer()?.length ?? 0; await r.fulfill(ok ? { json: { text: 'Buy a cake for Amina on Friday.' } } : { status: 502, json: { error: 'service' } }) })
-  await device(page, { passcode: 'long-enough-passcode', can: { voice: true, typing: false } }); await begin(page); await voiceOn(page); await page.getByRole('button', { name: 'Close' }).click()
+  await device(page, { passcode: 'long-enough-passcode', can: { voice: true, typing: false } }); await begin(page); await voiceOn(page)
   await page.getByRole('button', { name: 'Speak instead' }).click(); await expect(page.getByText('Every recording is saved on this device first.')).toBeVisible(); await clean(page); await page.getByRole('button', { name: /Most accurate/ }).click()
-  await expect(page.getByRole('heading', { name: 'I’m listening' })).toBeVisible(); await clean(page); await page.waitForTimeout(1500); await page.getByRole('button', { name: 'I’m finished' }).click(); await expect(page.getByText(/The recording is safe in the Vault/)).toBeVisible(); expect(size).toBeGreaterThan(1000)
-  ok = true; await page.reload(); await page.getByRole('button', { name: /^Turn .* into text$/ }).click(); await expect(page.getByLabel('What you said')).toHaveValue('Buy a cake for Amina on Friday.'); await page.getByRole('button', { name: /^Play/ }).click(); await expect(page.locator('audio')).toBeVisible(); await clean(page)
+  await expect(page.getByRole('heading', { name: 'I’m listening' })).toBeVisible(); await clean(page); await page.waitForTimeout(1500); await page.getByRole('button', { name: 'I’m finished' }).click(); await expect(page.getByText(/The recording is safe in My Life/)).toBeVisible(); expect(size).toBeGreaterThan(1000)
+  ok = true; await tab(page, 'My Life'); await page.reload(); await page.getByRole('button', { name: /^Turn .* into text$/ }).click(); await expect(page.getByLabel('What you said')).toHaveValue('Buy a cake for Amina on Friday.'); await page.getByRole('button', { name: /^Play/ }).click(); await expect(page.locator('audio')).toBeVisible(); await clean(page); await inbox(page)
   await page.getByRole('button', { name: 'Speak instead' }).first().click(); await page.waitForTimeout(1200); await page.getByRole('button', { name: 'I’m finished' }).click(); await expect(page.getByLabel('Add a thought')).toHaveValue('Buy a cake for Amina on Friday.')
   await page.getByRole('button', { name: 'Save', exact: true }).first().click(); await expect(page.getByRole('button', { name: /Buy a cake for Amina/ })).toBeVisible()
 })
 
 test('leaving the screen mid-sentence keeps the recording', async ({ page }) => {
-  await device(page, { voiceWay: 'keep' }); await begin(page); await voiceOn(page); await page.getByRole('button', { name: 'Close' }).click(); await page.getByRole('button', { name: 'Speak instead' }).click(); await page.waitForTimeout(1200); await page.evaluate(() => { location.hash = '#today' }); await expect(page.getByText('Your recording is in the Vault, under Voice notes.')).toBeVisible(); await tab(page, 'Vault'); await expect(page.getByRole('heading', { name: 'Voice notes' })).toBeVisible()
+  await device(page, { voiceWay: 'keep' }); await begin(page); await voiceOn(page); await page.getByRole('button', { name: 'Speak instead' }).click(); await page.waitForTimeout(1200); await page.evaluate(() => { location.hash = '#today' }); await expect(page.getByText('Your recording is in My Life, under Voice notes.')).toBeVisible(); await tab(page, 'My Life'); await expect(page.getByRole('heading', { name: 'Voice notes' })).toBeVisible()
 })
 
 test('a playlist link plays, and keeps its place when the tab changes', async ({ page }) => {
@@ -52,7 +53,7 @@ test('a playlist link plays, and keeps its place when the tab changes', async ({
   await begin(page, 'Now'); await page.getByRole('button', { name: 'Add a playlist link' }).click(); await page.getByLabel('Link', { exact: true }).fill('https://evil.com/x'); await page.getByRole('button', { name: 'Save' }).click(); await expect(page.getByText(/That link isn’t one I know/)).toBeVisible()
   await page.getByLabel('Link', { exact: true }).fill('https://open.spotify.com/playlist/37i9dQZF1DX8Uebhn9wzrS?si=1'); await page.getByLabel('Name it').fill('Focus'); await page.getByRole('button', { name: 'Save' }).click(); expect(loads).toBe(0)
   await page.getByRole('button', { name: 'Focus', exact: true }).click(); await expect(page.frameLocator('iframe').getByText('player')).toBeVisible(); await clean(page)
-  await tab(page, 'Vault'); await tab(page, 'Today'); await expect(page.locator('iframe')).toBeVisible(); expect(loads).toBe(1); await page.getByRole('button', { name: 'Close player' }).click(); await expect(page.locator('iframe')).toHaveCount(0)
+  await tab(page, 'My Life'); await tab(page, 'Today'); await expect(page.locator('iframe')).toBeVisible(); expect(loads).toBe(1); await page.getByRole('button', { name: 'Close player' }).click(); await expect(page.locator('iframe')).toHaveCount(0)
 })
 
 test('Spotify: link once, choose a playlist and a speaker, renew by itself, unlink', async ({ page, baseURL }) => {
@@ -72,7 +73,7 @@ test('Spotify: link once, choose a playlist and a speaker, renew by itself, unli
     if (u.pathname.endsWith('/play')) { on = true; return r.fulfill({ status: 204, headers: h }) } if (u.pathname.endsWith('/pause')) { on = false; return r.fulfill({ status: 204, headers: h }) }
     return r.fulfill(on ? { headers: h, json: { is_playing: true, item: { name: 'Rain', artists: [{ name: 'Nobody' }] }, device: { name: 'Kitchen' } } } : { status: 204, headers: h })
   })
-  await page.goto(baseURL!.replace('localhost', '127.0.0.1')); await page.getByRole('button', { name: 'Not sure yet' }).click(); await tab(page, 'Now'); await page.getByRole('button', { name: 'Link Spotify' }).click(); await expect(page.getByText('http://127.0.0.1:3111/', { exact: true })).toBeVisible(); await clean(page)
+  await page.goto(baseURL!.replace('localhost', '127.0.0.1')); await page.getByRole('button', { name: 'Not sure yet' }).click(); await page.getByRole('button', { name: 'Skip' }).click(); await tab(page, 'Now'); await page.getByRole('button', { name: 'Link Spotify' }).click(); await expect(page.getByText('http://127.0.0.1:3111/', { exact: true })).toBeVisible(); await clean(page)
   await page.getByLabel('Client ID').fill('0123456789abcdef0123456789abcdef'); await page.getByRole('button', { name: 'Continue to Spotify' }).click(); await expect(page.getByText('Spotify is linked')).toBeVisible(); expect(page.url()).toBe('http://127.0.0.1:3111/#now')
   await page.getByLabel('Playlist').selectOption({ label: 'Focus' }); await expect(page.getByLabel('Play it on')).toHaveValue('d2'); await page.getByLabel('Play it on').selectOption({ label: 'Kitchen' }); await page.getByRole('button', { name: 'Play this' }).click(); await expect(page.getByText('Rain')).toBeVisible(); expect(calls).toContain('PUT /v1/me/player/play?device_id=d1 {"context_uri":"spotify:playlist:two"}'); await clean(page)
   await page.getByRole('button', { name: 'Pause music' }).click(); await expect.poll(() => renewed).toBe(1); await expect(page.getByRole('button', { name: 'Pause music' })).toHaveCount(0)
@@ -104,7 +105,7 @@ test('Spotify plays inside Bloom, not on the television', async ({ page }) => {
   const calls = await fakeSpotify(page, { scopes: 'streaming playlist-read-private' })
   await begin(page, 'Now'); await expect(page.getByLabel('Play it on')).toHaveValue('here'); await page.getByRole('button', { name: 'Play this' }).click()
   await expect(page.getByText('Nobody on Bloom')).toBeVisible(); expect(calls).toContain('PUT /v1/me/player/play?device_id=here1 {"context_uri":"spotify:playlist:one"}'); expect(calls.join()).not.toContain('d1'); await clean(page)
-  await tab(page, 'Vault'); await tab(page, 'Now'); await page.getByRole('button', { name: 'Pause music' }).click(); await page.getByRole('button', { name: 'Play music' }).click(); await page.getByRole('button', { name: 'Next', exact: true }).click(); await expect(page.getByRole('button', { name: 'Pause music' })).toBeEnabled()
+  await tab(page, 'My Life'); await tab(page, 'Now'); await page.getByRole('button', { name: 'Pause music' }).click(); await page.getByRole('button', { name: 'Play music' }).click(); await page.getByRole('button', { name: 'Next', exact: true }).click(); await expect(page.getByRole('button', { name: 'Pause music' })).toBeEnabled()
   expect(await page.evaluate(() => (window as unknown as { fake: { log: string[] } }).fake.log)).toEqual(['activate', 'activate', 'next'])
   await page.getByRole('button', { name: 'Unlink Spotify' }).click(); expect(await page.evaluate(() => (window as unknown as { fake: { log: string[] } }).fake.log)).toContain('disconnect')
 })

@@ -8,7 +8,7 @@ import type { Assessment, AssessmentKind, BlockVariant, Course, Task } from '../
 import { clock, minutes, run, useBloom } from '../ctx.tsx'
 import { Capture, Choice, Dialog } from '../parts.tsx'
 import { Sticker } from '../stickers.tsx'
-import { TaskList } from './Vault.tsx'
+import { TaskList } from './Life.tsx'
 
 export const shortDay = (d: string) => fromYmd(d).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' })
 export const kinds: { value: AssessmentKind; label: string }[] = [{ value: 'coursework', label: 'Coursework' }, { value: 'exam', label: 'Exam' }, { value: 'project', label: 'Project' }]
@@ -19,7 +19,7 @@ const num = (v: string) => (v.trim() === '' || Number.isNaN(Number(v)) ? null : 
 /** Opens the timer on a step, with the last note on screen. */
 function useStart() {
   const { snap, open, go } = useBloom()
-  return (t: Task) => run(act.startTimer(t.id, snap.prefs.timerMin)).then((ok) => { if (ok) { open(null); go('now') } })
+  return (t: Task) => run(act.startNow(t.id)).then((ok) => { if (ok) { open(null); go('now') } })
 }
 
 /** Finished steps out of all steps. Shown only as what is done. */
@@ -93,16 +93,16 @@ export function StudySpace() {
   return (
     <>
       <section aria-label="Assignments"><h3 className="text-xl">Assignments and exams</h3>
-        {list.length > 0 && <ul className="card mt-2 divide-y divide-rest py-1">{list.map((a) => <li key={a.id}><button className="flex min-h-12 w-full items-center justify-between gap-3 py-2 text-left" onClick={() => open({ kind: 'assessment', id: a.id })}><span className="min-w-0 break-words"><span className="block font-extrabold">{a.title}</span>{a.courseId && <span className="block text-[15px] text-soft">{courseOf(snap.courses, a.courseId)}</span>}</span><span className="flex-none text-[15px] text-soft">{a.due ? dueText(a.due, today) : ''}</span></button></li>)}</ul>}
+        {list.length > 0 && <ul className="card mt-2 divide-y divide-hair py-1">{list.map((a) => <li key={a.id}><button className="flex min-h-12 w-full items-center justify-between gap-3 py-2 text-left" onClick={() => open({ kind: 'assessment', id: a.id })}><span className="min-w-0 break-words"><span className="block font-extrabold">{a.title}</span>{a.courseId && <span className="block text-[15px] text-soft">{courseOf(snap.courses, a.courseId)}</span>}</span><span className="flex-none text-[15px] text-soft">{a.due ? dueText(a.due, today) : ''}</span></button></li>)}</ul>}
         <button className="btn btn-soft mt-2" onClick={() => open({ kind: 'assessment', id: null })}>Add an assignment</button>
       </section>
       <section aria-label="Modules"><h3 className="text-xl">Modules</h3>
-        {now.length > 0 && <ul className="card mt-2 divide-y divide-rest py-1">{now.map(row)}</ul>}
+        {now.length > 0 && <ul className="card mt-2 divide-y divide-hair py-1">{now.map(row)}</ul>}
         <button className="btn btn-soft mt-2" onClick={() => open({ kind: 'course', id: null })}>Add a module</button>
       </section>
       {(past.length > 0 || old.length > 0) && <details><Summary>Finished study</Summary>
-        {old.length > 0 && <ul className="card mt-2 divide-y divide-rest py-1">{old.map(row)}</ul>}
-        {past.length > 0 && <ul className="card mt-2 divide-y divide-rest py-1">{past.map((a) => <li key={a.id}><button className="flex min-h-12 w-full items-center justify-between gap-3 py-2 text-left" onClick={() => open({ kind: 'assessment', id: a.id })}><span className="min-w-0 break-words">{a.title}</span><span className="flex-none text-[15px] text-soft">{a.status === 'done' ? 'Handed in' : 'Let go'}</span></button></li>)}</ul>}
+        {old.length > 0 && <ul className="card mt-2 divide-y divide-hair py-1">{old.map(row)}</ul>}
+        {past.length > 0 && <ul className="card mt-2 divide-y divide-hair py-1">{past.map((a) => <li key={a.id}><button className="flex min-h-12 w-full items-center justify-between gap-3 py-2 text-left" onClick={() => open({ kind: 'assessment', id: a.id })}><span className="min-w-0 break-words">{a.title}</span><span className="flex-none text-[15px] text-soft">{a.status === 'done' ? 'Handed in' : 'Let go'}</span></button></li>)}</ul>}
       </details>}
     </>
   )
@@ -148,7 +148,7 @@ function Requirements({ a }: { a: Assessment }) {
   return (
     <details open={a.rubric.length > 0}><Summary>What it must include{a.rubric.length ? ` (${done} of ${a.rubric.length} covered)` : ''}</Summary>
       <div className="mt-1 flex flex-col gap-3">
-        {a.rubric.length > 0 && <ul className="card divide-y divide-rest py-1">{a.rubric.map((r) => <li key={r.id} className="flex items-center gap-2 py-1"><label className="flex min-h-11 flex-1 items-center gap-3"><input type="checkbox" className="h-6 w-6 flex-none accent-[var(--accent)]" checked={r.covered} onChange={() => run(act.tickRequirement(a.id, r.id))} /><span className="min-w-0 break-words">{r.text}</span></label><button className="btn-text flex-none" aria-label={`Remove ${r.text}`} onClick={() => run(act.removeRequirement(a.id, r.id))}>Remove</button></li>)}</ul>}
+        {a.rubric.length > 0 && <ul className="card divide-y divide-hair py-1">{a.rubric.map((r) => <li key={r.id} className="flex items-center gap-2 py-1"><label className="flex min-h-11 flex-1 items-center gap-3"><input type="checkbox" className="h-6 w-6 flex-none accent-[var(--accent)]" checked={r.covered} onChange={() => run(act.tickRequirement(a.id, r.id))} /><span className="min-w-0 break-words">{r.text}</span></label><button className="btn-text flex-none" aria-label={`Remove ${r.text}`} onClick={() => run(act.removeRequirement(a.id, r.id))}>Remove</button></li>)}</ul>}
         <Field label="Paste the brief or the marking criteria"><textarea className="field max-h-60" rows={3} maxLength={20_000} value={brief} onChange={(e) => setBrief(e.target.value)} onBlur={() => { if (brief !== a.brief) void run(act.saveAssessment(a.id, { brief })) }} /></Field>
         {brief.trim() && <button className="btn btn-soft self-start" onClick={() => { const got = findRequirements(brief).filter((x) => !a.rubric.some((r) => r.text === x)); if (got.length) set(got.join('\n')); say(got.length ? 'Check these against the real brief. It is a simple word match and can miss things.' : 'Nothing new stood out. Add the points yourself below.') }}>Find what it asks for</button>}
         {said && <p role="status" className="text-soft">{said}</p>}
@@ -183,7 +183,7 @@ function Work({ a }: { a: Assessment }) {
       <div><p className="text-soft">{[course, a.due ? dueText(a.due, today) : 'No date yet'].filter(Boolean).join(' · ')}</p><Progress a={a} /></div>
       {a.status !== 'open' ? <div className="card"><p>{a.status === 'done' ? 'Handed in.' : 'You let this go.'} Everything on it is kept.</p><button className="btn btn-soft mt-2" onClick={() => run(act.reopenAssessment(id))}>Open it again</button></div> : <>
         {note && <section className="rounded-[22px] bg-rest px-4 py-3"><h3 className="text-xl">Where you left off</h3><p className="mt-1 break-words">{note.leftOff}</p><p className="mt-1 text-[15px] text-soft">{new Date(note.leftAt!).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })}, during “{note.title}”</p></section>}
-        {next && <section className="card"><p className="text-soft">Next, about {minutes(next.minutes)}</p><p className="mt-0.5 font-title text-[22px] leading-tight break-words">{next.step ?? next.title}</p><button className="btn btn-main mt-3" onClick={() => void start(next)}>Start {snap.prefs.timerMin} minutes</button></section>}
+        {next && <section className="card"><p className="text-soft">Next, about {minutes(next.minutes)}</p><p className="mt-0.5 font-title text-[22px] leading-tight break-words">{next.step ?? next.title}</p><button className="btn btn-main mt-3" onClick={() => void start(next)}>Start {minutes(next.minutes)}</button></section>}
         {steps.length === 0 && <Breakdown a={a} />}
         {slipped(snap.tasks, id, today) && a.due && a.due >= today && <div className="card"><p>Some days went differently than planned. That is normal.</p><button className="btn btn-soft mt-2" onClick={() => run(act.replan(id))}>Spread the rest from today</button></div>}
         {steps.length > 0 && <section aria-label="Steps"><h3 className="text-xl">Steps</h3>
@@ -223,9 +223,9 @@ export function CourseSheet({ id }: { id: string | null }) {
   return (
     <Dialog title={c ? c.name : 'Add a module'} lead={<Sticker name="book" size={48} />} onClose={() => void (c ? save() : Promise.resolve()).then(() => open(null))}>
       {c && <>
-        <section aria-label="Assignments"><h3 className="text-xl">Assignments and exams</h3>{work.length > 0 && <ul className="card mt-2 divide-y divide-rest py-1">{work.map((a) => <li key={a.id}><button className="flex min-h-12 w-full items-center justify-between gap-3 py-2 text-left" onClick={() => open({ kind: 'assessment', id: a.id })}><span className="min-w-0 break-words">{a.title}</span><span className="flex-none text-[15px] text-soft">{a.status === 'done' ? 'Handed in' : a.due ? dueText(a.due, today) : ''}</span></button></li>)}</ul>}<button className="btn btn-soft mt-2" onClick={() => open({ kind: 'assessment', id: null, courseId: c.id })}>Add an assignment</button></section>
+        <section aria-label="Assignments"><h3 className="text-xl">Assignments and exams</h3>{work.length > 0 && <ul className="card mt-2 divide-y divide-hair py-1">{work.map((a) => <li key={a.id}><button className="flex min-h-12 w-full items-center justify-between gap-3 py-2 text-left" onClick={() => open({ kind: 'assessment', id: a.id })}><span className="min-w-0 break-words">{a.title}</span><span className="flex-none text-[15px] text-soft">{a.status === 'done' ? 'Handed in' : a.due ? dueText(a.due, today) : ''}</span></button></li>)}</ul>}<button className="btn btn-soft mt-2" onClick={() => open({ kind: 'assessment', id: null, courseId: c.id })}>Add an assignment</button></section>
         {mark && <p>Your marks so far average {mark.mark}%, from {mark.weight}% of the module.</p>}
-        <section aria-label="Classes"><h3 className="text-xl">Classes and meetings</h3>{classes.length > 0 && <ul className="card mt-2 divide-y divide-rest py-1">{classes.map((e) => <li key={e.id}><button className="flex min-h-12 w-full items-center justify-between gap-3 py-2 text-left" onClick={() => open({ kind: 'event', id: e.id })}><span className="min-w-0 break-words">{e.title}</span><span className="flex-none text-[15px] text-soft">{e.weekly ? `${fromYmd(e.date).toLocaleDateString('en-GB', { weekday: 'long' })}s` : shortDay(e.date)}{e.start ? `, ${at(e.start)}` : ''}</span></button></li>)}</ul>}<button className="btn btn-soft mt-2" onClick={() => open({ kind: 'event', id: null, courseId: c.id })}>Add a class</button></section>
+        <section aria-label="Classes"><h3 className="text-xl">Classes and meetings</h3>{classes.length > 0 && <ul className="card mt-2 divide-y divide-hair py-1">{classes.map((e) => <li key={e.id}><button className="flex min-h-12 w-full items-center justify-between gap-3 py-2 text-left" onClick={() => open({ kind: 'event', id: e.id })}><span className="min-w-0 break-words">{e.title}</span><span className="flex-none text-[15px] text-soft">{e.weekly ? `${fromYmd(e.date).toLocaleDateString('en-GB', { weekday: 'long' })}s` : shortDay(e.date)}{e.start ? `, ${at(e.start)}` : ''}</span></button></li>)}</ul>}<button className="btn btn-soft mt-2" onClick={() => open({ kind: 'event', id: null, courseId: c.id })}>Add a class</button></section>
       </>}
       <form className="flex flex-col gap-4" onSubmit={(e) => { e.preventDefault(); void save().then((ok) => ok && open(null)) }}>
         <Field label="Name"><input className="field" value={f.name} maxLength={120} required placeholder="Research methods" onChange={(e) => set({ ...f, name: e.target.value })} /></Field>

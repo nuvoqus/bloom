@@ -12,7 +12,7 @@ export const REST = 3, NO_REST = 60
 
 export interface Offer { id: string; value: string; title: string; reason: string; yes: string }
 export interface Shape {
-  /** Fewer things on screen today: Misty weather or Survival mode. */
+  /** Fewer things on screen today: low energy or Survival mode. */
   quiet: boolean
   pages: ModuleDef[]
   /** Pages not opened yet, or tucked away. */
@@ -43,7 +43,7 @@ export function patterns(s: Snapshot, now: number): Offer[] {
     const count = new Map<number, number>()
     for (const x of ended) count.set(bucket(x.ranMin), (count.get(bucket(x.ranMin)) ?? 0) + 1)
     const [min, n] = [...count].sort((a, b) => b[1] - a[1])[0]!
-    if (n / ended.length >= 0.7 && min !== s.prefs.timerMin) out.push({ id: 'timer', value: String(min), title: `Start timers at ${min} minutes?`, reason: `${n} of your last ${ended.length} starts ran about that long.`, yes: `Use ${min} minutes` })
+    if (n / ended.length >= 0.7 && min !== s.prefs.timerMin) out.push({ id: 'timer', value: String(min), title: `Use ${min} minutes for new tasks?`, reason: `${n} of your last ${ended.length} timers ran about that long.`, yes: `Use ${min} minutes` })
   }
   if (daysBetween(s.prefs.startedOn, today) >= 21 && s.tasks.length >= 5) {
     for (const m of MODULES) {
@@ -52,7 +52,7 @@ export function patterns(s: Snapshot, now: number): Offer[] {
       if (row && now - row.changedAt < LOOK_BACK * DAY) continue
       if (s.tasks.some((t) => t.areaId === m.id && now - t.updatedAt < LOOK_BACK * DAY)) continue
       if (!row && daysBetween(s.prefs.startedOn, today) < LOOK_BACK) continue
-      out.push({ id: `tuck-${m.id}`, value: 'tucked', title: `Tuck ${m.name} away?`, reason: 'Nothing has been on that page for four weeks. It comes back when you add something.', yes: 'Tuck it away' })
+      out.push({ id: `tuck-${m.id}`, value: 'tucked', title: `Hide the ${m.name} page?`, reason: 'Nothing has been on that page for four weeks. It comes back when you add something.', yes: 'Hide it' })
     }
   }
   return out
@@ -68,6 +68,6 @@ export function shapeOf(s: Snapshot, day: Day | undefined, now: number): Shape {
   const rested = !lastAnswer || daysBetween(lastAnswer, today) >= (s.prefs.offers === 'seldom' ? 14 : REST)
   const offer = !quiet && s.prefs.offers !== 'off' && !s.prefs.lockedLayout && rested && !liveSession(s.sessions)
     ? patterns(s, now).find((p) => { const a = s.offers.find((o) => o.id === p.id); return !a || a.yes || daysBetween(a.answeredOn, today) >= NO_REST }) ?? null : null
-  return { quiet, pages: allPages.filter(shown), waiting: allPages.filter((m) => !shown(m)), workspace: compose(s, day ?? blankDay(today), today, { budget: tool('budget'), body: tool('body'), money: tool('money') || counting(s), now }), catcher: tool('catcher'), music: tool('music'), typing: tool('typing'), voice: tool('voice'), busy: allPages.filter((m) => holds(s.tasks, m.id) || (m.id === 'study' && studying(s)) || (m.id === 'money' && counting(s))).map((m) => m.id), offer }
+  return { quiet, pages: allPages.filter(shown), waiting: allPages.filter((m) => !shown(m)), workspace: compose(s, day ?? blankDay(today), today, { budget: true, body: tool('body'), money: tool('money') || counting(s), now }), catcher: tool('catcher'), music: tool('music'), typing: tool('typing'), voice: tool('voice'), busy: allPages.filter((m) => holds(s.tasks, m.id) || (m.id === 'study' && studying(s)) || (m.id === 'money' && counting(s))).map((m) => m.id), offer }
 }
 export { isPage }
