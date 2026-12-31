@@ -1,4 +1,4 @@
-import type { AnchorView, Assessment, Attention, CheckIn, HealthPrefs, LabResult, Med, Question, Course, EventRow, StillPrefs, StudyView, Block, BlockId, Day, Energy, Intent, Prefs, Session, Task, TaskKind, VoiceRow } from './types.ts'
+import type { How, AnchorView, Assessment, Attention, CheckIn, HealthPrefs, LabResult, Med, Question, Course, EventRow, StillPrefs, StudyView, Block, BlockId, Day, Energy, Intent, Prefs, Session, Task, TaskKind, VoiceRow } from './types.ts'
 import { db, freshPrefs } from './db.ts'
 import { change, type Writer } from './change.ts'
 import { addDays, ymd } from './dates.ts'
@@ -49,11 +49,12 @@ export async function capture(text: string, more: Omit<NewTask, 'title'> = {}, n
   const whole = !!more.kind && more.kind !== 'task', titles = (whole ? [text] : text.split(/\n/)).map((x) => tidy(x, NOTE_MAX)).filter(Boolean).slice(0, 50).map((x) => (whole ? { ...nameLong(x), ...(/\n/.test(text.trim()) ? { note: text.trim().slice(0, NOTE_MAX) } : {}) } : nameLong(x)))
   if (!titles.length) return []
   return vetted([text], () => change((made: Task[]) => (made.length > 1 ? `Saved ${made.length} things` : more.anchorDate ? 'Added to today' : 'Saved'), async (w) => {
-    const out: Task[] = [], p = await prefs(), usual = p.timerByHand ? p.timerMin : 15
+    const out: Task[] = [], p = await prefs(), base = p.timerByHand ? p.timerMin : 15, known = more.minutes === undefined ? (await db.tasks.toArray()).filter((t) => t.usual) : []
     for (const [i, { title, note: rest }] of titles.entries()) {
       let at = now + i
       if (more.anchorDate) { const r = await roomOn(more.anchorDate); if (r.full) throw new DayFull(r.cap); at = r.next(at) }
-      const t: Task = { id: uid(), title, step: more.step ?? null, note: [more.note, rest].filter(Boolean).join('\n').slice(0, NOTE_MAX), areaId: more.areaId ?? null, status: 'open', minutes: more.minutes ?? usual, due: more.due ?? null, anchorDate: more.anchorDate ?? null, anchoredAt: at, createdAt: now + i, updatedAt: now + i, completedAt: null, assessmentId: more.assessmentId ?? null, aim: more.aim ?? null, leftOff: '', leftAt: null, kind: more.kind ?? null, did: [] }
+      const usual = known.filter((t) => t.title.toLowerCase() === title.toLowerCase()).sort((a, b) => b.updatedAt - a.updatedAt)[0]?.usual ?? base
+      const t: Task = { id: uid(), title, step: more.step ?? null, note: [more.note, rest].filter(Boolean).join('\n').slice(0, NOTE_MAX), areaId: more.areaId ?? null, status: 'open', minutes: more.minutes ?? usual, due: more.due ?? null, anchorDate: more.anchorDate ?? null, anchoredAt: at, createdAt: now + i, updatedAt: now + i, completedAt: null, assessmentId: more.assessmentId ?? null, aim: more.aim ?? null, leftOff: '', leftAt: null, kind: more.kind ?? null, did: [], steps: [] }
       await w.put('tasks', t); out.push(t)
     }
     await openPage(w, more.areaId ?? null, now)
@@ -61,14 +62,15 @@ export async function capture(text: string, more: Omit<NewTask, 'title'> = {}, n
   }))
 }
 
-export type TaskEdit = Partial<Pick<Task, 'title' | 'step' | 'note' | 'areaId' | 'minutes' | 'due' | 'aim' | 'kind'>>
+export type TaskEdit = Partial<Pick<Task, 'title' | 'step' | 'note' | 'areaId' | 'minutes' | 'due' | 'aim' | 'kind' | 'steps'>>
 export async function editTask(id: string, p: TaskEdit, now = Date.now()) {
   const next: TaskEdit = { ...p }
   if (p.title !== undefined) { next.title = tidy(p.title); if (!next.title) return }
   if (p.step !== undefined) next.step = p.step ? tidy(p.step) || null : null
+  if (p.steps) { const all = [...(p.step === undefined ? [] : [p.step ?? '']), ...p.steps].map((x) => tidy(x)).filter(Boolean).slice(0, 40); if (p.step !== undefined) next.step = all.shift() ?? null; next.steps = all }
   if (p.note !== undefined) next.note = p.note.trim().slice(0, NOTE_MAX)
   if (p.minutes !== undefined) next.minutes = Math.min(480, Math.max(1, Math.round(p.minutes) || 15))
-  await vetted([next.title, next.step, next.note], () => change('Changed', async (w) => { await w.put('tasks', { ...(await task(id)), ...next, updatedAt: now }); if (p.areaId) await openPage(w, p.areaId, now) }))
+  await vetted([next.title, next.step, next.note, ...(next.steps ?? [])], () => change('Changed', async (w) => { await w.put('tasks', { ...(await task(id)), ...next, updatedAt: now }); if (p.areaId) await openPage(w, p.areaId, now) }))
 }
 
 export const setAnchor = (id: string, date = ymd(), now = Date.now()) => change('Added to today', async (w) => {
@@ -85,10 +87,10 @@ const live = () => db.sessions.where('outcome').equals('live').first()
 
 export const complete = (id: string, now = Date.now()) => change('Done. Sticker added.', async (w) => {
   await w.put('tasks', { ...(await task(id)), status: 'done', completedAt: now, updatedAt: now })
-  const s = await live(); if (s?.taskId === id) await w.put('sessions', ended(s, 'done', now))
+  const s = await live(); if (s?.taskId === id) { await w.put('sessions', { ...ended(s, 'done', now), how: 'all' }); await rested(w) }
 })
 export const reopen = (id: string, now = Date.now()) => change('Open again', async (w) => {
-  const t = await task(id); await w.put('tasks', { ...t, status: 'open', completedAt: null, updatedAt: now })
+  const t = await task(id); await w.put('tasks', { ...t, status: 'open', completedAt: null, minutes: t.usual ?? t.minutes, updatedAt: now })
 })
 /** Really deletes a task: the words, its timer records and its place in any plan. Undo brings all of it back. */
 export const remove = (id: string) => change('Deleted', async (w) => {
@@ -155,14 +157,15 @@ const begin = async (w: Writer, taskId: string, minutes: number, now: number, st
   await task(taskId); minutes = timerLength(minutes)
   for (const s of await db.sessions.where('outcome').equals('live').toArray()) await w.put('sessions', ended(s, 'stopped', stopAt))
   await w.put('sessions', { id: uid(), taskId, startedAt: now, plannedMin: minutes, endsAt: now + minutes * 60_000, leftMs: null, outcome: 'live', endedAt: null, ranMin: null })
-  await w.put('prefs', { ...(await prefs()), nowTaskId: taskId }); return minutes
+  await w.put('prefs', { ...(await prefs()), nowTaskId: taskId, rest: null }); return minutes
 }
 export const startTimer = (taskId: string, minutes: number, now = Date.now()) => change(null, async (w) => { await begin(w, taskId, minutes, now) })
 /** Choosing what you are doing starts its timer, for as long as the task is thought to take. Undo is there for a slip. A timer already running for it is left alone. */
 export const startNow = (taskId: string, now = Date.now()) => change((m: number) => (m ? `Timer started: ${m} minutes` : null), async (w) => {
-  const s = await live(); if (s?.taskId === taskId) { if (s.leftMs !== null) await w.put('sessions', { ...s, endsAt: now + s.leftMs, leftMs: null, seenAt: now }); return 0 }
+  const s = await live(); if (s?.taskId === taskId) { if (s.leftMs !== null) await w.put('sessions', { ...s, endsAt: now + s.leftMs, leftMs: null, seenAt: now }); await rested(w); return 0 }
   const m = await begin(w, taskId, (await task(taskId)).minutes, now); await onToday(w, taskId, now); return m
 })
+const rested = async (w: Writer) => { const p = await prefs(); if (p.rest) await w.put('prefs', { ...p, rest: null }) }
 /** Puts a task on today if there is room. */
 const onToday = async (w: Writer, id: string, now: number) => {
   const t = await task(id), date = ymd(now), r = await roomOn(date, id); if (t.anchorDate === date) return dealt(w, date, [id]); if (r.full) return
@@ -178,7 +181,7 @@ export const addToday = (id: string, now = Date.now()) => change((full: boolean)
 /** One tiny step is done. It is kept on the task, the task joins today, and the next step is open again. */
 export const didStep = (id: string, step: string, now = Date.now()) => vetted([step], () => change('Step done', async (w) => {
   await onToday(w, id, now); const t = await task(id), s = tidy(step)
-  await w.put('tasks', { ...t, step: null, did: [...(t.did ?? []), ...(s ? [s] : [])].slice(-100), updatedAt: now }); await w.put('prefs', { ...(await prefs()), nowTaskId: id })
+  await w.put('tasks', { ...t, step: t.steps?.[0] ?? null, steps: t.steps?.slice(1) ?? [], did: [...(t.did ?? []), ...(s ? [s] : [])].slice(-100), updatedAt: now }); await w.put('prefs', { ...(await prefs()), nowTaskId: id })
 }))
 /** Which task Today and Now put first. */
 export const showFirst = (id: string) => change(null, async (w) => { await task(id); await w.put('prefs', { ...(await prefs()), nowTaskId: id }) })
@@ -191,18 +194,31 @@ export const stillOn = (a: Ask, more: number, now = Date.now()) => answered(null
 export const backOn = (a: Ask, more: number, now = Date.now()) => answered(null, (w, s) => w.put('sessions', backAgain(s, a, timerLength(more), now)))
 export const stopAt = (a: Ask, now = Date.now()) => answered('Stopped. Your place is kept.', (w, s) => w.put('sessions', ended(s, 'stopped', countedTo(s, a, now), now)))
 export const finishAt = (a: Ask, now = Date.now()) => answered('Done. Sticker added.', async (w, s) => {
-  await w.put('sessions', ended(s, 'done', countedTo(s, a, now), now)); const t = await db.tasks.get(s.taskId); if (t) await w.put('tasks', { ...t, status: 'done', completedAt: now, updatedAt: now })
+  await w.put('sessions', { ...ended(s, 'done', countedTo(s, a, now), now), how: 'all' }); const t = await db.tasks.get(s.taskId); if (t) await w.put('tasks', { ...t, status: 'done', completedAt: now, updatedAt: now })
 })
 /** They moved on: the first task keeps its place, and the timer follows. */
 export const switchTo = (taskId: string, a: Ask, now = Date.now()) => change('Timer moved with you', async (w) => { const s = await live(); await begin(w, taskId, (await task(taskId)).minutes, now, s ? countedTo(s, a, now) : now); await onToday(w, taskId, now) })
 export const setStill = (p: Partial<StillPrefs>) => change(null, async (w) => { const had = await prefs(); await w.put('prefs', { ...had, still: { ...had.still, ...p } }) })
 const onLive = (fn: (s: Session) => Session) => change(null, async (w) => { const s = await live(); if (s) await w.put('sessions', fn(s)) })
 export const pauseTimer = (now = Date.now()) => onLive((s) => (s.leftMs === null ? { ...s, leftMs: leftOf(s, now) } : s))
-export const resumeTimer = (now = Date.now()) => onLive((s) => (s.leftMs === null ? s : { ...s, endsAt: now + s.leftMs, leftMs: null, seenAt: now }))
+export const resumeTimer = (now = Date.now()) => change(null, async (w) => { const s = await live(); if (s && s.leftMs !== null) await w.put('sessions', { ...s, endsAt: now + s.leftMs, leftMs: null, seenAt: now }); await rested(w) })
 export const extendTimer = (minutes: number, now = Date.now()) => onLive((s) => (s.leftMs !== null ? { ...s, plannedMin: s.plannedMin + minutes, leftMs: s.leftMs + minutes * 60_000 } : { ...s, plannedMin: s.plannedMin + minutes, endsAt: Math.max(now, s.endsAt) + minutes * 60_000 }))
 /** Sets how many minutes are left, running or paused. What has already run still counts. */
 export const setTimeLeft = (minutes: number, now = Date.now()) => onLive((s) => { const ms = timerLength(minutes) * 60_000, ran = Math.max(0, s.plannedMin * 60_000 - leftOf(s, now)); return { ...s, plannedMin: (ran + ms) / 60_000, ...(s.leftMs !== null ? { leftMs: ms } : { endsAt: now + ms }) } })
-export const stopTimer = (now = Date.now()) => onLive((s) => ended(s, 'stopped', now))
+export const stopTimer = (now = Date.now()) => change(null, async (w) => { const s = await live(); if (s) await w.put('sessions', ended(s, 'stopped', now)); await rested(w) })
+/** A rest is its own thing: the timer waits, and nothing counts it as time lost. minutes = null means no set length. */
+export const takeRest = (minutes: number | null, now = Date.now()) => change(null, async (w) => {
+  const s = await live(), p = await prefs(); if (s && s.leftMs === null) await w.put('sessions', { ...s, leftMs: leftOf(s, now) })
+  await w.put('prefs', { ...p, rest: { from: p.rest?.from ?? now, until: minutes === null ? null : now + timerLength(minutes) * 60_000 } })
+})
+/** How far they got, in their own words. All of it finishes the task, and changing the answer opens it again. */
+export const howFar = (sessionId: string, how: How, now = Date.now()) => change(null, async (w) => {
+  const s = await db.sessions.get(sessionId); if (!s || s.outcome === 'live') return
+  await w.put('sessions', { ...s, how, outcome: how === 'all' ? 'done' : 'stopped' })
+  const t = await task(s.taskId); if (how === 'all' ? t.status !== 'done' : t.status === 'done') await w.put('tasks', { ...t, status: how === 'all' ? 'done' : 'open', completedAt: how === 'all' ? now : null, updatedAt: now })
+})
+/** What to suggest when this comes up again. Only ever set by the person. */
+export const setUsual = (id: string, minutes: number | null, now = Date.now()) => change(null, async (w) => w.put('tasks', { ...(await task(id)), usual: minutes === null ? null : timerLength(minutes), updatedAt: now }))
 export const setTimerMin = (timerMin: number) => change(null, async (w) => w.put('prefs', { ...(await prefs()), timerMin: timerLength(timerMin), timerByHand: true }))
 
 // ---- music and voice notes

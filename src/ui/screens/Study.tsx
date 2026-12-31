@@ -241,15 +241,3 @@ export function CourseSheet({ id }: { id: string | null }) {
 /** '14:30' in the way this device writes times. */
 export const at = (hm: string) => { const [h = 0, m = 0] = hm.split(':').map(Number); return clock(new Date(2026, 0, 1, h, m).getTime()) }
 
-/** After a timer ends, one question so the next start is easier. Skipping is remembered too. */
-export function LeaveNote() {
-  const { snap, now, live } = useBloom(), last = snap.sessions.filter((s) => s.outcome !== 'live').sort((a, b) => (b.endedAt ?? 0) - (a.endedAt ?? 0))[0], t = last && snap.tasks.find((x) => x.id === last.taskId), [text, set] = useState('')
-  if (live || !last || !t || now - (last.endedAt ?? 0) > 30 * 60_000 || (t.leftAt ?? 0) >= last.startedAt || t.status === 'dropped' || (t.status === 'done' && !snap.assessments.some((a) => a.id === t.assessmentId && a.status === 'open'))) return null
-  return (
-    <form className="card" onSubmit={(e) => { e.preventDefault(); if (text.trim()) void run(act.leaveNote(t.id, text)).then((ok) => ok && set('')) }}>
-      <h2 className="text-xl">Leave a note for next time?</h2><p className="mt-1 text-[15px] text-soft break-words">{t.title}</p>
-      <input aria-label="Where did you get to, and what comes next?" placeholder="Where you got to, what comes next" className="field mt-2" maxLength={500} value={text} onChange={(e) => set(e.target.value)} />
-      <div className="mt-2.5 flex gap-2"><button className="btn btn-main">Keep it</button><button type="button" className="btn-text" onClick={() => run(act.leaveNote(t.id, null))}>Skip</button></div>
-    </form>
-  )
-}

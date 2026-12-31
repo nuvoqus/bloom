@@ -22,6 +22,6 @@ Do the last step once on each device. Music then plays inside Bloom. To hear it 
    - `OPENAI_API_KEY`: for voice notes.
    - `ANTHROPIC_API_KEY`: for typing help.
 3. Open **Deployments**, then redeploy the latest one so it picks them up.
-4. In Bloom, open **Vault > How Bloom fits you**, switch on Voice notes, choose **Use my own paid keys**, then type your passcode.
+4. In Bloom, open **My Life > the gear (Settings)**, switch on Voice notes, choose **Use my own paid keys**, then type your passcode.
 
 Never put a key in Bloom itself, in a file here or in a chat. Your recordings then go to OpenAI and the line you are typing goes to Anthropic, only for these two jobs.

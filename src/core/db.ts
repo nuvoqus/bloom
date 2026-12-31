@@ -51,7 +51,7 @@ export class BloomDB extends Dexie {
 }
 export const db = new BloomDB()
 
-export const freshPrefs = (today = ymd()): Prefs => ({ id: 'prefs', welcomed: false, startedOn: today, lastOpenOn: today, timerMin: 5, timerByHand: false, still: freshStill(), nowTaskId: null, pins: [], lockedLayout: null, anchorView: 'auto', studyView: 'auto', calendarView: 'week', offers: 'normal', theme: 'cream', mode: 'light', calm: false, letters: 'airy', size: 'normal', music: [], health: { symptoms: [...FIRST_SYMPTOMS], track: ['daily', 'sleep', 'bleeding', 'symptoms'], lighter: false, hushed: [] }, money: freshMoney(), backupOn: null })
+export const freshPrefs = (today = ymd()): Prefs => ({ id: 'prefs', welcomed: false, startedOn: today, lastOpenOn: today, timerMin: 5, timerByHand: false, still: freshStill(), nowTaskId: null, rest: null, pins: [], lockedLayout: null, anchorView: 'auto', studyView: 'auto', calendarView: 'week', offers: 'normal', theme: 'cream', mode: 'light', calm: false, letters: 'airy', size: 'normal', music: [], health: { symptoms: [...FIRST_SYMPTOMS], track: ['daily', 'sleep', 'bleeding', 'symptoms'], lighter: false, hushed: [] }, money: freshMoney(), backupOn: null })
 const firstBasics: Basic[] = ['Eat something', 'Drink some water', 'Rest for ten minutes'].map((text, order) => ({ id: `basic-${order}`, text, order }))
 
 /** Runs once per launch. Safe to repeat. Returns whole days since Bloom was last open. */

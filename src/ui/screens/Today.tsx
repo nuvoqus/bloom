@@ -4,7 +4,7 @@ import type { Attention, Block, BlockId, BlockVariant, Energy, Intent, Task } fr
 import { dueSoon, fits, INTENTS, toSort } from '../../core/compose.ts'
 import { say } from '../../core/change.ts'
 import { asksFirst, budgetOf, capOf, dueText, freeNow, ROOM_MAX, suggest } from '../../core/day.ts'
-import { smaller, tinyStep } from '../../steps/tiny.ts'
+import { progress, smaller, tinyStep } from '../../steps/tiny.ts'
 import { Icon, Weather, Windowsill } from '../art.tsx'
 import { useSwipe } from '../swipe.ts'
 import { Top } from '../Top.tsx'
@@ -12,6 +12,7 @@ import * as act from '../../core/actions.ts'
 import { fromYmd } from '../../core/dates.ts'
 import { clock, minutes, run, useBloom } from '../ctx.tsx'
 import { Capture, Choice, Dialog, Fold, Switch } from '../parts.tsx'
+import { showedUp } from '../../core/honest.ts'
 import { dosesOn } from '../../core/health.ts'
 import { coming, type Item } from '../../core/study.ts'
 import { ItemRow, target, when } from './Calendar.tsx'
@@ -180,7 +181,7 @@ function NextUp({ variant }: { variant: BlockVariant }) {
   const idea = t ? [] : suggest(snap.tasks, today, now).slice(0, 3), running = !!live && live.taskId === t?.id
   let at = now + (t?.minutes ?? 0) * 60_000
   const times = new Map(l.rest.map((x) => { const from = at; at += x.minutes * 60_000; return [x.id, `about ${clock(from)}`] }))
-  const tiny = t && tinyStep(t), did = t?.did?.length ?? 0
+  const tiny = t && tinyStep(t), did = t?.did?.length ?? 0, at2 = t && progress(t), came = showedUp(snap.tasks, snap.sessions, today)
   const less = () => { if (!t) return; const s = smaller(t, tiny!.step); if (s) void run(act.editTask(t.id, { step: s })); else if (tiny!.why) begin(t.id); else say('That is as small as it gets.') }
   const listed = new Set([t, ...l.rest].map((x) => x?.id)), must = coming(snap, today).filter((i) => i.date <= today && !listed.has(i.id)), mustIds = new Set(must.map((i) => i.id))
   const rest = variant === 'single' ? [] : l.rest, later = [...(variant === 'single' ? l.rest : []), ...l.later].filter((x) => !mustIds.has(x.id)), spot = l.done.length + 1, spots = Math.min(capOf(day), l.done.length + l.all.length)
@@ -198,7 +199,7 @@ function NextUp({ variant }: { variant: BlockVariant }) {
             <p className="flex items-baseline justify-between gap-2 text-[15px]"><b className="font-extrabold text-accent">{running ? (live.leftMs === null ? 'Happening now' : 'Paused') : spot <= spots ? `Anchor ${spot} of ${spots}` : 'If there’s time'}</b><span className="text-soft">{running ? (live.leftMs === null ? `until ${clock(live.endsAt)}` : '') : `about ${minutes(t.minutes)}`}</span></p>
             <h2 id="next" className="mt-0.5"><button className="min-h-11 max-w-full rounded-lg text-left text-[23px] leading-tight break-words" onClick={() => open({ kind: 'task', id: t.id })}>{t.title}</button></h2>
             {t.due && <p className="text-[15px] text-soft">{dueText(t.due, today)}</p>}
-            {!running && (tiny!.step ? <p className="mt-1 break-words">{did ? 'Next' : 'First'} tiny step: {tiny!.step}</p> : did > 0 && <p className="mt-1 text-soft">{did === 1 ? 'One tiny step done.' : `${did} tiny steps done.`}</p>)}
+            {!running && (tiny!.step ? <p className="mt-1 break-words">{at2!.listed && did ? `Step ${did + 1} of ${at2!.of}` : did ? 'Next tiny step' : 'First tiny step'}: {tiny!.step}</p> : did > 0 && <p className="mt-1 text-soft">{did === 1 ? 'One tiny step done.' : `${did} tiny steps done.`}</p>)}
             {running ? <button className="btn btn-go mt-3 min-h-[52px] w-full" onClick={() => go('now')}>Open the timer</button> : <button className="btn btn-go mt-3 min-h-[52px] w-full" onClick={() => begin(t.id)}>{did ? 'Carry on' : 'Begin with the tiny step'}</button>}
             {!running && <div className="mt-0.5 flex flex-wrap items-center justify-between"><button className="btn-text px-1" onClick={() => void once(() => run(act.letWait(t.id)))}>Not today</button><button className="btn-text px-1" onClick={less}>Make it smaller</button></div>}
             {way && <p aria-hidden="true" className="absolute top-3 left-1/2 -translate-x-1/2 rounded-full bg-deep px-4 py-1 text-on-deep">{way === 'right' ? 'Begin' : 'Not today'}</p>}
@@ -209,7 +210,8 @@ function NextUp({ variant }: { variant: BlockVariant }) {
         {must.map((i) => i.kind === 'due' ? <Row key={i.id} t={i.task} side={when(i, today)} /> : <MustRow key={`${i.kind}${i.id}`} i={i} />)}</ul></>}
       {later.length > 0 && <Fold plain title={`If there’s time (${later.length})`}><ul className="card divide-y divide-hair py-1">{later.map((x) => <Row key={x.id} t={x} side={minutes(x.minutes)} />)}</ul></Fold>}
       {t && !day.survival && <button className="btn btn-soft mt-3 w-full" onClick={() => open({ kind: 'pick', for: 'today' })}>Add to today</button>}
-      {l.done.length > 0 && <div className="mt-4"><h3 className="text-lg">Done today</h3><ul className="mt-1.5 flex flex-wrap gap-2">{l.done.map((x, i) => <li key={x.id}><button className="flex min-h-11 max-w-full items-center gap-2 rounded-2xl bg-rest py-1 pr-3.5 pl-2 text-left" aria-label={`${x.title} is done`} onClick={() => open({ kind: 'task', id: x.id })}><Sticker name={prizes[i % 4]!} size={30} tilt={-6} className="pop" /><span className="min-w-0 break-words">{x.title}</span></button></li>)}</ul></div>}
+      {l.done.length + came.length > 0 && <div className="mt-4"><h3 className="text-lg">Done today</h3><ul className="mt-1.5 flex flex-wrap gap-2">{l.done.map((x, i) => <li key={x.id}><button className="flex min-h-11 max-w-full items-center gap-2 rounded-2xl bg-rest py-1 pr-3.5 pl-2 text-left" aria-label={`${x.title} is done`} onClick={() => open({ kind: 'task', id: x.id })}><Sticker name={prizes[i % 4]!} size={30} tilt={-6} className="pop" /><span className="min-w-0 break-words">{x.title}</span></button></li>)}
+        {came.map(({ task: x, how }) => <li key={x.id}><button className="flex min-h-11 max-w-full items-center gap-2 rounded-2xl bg-rest py-1 pr-3.5 pl-2 text-left" onClick={() => open({ kind: 'task', id: x.id })}><Sticker name="cloud" size={30} tilt={-6} /><span className="min-w-0 break-words">{how === 'part' ? 'Part of' : 'Showed up for'} {x.title}</span></button></li>)}</ul></div>}
     </section>
   )
 }

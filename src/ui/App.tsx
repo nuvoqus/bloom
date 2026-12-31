@@ -24,7 +24,8 @@ import { PageSheet, PickSheet, CaptureSheet, StuckSheet, SupportSheet, TaskSheet
 import { Settings } from './screens/Settings.tsx'
 import { Still } from './screens/Still.tsx'
 import { AdjustSheet, Today } from './screens/Today.tsx'
-import { Began, Step } from './screens/Begin.tsx'
+import { Began, Rest, Step } from './screens/Begin.tsx'
+import { Finish } from './screens/Finish.tsx'
 import { Life } from './screens/Life.tsx'
 
 const nav: { id: Tab; label: string; icon: IconName }[] = [{ id: 'today', label: 'Today', icon: 'home' }, { id: 'now', label: 'Now', icon: 'play' }, { id: 'plan', label: 'Plan', icon: 'plan' }, { id: 'life', label: 'My Life', icon: 'grid' }]
@@ -56,9 +57,9 @@ export function App() {
   if (boot === 'broken') return <main className="mx-auto max-w-xl p-8"><h1 className="text-3xl">Bloom can’t save here</h1><p className="mt-3">This browser is blocking storage, often because of a private window. Open Bloom in a normal window, then try again.</p><button className="btn btn-main mt-4" onClick={() => location.reload()}>Try again</button></main>
   if (!value) return <main className="grid min-h-dvh place-items-center" aria-busy="true"><p className="text-soft">Opening your planner</p></main>
   if (!value.snap.prefs.welcomed) return <Welcome />
-  const Screen = { today: Today, now: Now, plan: Calendar, life: Life, reset: Reset, settings: Settings, step: Step, began: Began }[tab]
+  const Screen = { today: Today, now: Now, plan: Calendar, life: Life, reset: Reset, settings: Settings, step: Step, began: Began, rest: Rest, finish: Finish }[tab]
   /** Beginning a step fills the screen: no menu, no clock, one thing. */
-  const alone = tab === 'step' || tab === 'began', at = tab === 'reset' || tab === 'settings' ? from : tab
+  const alone = ['step', 'began', 'rest', 'finish'].includes(tab), at = tab === 'reset' || tab === 'settings' ? from : tab
   const link = (n: (typeof nav)[number]) => <a key={n.id} href={`#${n.id}`} aria-current={at === n.id ? 'page' : undefined} className={`flex min-h-14 min-w-0 max-w-28 flex-1 flex-col items-center justify-center gap-1 rounded-[18px] text-[13px] sm:text-sm lg:max-h-24 ${at === n.id ? 'font-extrabold text-accent' : 'text-ink'}`}><Icon name={n.icon} size={24} bold={at === n.id} />{n.label}</a>
   return (
     <BloomContext value={{ ...value, tab, part, from, go, sheet, open, words, player, listen }}>
@@ -68,7 +69,7 @@ export function App() {
         <button aria-label="Capture" className="grid min-h-14 min-w-0 max-w-28 flex-1 place-items-center rounded-[18px] lg:max-h-24" onClick={() => open({ kind: 'capture' })}><span className="grid size-[54px] place-items-center rounded-full bg-accent text-bg"><Icon name="plus" size={28} bold /></span></button>
         {nav.slice(2).map(link)}
       </nav>
-      <main ref={main} className={`mx-auto flex max-w-xl flex-col gap-5 px-5 pt-[calc(22px+env(safe-area-inset-top))] pb-[calc(var(--bar)+7rem)] lg:pb-24 ${['now', 'reset', 'settings', 'step', 'began'].includes(tab) ? '' : 'lg:max-w-[min(62rem,calc(100vw-17rem))]'}`}><Screen />{player && <MusicDock key={player.id} link={player} />}</main>
+      <main ref={main} className={`mx-auto flex max-w-xl flex-col gap-5 px-5 pt-[calc(22px+env(safe-area-inset-top))] pb-[calc(var(--bar)+7rem)] lg:pb-24 ${['now', 'reset', 'settings', 'step', 'began', 'rest', 'finish'].includes(tab) ? '' : 'lg:max-w-[min(62rem,calc(100vw-17rem))]'}`}><Screen />{player && <MusicDock key={player.id} link={player} />}</main>
       {sheet?.kind === 'stuck' && <StuckSheet />}{sheet?.kind === 'capture' && <CaptureSheet />}{sheet?.kind === 'adjust' && <AdjustSheet />}{sheet?.kind === 'pick' && <PickSheet to={sheet.for} />}{sheet?.kind === 'task' && <TaskSheet key={sheet.id} id={sheet.id} />}{sheet?.kind === 'page' && <PageSheet id={sheet.id} />}
       {sheet?.kind === 'assessment' && (sheet.id ? <AssessmentSheet key={sheet.id} id={sheet.id} /> : <NewAssessmentSheet courseId={sheet.courseId} />)}{sheet?.kind === 'course' && <CourseSheet key={sheet.id} id={sheet.id} />}{sheet?.kind === 'event' && <EventSheet key={sheet.id} id={sheet.id} date={sheet.date} courseId={sheet.courseId} />}{sheet?.kind === 'search' && <SearchSheet />}{sheet?.kind === 'plan' && <PlanSheet />}{sheet?.kind === 'spend' && <SpendSheet key={sheet.id} id={sheet.id} />}
       {help && <SupportSheet onClose={() => setHelp(null)} onOther={() => { const r = help.retry; setHelp(null); r() }} />}

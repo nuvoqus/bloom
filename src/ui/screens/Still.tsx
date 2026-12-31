@@ -25,6 +25,7 @@ function Question({ at }: { at: number }) {
     if (p.sound && fresh && !(p.nightQuiet && isNight(Date.now()))) { void chime(); navigator.vibrate?.(120) }
   }, [at, snap.prefs.still])
   if (!a || !t || !live) return null
+  const id = live.id, end = (work: Promise<unknown>) => void run(work).then((ok) => { if (ok) go('finish', id) })
   const close = () => { closed = at; again((n) => n + 1) }
   const more = Math.min(15, t.minutes), others = [...new Set([...list.all, ...suggest(snap.tasks, today, now).map((x) => x.task)])].filter((x) => x.id !== t.id).slice(0, 4)
   const to = (id: string) => void run(act.switchTo(id, a)).then((ok) => { if (ok) go('now') })
@@ -33,7 +34,7 @@ function Question({ at }: { at: number }) {
       <p>That’s fine. “{t.title}” keeps its place, and the timer moves with you.</p>
       <Capture label="Something new" placeholder="Something new" button="Start" onSaved={to} />
       {others.length > 0 && <ul className="flex flex-col gap-2">{others.map((x) => <li key={x.id}><button className="card w-full text-left font-extrabold break-words" onClick={() => to(x.id)}>{x.title}</button></li>)}</ul>}
-      <button className="btn-text -ml-2.5 self-start" onClick={() => run(act.stopAt(a))}>Nothing for now</button>
+      <button className="btn-text -ml-2.5 self-start" onClick={() => end(act.stopAt(a))}>Nothing for now</button>
     </Dialog>
   )
   return (
@@ -42,10 +43,10 @@ function Question({ at }: { at: number }) {
       <div className="flex flex-col gap-2.5">
         <button className="btn btn-go min-h-14 text-lg" onClick={() => run(act.stillOn(a, more))}>{a.away ? 'I was on it the whole time' : a.end ? `Still on it, ${more} more` : 'Still on it'}</button>
         {a.away && <button className="btn btn-soft min-h-13" onClick={() => run(act.backOn(a, more))}>I drifted, but I’m back on it</button>}
-        <button className="btn btn-soft min-h-13" onClick={() => run(act.finishAt(a))}>I finished it</button>
+        <button className="btn btn-soft min-h-13" onClick={() => end(act.finishAt(a))}>I finished it</button>
         <button className="btn btn-soft min-h-13" onClick={() => setMoved(true)}>I moved to something else</button>
       </div>
-      <button className="btn-text self-center" onClick={() => run(act.stopAt(a))}>Stop for now</button>
+      <button className="btn-text self-center" onClick={() => end(act.stopAt(a))}>Stop for now</button>
     </Dialog>
   )
 }

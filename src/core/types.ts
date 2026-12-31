@@ -41,6 +41,10 @@ export interface Task {
   kind?: TaskKind | null
   /** Tiny steps already done, oldest first. Missing on tasks from before 0.6. */
   did?: string[]
+  /** The tiny steps after `step`, in order. */
+  steps?: string[]
+  /** Minutes the person asked Bloom to suggest when this comes up again. */
+  usual?: number | null
 }
 
 /** A module of the degree. */
@@ -97,7 +101,12 @@ export interface Session {
   /** When the person last said they were still there, and how often in a row. Missing on sessions from before 0.6. */
   seenAt?: number
   yes?: number
+  /** How far the person said they got. Missing = not said. */
+  how?: How
 }
+export type How = 'all' | 'part' | 'some'
+/** A rest under way. until = null means no set length. */
+export interface RestNow { from: number; until: number | null }
 
 /** The "Still there?" question. every = minutes into a long timer, 0 = only when a timer ends. nightQuiet = no sound from 22:00 to 7:00. */
 export interface StillPrefs { on: boolean; every: number; sound: boolean; nightQuiet: boolean }
@@ -158,6 +167,7 @@ export interface Prefs {
   /** The person chose the timer length by hand, so no pattern may change it. */
   timerByHand: boolean
   nowTaskId: string | null
+  rest: RestNow | null
   /** Blocks that always show on Today. */
   pins: BlockId[]
   /** A saved layout that no rule may change, or null. */

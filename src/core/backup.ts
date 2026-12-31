@@ -1,4 +1,4 @@
-import type { Assessment, Course, EventRow, Prefs, Task } from './types.ts'
+import type { Assessment, Course, EventRow, Prefs, Session, Task } from './types.ts'
 import { db, freshPrefs, init, load } from './db.ts'
 import { change, clearNotice } from './change.ts'
 import { blockById, validBlocks } from './compose.ts'
@@ -30,8 +30,14 @@ function readTask(r: Raw, now: number): Task | null {
     status: r.status === 'done' || r.status === 'dropped' ? r.status : 'open', minutes: Math.min(480, Math.max(1, num(r.minutes, 15))), due: isYmd(r.due) ? r.due : null, anchorDate: isYmd(r.anchorDate) ? r.anchorDate : null,
     anchoredAt: num(r.anchoredAt, now), createdAt: num(r.createdAt, now), updatedAt: Math.min(now, num(r.updatedAt, 1)), completedAt: typeof r.completedAt === 'number' ? r.completedAt : null,
     assessmentId: text(r.assessmentId, 120) || null, aim: isYmd(r.aim) ? r.aim : null, leftOff: text(r.leftOff, 500), leftAt: typeof r.leftAt === 'number' ? r.leftAt : null,
-    ...(r.kind === undefined ? {} : { kind: (['task', 'thought', 'idea', 'worry', 'note'] as const).find((k) => k === r.kind) ?? null }), ...(r.did === undefined ? {} : { did: texts(100, 200)(r.did) as string[] }),
+    ...(r.kind === undefined ? {} : { kind: (['task', 'thought', 'idea', 'worry', 'note'] as const).find((k) => k === r.kind) ?? null }), ...(r.did === undefined ? {} : { did: texts(100, 200)(r.did) as string[] }), ...(r.steps === undefined ? {} : { steps: texts(40, 200)(r.steps) as string[] }), ...(typeof r.usual === 'number' && Number.isFinite(r.usual) ? { usual: timerLength(r.usual) } : {}),
   }
+}
+/** Finished timers only. A timer that was running when the backup was made belongs to that device. */
+function readSession(r: Raw): Session | null {
+  const id = text(r.id, 120), taskId = text(r.taskId, 120), at = num(r.startedAt, 0), end = num(r.endedAt, 0); if (!id || !taskId || !at || end < at || (r.outcome !== 'done' && r.outcome !== 'stopped')) return null
+  const how = (['all', 'part', 'some'] as const).find((h) => h === r.how)
+  return { id, taskId, startedAt: at, plannedMin: Math.min(100_000, Math.max(1, num(r.plannedMin, 5))), endsAt: num(r.endsAt, end), leftMs: null, outcome: r.outcome, endedAt: end, ranMin: some(r.ranMin, 100_000), ...(how ? { how } : {}) }
 }
 const some = (v: unknown, max: number) => (typeof v === 'number' && Number.isFinite(v) ? Math.min(max, Math.max(0, v)) : null)
 const stamps = (r: Raw, now: number) => ({ createdAt: num(r.createdAt, now), updatedAt: Math.min(now, num(r.updatedAt, 1)) })
@@ -88,6 +94,7 @@ export async function importAll(json: string, now = Date.now()): Promise<number>
     }
     for (const t of tasks) { const had = await db.tasks.get(t.id); if (!had || (own && had.updatedAt < t.updatedAt)) { await w.put('tasks', t); n++ } }
     if (own) {
+      for (const s of list(f.sessions).map(readSession)) if (s && !(await db.sessions.get(s.id)) && (await db.tasks.get(s.taskId))) await w.put('sessions', s)
       for (const r of list(f.basics)) { const id = text(r.id, 120), words = text(r.text, 80).trim(); if (id && words && !(await db.basics.get(id))) await w.put('basics', { id, text: words, order: num(r.order, now) }) }
       for (const r of list(f.modules)) { const id = text(r.id, 20); if (moduleById(id) && !(await db.modules.get(id)) && (r.size === 'simple' || r.size === 'tucked')) await w.put('modules', { id, size: r.size, changedAt: num(r.changedAt, now) }) }
     }

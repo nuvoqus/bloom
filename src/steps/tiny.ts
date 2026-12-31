@@ -9,6 +9,8 @@ export function tinyStep(t: Task): Tiny {
   if (r.result === 'step' && !t.did?.length) return { step: r.step, why: null }
   return { step: null, why: r.result === 'medical' ? 'medical' : 'ask' }
 }
+/** Where a list of tiny steps stands. of counts done, current and planned ones. */
+export const progress = (t: Task) => { const done = t.did?.length ?? 0, of = done + (t.step ? 1 : 0) + (t.steps?.length ?? 0); return { done, of, listed: of > 1 && of > done } }
 /** The same step made smaller, or null when it is already as small as it gets. */
 export function smaller(t: Task, step: string | null): string | null {
   const r = shrink(t.title, step ? 'smaller' : 'normal', step ?? undefined)
