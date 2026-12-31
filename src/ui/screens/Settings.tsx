@@ -6,7 +6,7 @@ import { BLOCKS } from '../../core/compose.ts'
 import { ymd } from '../../core/dates.ts'
 import { MODULES, moduleById, type ModuleDef } from '../../core/modules.ts'
 import { lockedFile, seal, unseal } from '../../core/seal.ts'
-import { isOpen } from '../../core/shape.ts'
+import { isOpen, noticed } from '../../core/shape.ts'
 import { EVERY } from '../../core/still.ts'
 import { chime, readySound } from '../chime.ts'
 import { run, useBloom, useDevice } from '../ctx.tsx'
@@ -62,7 +62,7 @@ function EditToday() {
   return <>
     <p>Your next task always comes first, then anything booked or due and medicines waiting. Switch on what else you’d like to see every day.</p>
     <ul className="card divide-y divide-hair py-1">{BLOCKS.filter((b) => b.canPin && (b.id !== 'garden' || snap.items.some((i) => i.kind === 'habit'))).map((b) => <Switch key={b.id} name={b.name} about={b.about} on={p.pins.includes(b.id)} onClick={() => run(act.togglePin(b.id))} />)}</ul>
-    <ul className="card py-1"><Switch name="Waiting mode" about="When something is booked in the next three hours, Today keeps the time for you" on={p.waiting !== false} onClick={() => run(act.setWaiting(p.waiting === false))} /></ul>
+    <ul className="card divide-y divide-hair py-1"><Switch name="Ask how I am first" about="The weather question before the day’s list. You can always skip it" on={p.askFirst !== false} onClick={() => run(act.setAsk(p.askFirst === false))} /><Switch name="Waiting mode" about="When something is booked in the next three hours, Today keeps the time for you" on={p.waiting !== false} onClick={() => run(act.setWaiting(p.waiting === false))} /></ul>
     <Choice label="Show my tasks" value={p.anchorView} options={[{ value: 'auto', label: 'Automatic' }, { value: 'cards', label: 'Next one, then a list' }, { value: 'single', label: 'Only the next one' }, { value: 'clock', label: 'With times' }]} onPick={(v) => run(act.setAnchorView(v))} />
     <ul className="card py-1"><Switch name="Lock this layout" about="Today stops changing with your day. Survival mode still works" on={locked} onClick={() => run(act.lockLayout(locked ? null : shape.workspace.blocks))} /></ul>
     <button className="btn btn-main" onClick={() => go('today')}>See Today</button>
@@ -103,12 +103,13 @@ function Timer() {
 function MusicPage() { return <><ul className="card py-1"><Tool id="music" name="Show music on Now" about="Spotify and your saved links" /></ul><Music /></> }
 
 function Suggestions() {
-  const { snap } = useBloom(), yes = snap.offers.filter((o) => o.yes)
+  const { snap, now } = useBloom(), seen = noticed(snap, now), yes = snap.offers.filter((o) => o.yes)
   return <>
     <ul className="card py-1"><Tool id="typing" about="Offers to finish your words. Nothing leaves this device" /></ul>
     <Choice label="Offer me changes to the layout" value={snap.prefs.offers} options={[{ value: 'normal', label: 'Now and then' }, { value: 'seldom', label: 'Rarely' }, { value: 'off', label: 'Never' }]} onPick={(v) => run(act.setLook({ offers: v }))} />
     <p className="-mt-2 text-[15px] text-soft">Bloom looks at what you save here and may offer one small change. It always asks first.</p>
-    {yes.length > 0 && <section><h2 className="text-xl">Changes you said yes to</h2><ul className="card mt-2 divide-y divide-hair py-1">{yes.map((o) => <li key={o.id} className="flex items-center justify-between gap-3 py-2"><span>{o.id === 'timer' ? `New tasks take ${o.value} minutes` : `${moduleById(o.id.slice(5))?.name} is hidden`}</span><button className="btn btn-soft flex-none" onClick={() => run(act.takeBack(o.id))}>Change back</button></li>)}</ul></section>}
+    <section aria-label="What Bloom has noticed"><h2 className="text-xl">What Bloom has noticed</h2>{seen.length ? <ul className="card mt-2 divide-y divide-hair py-1">{seen.map((x) => <li key={x} className="py-2.5">{x}</li>)}</ul> : <p className="mt-1 text-soft">Not enough to go on yet. It needs about two weeks of finished things.</p>}<p className="mt-2 text-[15px] text-soft">Counts from your tasks and timers, on this device. They say what happened, not why, and nothing about you as a person.</p></section>
+    {yes.length > 0 && <section><h2 className="text-xl">Changes you said yes to</h2><ul className="card mt-2 divide-y divide-hair py-1">{yes.map((o) => <li key={o.id} className="flex items-center justify-between gap-3 py-2"><span>{o.id === 'timer' ? `New tasks take ${o.value} minutes` : o.id === 'ask' ? 'Bloom stopped asking about your weather' : o.id === 'pin-garden' ? 'Your habits are on Today' : o.id === 'rhythm' ? 'A line in How I work best' : `${moduleById(o.id.slice(5))?.name} is hidden`}</span><button className="btn btn-soft flex-none" onClick={() => run(act.takeBack(o.id))}>Change back</button></li>)}</ul></section>}
     {snap.history.length > 0 && <details><summary className="btn-text -ml-2.5 inline-flex cursor-pointer items-center">What has changed</summary><ul className="card mt-2 divide-y divide-hair py-1">{snap.history.map((h) => <li key={h.id} className="py-2"><span className="block text-[15px] text-soft">{new Date(h.at).toLocaleDateString('en-GB', { day: 'numeric', month: 'long' })}</span>{h.text}</li>)}</ul></details>}
     <SmartExtras />
   </>

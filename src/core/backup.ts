@@ -65,6 +65,7 @@ function readPrefs(r: Raw): Partial<Prefs> {
   if (study) out.studyView = study
   if (typeof r.calm === 'boolean') out.calm = r.calm
   if (r.waiting === false) out.waiting = false
+  if (r.askFirst === false) out.askFirst = false
   if (isObj(r.still)) { const q = r.still, every = Number(q.every); out.still = { on: q.on !== false, every: (EVERY as readonly number[]).includes(every) ? every : 25, sound: q.sound !== false, nightQuiet: q.nightQuiet === true } }
   if (typeof r.timerMin === 'number' && Number.isFinite(r.timerMin)) { out.timerMin = timerLength(r.timerMin); out.timerByHand = r.timerByHand === true }
   if (isObj(r.health)) out.health = { symptoms: texts(30, 40)(r.health.symptoms) as string[], track: texts(10, 20)(r.health.track) as string[], lighter: r.health.lighter === true, hushed: texts(200, 60)(r.health.hushed) as string[] }

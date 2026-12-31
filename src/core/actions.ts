@@ -4,7 +4,7 @@ import { change, type Writer } from './change.ts'
 import { addDays, daysBetween, fromYmd, nextRepeat, ymd } from './dates.ts'
 import { cleanTags, countWords, circles, nextGap, pageOf, readCards, type Recall } from './items.ts'
 import { firstState, kindById } from './kinds.ts'
-import { manualId } from './joys.ts'
+import { MANUAL, manualId } from './joys.ts'
 import { sameSource, type Source } from './cite.ts'
 import { backAgain, carryOn, countedTo, type Ask } from './still.ts'
 import { anchorsOn, blankDay, capOf, DECK, deckOf, leftOf, NOTE_MAX, ROOM_MAX, timerLength } from './day.ts'
@@ -301,10 +301,15 @@ export const setHealth = (p: Partial<HealthPrefs>) => change(null, async (w) => 
 
 // ---- the shape
 export const setModule = (id: string, isOpen: boolean, now = Date.now()) => change(`${moduleById(id)?.name ?? 'It'} ${isOpen ? 'added' : 'hidden'}`, async (w) => { await w.put('modules', { ...(await db.modules.get(id)), id, size: isOpen ? 'simple' : 'tucked', changedAt: now }); await note(w, `You ${isOpen ? 'added' : 'hid'} ${moduleById(id)?.name}`, now) })
+const RHYTHM: Record<string, string> = { morning: 'I finish most things in the morning.', afternoon: 'I finish most things in the afternoon.', evening: 'I finish most things in the evening.', night: 'I finish most things at night.' }
+export const setAsk = (askFirst: boolean) => change(null, async (w) => w.put('prefs', { ...(await prefs()), askFirst }))
 export const answerOffer = (o: Offer, yes: boolean, now = Date.now()) => change(yes ? 'Changed to fit you' : 'Kept as it is', async (w) => {
   const p = await prefs()
   if (yes && o.id === 'timer') await w.put('prefs', { ...p, timerMin: Number(o.value), timerByHand: true })
-  if (yes && o.id.startsWith('tuck-')) await w.put('modules', { id: o.id.slice(5), size: 'tucked', changedAt: now })
+  if (yes && o.id === 'ask') await w.put('prefs', { ...p, askFirst: false })
+  if (yes && o.id === 'pin-garden' && !p.pins.includes('garden')) await w.put('prefs', { ...p, pins: [...p.pins, 'garden'] })
+  if (yes && o.id === 'rhythm' && !(await db.items.get(manualId('best')))) await w.put('items', { ...made('howto', { title: MANUAL.find((m) => m.id === 'best')!.ask, body: RHYTHM[o.value] ?? o.value }, now), id: manualId('best') })
+  if (yes && o.id.startsWith('tuck-')) await w.put('modules', { ...(await db.modules.get(o.id.slice(5))), id: o.id.slice(5), size: 'tucked', changedAt: now })
   await note(w, `${yes ? 'You said yes' : 'You said no'}: ${o.title} ${o.reason}`, now)
   await w.put('offers', { id: o.id, yes, value: o.value, previous: o.id === 'timer' ? String(p.timerMin) : 'simple', answeredOn: ymd(now) })
 })
@@ -312,14 +317,19 @@ export const answerOffer = (o: Offer, yes: boolean, now = Date.now()) => change(
 export const takeBack = (id: string, now = Date.now()) => change('Changed back', async (w) => {
   const o = await db.offers.get(id); if (!o?.yes) return
   if (id === 'timer') await w.put('prefs', { ...(await prefs()), timerMin: Number(o.previous) || 5, timerByHand: false })
-  else if (id.startsWith('tuck-')) await w.put('modules', { id: id.slice(5), size: 'simple', changedAt: now })
+  else if (id === 'ask') await w.put('prefs', { ...(await prefs()), askFirst: true })
+  else if (id === 'pin-garden') { const p = await prefs(); await w.put('prefs', { ...p, pins: p.pins.filter((x) => x !== 'garden') }) }
+  // Only Bloom's own sentence goes. Words the person changed stay.
+  else if (id === 'rhythm') { const i = await db.items.get(manualId('best')); if (i && i.body === RHYTHM[o.value]) await w.remove('items', i.id) }
+  else if (id.startsWith('tuck-')) await w.put('modules', { ...(await db.modules.get(id.slice(5))), id: id.slice(5), size: 'simple', changedAt: now })
   await note(w, 'You changed one back', now)
   await w.put('offers', { ...o, yes: false, answeredOn: ymd(now) })
 })
 export const resetShape = () => change('Layout reset', async (w) => {
-  for (const r of await db.modules.toArray()) await w.remove('modules', r.id)
+  // The names are the person's own words, so they stay.
+  for (const r of await db.modules.toArray()) { if (r.name) await w.put('modules', { ...r, size: moduleById(r.id)?.starts === 'open' ? 'simple' : 'tucked' }); else await w.remove('modules', r.id) }
   for (const r of await db.offers.toArray()) await w.remove('offers', r.id)
-  await w.put('prefs', { ...(await prefs()), timerMin: 5, timerByHand: false, pins: [], lockedLayout: null, anchorView: 'auto', studyView: 'auto' })
+  await w.put('prefs', { ...(await prefs()), timerMin: 5, timerByHand: false, askFirst: true, pins: [], lockedLayout: null, anchorView: 'auto', studyView: 'auto' })
   await note(w, 'You reset the layout')
 })
 export const finishWelcome = (pageId: string | null, now = Date.now()) => change(null, async (w) => { if (pageId) await openPage(w, pageId, now); await w.put('prefs', { ...(await prefs()), welcomed: true }) })

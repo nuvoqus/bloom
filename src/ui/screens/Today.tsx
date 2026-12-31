@@ -36,7 +36,7 @@ const Scene = ({ tall = false }: { tall?: boolean }) => <div className="decor pi
 
 export function Today() {
   const { snap, today, now, day, shape, live, list, awayDays, go } = useBloom(), w = shape.workspace
-  if (asksFirst(day, !!live || list.done.length > 0)) return <FirstOpen />
+  if (snap.prefs.askFirst !== false && asksFirst(day, !!live || list.done.length > 0)) return <FirstOpen />
   const left = snap.tasks.filter((t) => t.status === 'open' && t.anchorDate !== null && t.anchorDate < today && t.id !== snap.prefs.nowTaskId).length
   // The next thing leads, unless the person asked for something else today or only wants the essentials.
   const shown = w.blocks.filter((b) => b.id !== 'due' || coming(snap, today).some((i) => i.date > today))
