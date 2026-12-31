@@ -75,7 +75,7 @@ test('Spotify: link once, choose a playlist and a speaker, renew by itself, unli
   })
   await page.goto(baseURL!.replace('localhost', '127.0.0.1')); await page.getByRole('button', { name: 'Not sure yet' }).click(); await page.getByRole('button', { name: 'Skip' }).click(); await tab(page, 'Now'); await page.getByRole('button', { name: 'Link Spotify' }).click(); await expect(page.getByText('http://127.0.0.1:3111/', { exact: true })).toBeVisible(); await clean(page)
   await page.getByLabel('Client ID').fill('0123456789abcdef0123456789abcdef'); await page.getByRole('button', { name: 'Continue to Spotify' }).click(); await expect(page.getByText('Spotify is linked')).toBeVisible(); expect(page.url()).toBe('http://127.0.0.1:3111/#now')
-  await page.getByLabel('Playlist').selectOption({ label: 'Focus' }); await expect(page.getByLabel('Play it on')).toHaveValue('d2'); await page.getByLabel('Play it on').selectOption({ label: 'Kitchen' }); await page.getByRole('button', { name: 'Play this' }).click(); await expect(page.getByText('Rain')).toBeVisible(); expect(calls).toContain('PUT /v1/me/player/play?device_id=d1 {"context_uri":"spotify:playlist:two"}'); await clean(page)
+  await expect(page.getByLabel('Play it on')).toHaveValue('d2'); await page.getByLabel('Play it on').selectOption({ label: 'Kitchen' }); await page.getByRole('button', { name: 'Play Focus' }).click(); await expect(page.getByText('Rain')).toBeVisible(); expect(calls).toContain('PUT /v1/me/player/play?device_id=d1 {"context_uri":"spotify:playlist:two"}'); await clean(page)
   await page.getByRole('button', { name: 'Pause music' }).click(); await expect.poll(() => renewed).toBe(1); await expect(page.getByRole('button', { name: 'Pause music' })).toHaveCount(0)
   await page.getByRole('button', { name: 'Unlink Spotify' }).click(); await expect(page.getByRole('button', { name: 'Link Spotify' })).toBeVisible(); expect(await page.evaluate(() => localStorage.getItem('bloom-device'))).not.toMatch(/a1|a2|r1/)
 })
@@ -84,6 +84,7 @@ test('Spotify: link once, choose a playlist and a speaker, renew by itself, unli
 async function fakeSpotify(page: Page, o: { scopes?: string; tap?: boolean; lists?: () => number } = {}) {
   const calls: string[] = [], h = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' }
   await page.addInitScript((scopes) => { if (!localStorage.getItem('bloom-device')) localStorage.setItem('bloom-device', JSON.stringify({ spotify: { clientId: '0123456789abcdef0123456789abcdef', access: 'a1', refresh: 'r1', until: Date.now() + 9e6, ...(scopes ? { scopes } : {}) } })) }, o.scopes)
+  await page.route('https://i.scdn.co/**', (r) => r.fulfill({ contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 3 3"><path fill="#7a6bb5" d="M0 0h3v3H0z"/><circle fill="#f3cd79" cx="1.5" cy="1.5" r=".8"/></svg>' }))
   await page.route('https://sdk.scdn.co/**', (r) => r.fulfill({ contentType: 'text/javascript', body: `
     window.Spotify = { Player: class { constructor(o) { this.o = o; this.l = {}; this.on = false; window.fake = this; this.log = [] }
       addListener(n, f) { this.l[n] = f } emit(n, x) { this.l[n] && this.l[n](x) }
@@ -95,7 +96,7 @@ async function fakeSpotify(page: Page, o: { scopes?: string; tap?: boolean; list
     const q = r.request(), u = new URL(q.url()); if (q.method() === 'OPTIONS') return r.fulfill({ status: 204, headers: h })
     calls.push(`${q.method()} ${u.pathname}${u.search} ${q.postData() ?? ''}`.trim())
     if (u.pathname.endsWith('/devices')) return r.fulfill({ headers: h, json: { devices: [{ id: 'd1', name: 'Living room', type: 'TV', is_active: true, is_restricted: false }] } })
-    if (u.pathname.endsWith('/playlists')) { const status = o.lists?.() ?? 200; return r.fulfill({ status, headers: h, json: status === 200 ? { items: [{ uri: 'spotify:playlist:one', name: 'Calm' }] } : {} }) }
+    if (u.pathname.endsWith('/playlists')) { const status = o.lists?.() ?? 200; return r.fulfill({ status, headers: h, json: status === 200 ? { items: [{ uri: 'spotify:playlist:one', name: 'Calm', images: [{ url: 'https://i.scdn.co/image/calm', width: 300 }] }, { uri: 'spotify:playlist:long', name: 'Songs for a long slow afternoon by the sea', images: [{ url: 'https://evil.example/x.png' }] }, { uri: 'spotify:playlist:three', name: 'Focus', images: null }, { uri: 'spotify:playlist:four', name: 'Dance' }] } : {} }) }
     if (u.pathname.endsWith('/play')) { await page.evaluate((tap) => { const f = (window as unknown as { fake: { emit(n: string): void; state(on: boolean): void } }).fake; if (tap) { f.state(false); f.emit('autoplay_failed') } else f.state(true) }, !!o.tap); return r.fulfill({ status: 204, headers: h }) }
     return r.fulfill({ status: 204, headers: h })
   })
@@ -103,19 +104,33 @@ async function fakeSpotify(page: Page, o: { scopes?: string; tap?: boolean; list
 }
 test('Spotify plays inside Bloom, not on the television', async ({ page }) => {
   const calls = await fakeSpotify(page, { scopes: 'streaming playlist-read-private' })
-  await begin(page, 'Now'); await expect(page.getByLabel('Play it on')).toHaveValue('here'); await page.getByRole('button', { name: 'Play this' }).click()
+  await begin(page, 'Now'); await expect(page.getByLabel('Play it on')).toHaveValue('here'); await page.getByRole('button', { name: 'Play Calm' }).click()
   await expect(page.getByText('Nobody on Bloom')).toBeVisible(); expect(calls).toContain('PUT /v1/me/player/play?device_id=here1 {"context_uri":"spotify:playlist:one"}'); expect(calls.join()).not.toContain('d1'); await clean(page)
   await tab(page, 'My Life'); await tab(page, 'Now'); await page.getByRole('button', { name: 'Pause music' }).click(); await page.getByRole('button', { name: 'Play music' }).click(); await page.getByRole('button', { name: 'Next', exact: true }).click(); await expect(page.getByRole('button', { name: 'Pause music' })).toBeEnabled()
   expect(await page.evaluate(() => (window as unknown as { fake: { log: string[] } }).fake.log)).toEqual(['activate', 'activate', 'next'])
-  await page.getByRole('button', { name: 'Unlink Spotify' }).click(); expect(await page.evaluate(() => (window as unknown as { fake: { log: string[] } }).fake.log)).toContain('disconnect')
+  await page.getByText('Music options').click(); await page.getByRole('button', { name: 'Unlink Spotify' }).click(); expect(await page.evaluate(() => (window as unknown as { fake: { log: string[] } }).fake.log)).toContain('disconnect')
 })
 test('Spotify: a phone that wants another tap says so, and offers other ways', async ({ page }) => {
-  await fakeSpotify(page, { scopes: 'streaming', tap: true }); await begin(page, 'Now'); await page.getByRole('button', { name: 'Play this' }).click()
+  await fakeSpotify(page, { scopes: 'streaming', tap: true }); await begin(page, 'Now'); await page.getByRole('button', { name: 'Play Calm' }).click()
   await expect(page.getByText(/waiting for one more tap/)).toBeVisible(); await expect(page.getByRole('button', { name: 'Use Spotify’s small player' })).toBeVisible(); await clean(page); await page.getByRole('button', { name: 'Play music' }).click(); await expect(page.getByRole('button', { name: 'Pause music' })).toBeVisible(); await expect(page.getByText(/one more tap/)).toHaveCount(0)
 })
 test('an older Spotify link never picks the television, asks for one more yes, and recovers from a bad moment', async ({ page }) => {
   let bad = true; const calls = await fakeSpotify(page, { lists: () => (bad ? 502 : 200) })
   await begin(page, 'Now'); await expect(page.getByText(/problem on its side/)).toBeVisible(); await expect(page.getByLabel('Play it on')).toHaveValue(''); await expect(page.getByRole('button', { name: 'Let Spotify play here' })).toBeVisible(); await clean(page)
-  bad = false; await page.getByRole('button', { name: 'Look again' }).click(); await expect(page.getByLabel('Playlist')).toBeVisible(); await expect(page.getByText(/problem on its side/)).toHaveCount(0)
-  await page.getByRole('button', { name: 'Play this' }).click(); await expect(page.getByText('Choose where to play it first.')).toBeVisible(); expect(calls.join()).not.toContain('PUT')
+  bad = false; await page.getByRole('button', { name: 'Look again' }).click(); await expect(page.getByRole('button', { name: 'Play Calm' })).toBeVisible(); await expect(page.getByText(/problem on its side/)).toHaveCount(0)
+  await page.getByRole('button', { name: 'Play Calm' }).click(); await expect(page.getByText('Choose where to play it first.')).toBeVisible(); expect(calls.join()).not.toContain('PUT')
+})
+
+test('Now with nothing picked: one idea at a time, a swipe for another, and it starts', async ({ page }) => {
+  const shot = async (n: string) => { if (process.env.SHOTS) { await page.waitForTimeout(400); await page.screenshot({ path: `${process.env.SHOTS}/${n}.png` }) } }
+  await page.setViewportSize({ width: 393, height: 793 }); await page.emulateMedia({ reducedMotion: 'reduce' }); await fakeSpotify(page, { scopes: 'streaming playlist-read-private' }); await begin(page, 'Now')
+  await expect(page.getByRole('heading', { name: 'The desk is clear' })).toBeVisible(); await clean(page); await shot('now-clear')
+  await inbox(page); for (const w of ['Water the plants', 'Clean the house']) await add(page, w); await tab(page, 'Now')
+  const idea = page.getByTestId('idea'), title = () => idea.getByRole('heading').textContent(), first = await title(); await expect(page.locator('main img')).toHaveCount(1); await clean(page); await shot('now-idea')
+  await page.getByRole('button', { name: 'Another one' }).click(); await expect(idea.getByRole('heading')).not.toHaveText(first!)
+  const b = (await idea.boundingBox())!; await page.mouse.move(b.x + 200, b.y + 40); await page.mouse.down(); await page.mouse.move(b.x + 60, b.y + 40, { steps: 5 }); await page.mouse.up(); await expect(idea.getByRole('heading')).toHaveText(first!)
+  await page.getByRole('button', { name: 'Play Calm' }).click(); await expect(page.getByText('Nobody on Bloom')).toBeVisible(); await clean(page); await page.getByRole('button', { name: 'Pause music' }).scrollIntoViewIfNeeded(); await page.evaluate(() => scrollBy(0, 260)); await shot('now-music')
+  await page.setViewportSize({ width: 320, height: 640 }); expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0); await shot('now-narrow'); await page.setViewportSize({ width: 393, height: 793 })
+  await page.evaluate(() => scrollTo(0, 0)); for (const [mode, theme] of [['dark', 'lilac'], ['light', 'quiet']]) { await page.evaluate(([m, t]) => { document.documentElement.dataset.mode = m; document.documentElement.dataset.theme = t }, [mode, theme]); await clean(page); await shot(`now-${theme}`) }
+  await page.getByRole('button', { name: /^Start \d+ minutes/ }).click(); await expect(page.getByRole('timer')).toBeVisible(); await expect(page.getByRole('main').getByText(first!)).toBeVisible()
 })
