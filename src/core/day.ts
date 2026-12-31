@@ -1,5 +1,5 @@
 import type { Day, Energy, Session, Task } from './types.ts'
-import { addDays, daysBetween, fromYmd } from './dates.ts'
+import { addDays, daysBetween, fromYmd, ymd } from './dates.ts'
 
 /** Plain facts, never blame. */
 export function dueText(due: string, today: string): string {
@@ -10,13 +10,25 @@ export function dueText(due: string, today: string): string {
   return n < 0 ? `Was due ${day}` : `Due ${day}`
 }
 
-export const blankDay = (id: string): Day => ({ id, energy: null, budgetMinutes: null, survival: false, intent: null, attention: null, freeMin: null, freeUntil: null, basicsDone: [], plan: [], dealt: [] })
+export const blankDay = (id: string): Day => ({ id, energy: null, body: null, room: null, skipped: false, budgetMinutes: null, survival: false, intent: null, attention: null, freeMin: null, freeUntil: null, basicsDone: [], plan: [], dealt: [] })
 /** The free time the person gave, until it has passed. */
 export const freeNow = (d: Day, now: number): number | null => (d.freeMin && d.freeUntil && d.freeUntil > now ? d.freeMin : null)
 export const energyOf = (d: Day | undefined): Energy => d?.energy ?? 'mid'
 /** The most Anchors a day holds. */
-export const capOf = (d: Day | undefined): number => d?.survival ? 1 : { low: 1, mid: 2, high: 3 }[energyOf(d)]
-export const budgetOf = (d: Day | undefined): number => d?.budgetMinutes ?? { low: 60, mid: 120, high: 180 }[energyOf(d)]
+export const ROOM_MAX = 6
+const SIZE = { low: 1, mid: 2, high: 3, scattered: 1, steady: 2, focused: 3 }
+/** Our starting guess, not a measurement: the middle of what the person said about mind, body and attention. */
+export function suggestedRoom(d: Day | undefined): number {
+  const said = [d?.energy, d?.body, d?.attention].flatMap((x) => (x ? [SIZE[x]] : []))
+  return said.length ? Math.round(said.reduce((a, b) => a + b, 0) / said.length) : 2
+}
+/** The person's own number always wins over the suggestion. */
+export const capOf = (d: Day | undefined): number => (d?.survival ? 1 : d?.room ?? suggestedRoom(d))
+export const budgetOf = (d: Day | undefined): number => d?.budgetMinutes ?? capOf(d && { ...d, survival: false }) * 60
+/** Today asks how the person is before it shows a list, unless they have answered, passed, or already begun. */
+export const asksFirst = (d: Day, busy: boolean) => !busy && !d.skipped && !d.survival && !d.energy && !d.body && !d.attention && !d.intent && !d.freeMin && !d.room
+/** Thoughts, worries, ideas and notes are kept, but never offered as something to do. */
+export const doable = (t: Task) => !t.kind || t.kind === 'task'
 
 /** A day's Anchors in order. Finished ones still count: the cap is about the whole day. */
 export const anchorsOn = (tasks: Task[], date: string) =>
@@ -26,14 +38,6 @@ export const anchorsOn = (tasks: Task[], date: string) =>
 export const DECK = 5
 /** Planned cards still waiting for an answer today. Survival mode deals none. */
 export const deckOf = (tasks: Task[], d: Day): Task[] => d.survival ? [] : d.plan.filter((id) => !d.dealt.includes(id)).flatMap((id) => tasks.find((t) => t.id === id && t.status === 'open' && (t.anchorDate === null || t.anchorDate <= d.id)) ?? [])
-/** After the weather drops there can be more Anchors than the day holds. Finished ones keep their place; the rest can wait. */
-export function splitAnchors(anchors: Task[], cap: number): { active: Task[]; waiting: Task[] } {
-  const done = anchors.filter((t) => t.status === 'done').length
-  let room = Math.max(0, cap - done)
-  const active: Task[] = [], waiting: Task[] = []
-  for (const t of anchors) { if (t.status === 'done') active.push(t); else if (room > 0) { active.push(t); room-- } else waiting.push(t) }
-  return { active, waiting }
-}
 
 /** Any whole number of minutes, from 1 to 180. */
 export const TIMER_MAX = 180
@@ -53,8 +57,19 @@ export const upNext = (tasks: Task[]) => {
 
 /** What to offer when choosing: short things first, then the ones that have waited longest. Never blames. */
 export function suggest(tasks: Task[], today: string, now: number): { task: Task; reason: string }[] {
-  const open = upNext(tasks).filter((t) => t.status === 'open' && (t.anchorDate === null || t.anchorDate < today))
+  const open = upNext(tasks).filter((t) => t.status === 'open' && doable(t) && (t.anchorDate === null || t.anchorDate < today))
   const soon = (t: Task) => (t.due && t.due <= addDays(today, 2) ? 0 : t.aim && t.aim <= today ? 1 : 2)
   return open.sort((a, b) => soon(a) - soon(b) || Number(!a.step) - Number(!b.step) || a.minutes - b.minutes || a.createdAt - b.createdAt)
     .map((task) => ({ task, reason: soon(task) === 0 ? dueText(task.due!, today) : soon(task) === 1 ? 'The next step of an assignment' : task.step ? 'It has a small first step ready' : task.minutes <= 10 ? 'It is short' : now - task.createdAt > 7 * 86_400_000 ? 'It has been on your mind for a while' : `About ${task.minutes} minutes` }))
+}
+
+export interface TodayList { /** The one thing to do next. */ next: Task | null; /** Every open task of today, in a steady order, for showing another. */ all: Task[]; /** What else fits a day like this one. */ rest: Task[]; /** Beyond that: only if there's time. */ later: Task[]; done: Task[] }
+/** Everything on today, in one list: tasks put on today and the evening's plan together. Today and Now both read this, so they always agree. */
+export function todayOf(tasks: Task[], d: Day, nowId: string | null): TodayList {
+  const own = anchorsOn(tasks, d.id).filter((t) => t.status === 'open'), all = [...own, ...deckOf(tasks, d).filter((t) => !own.includes(t))]
+  const picked = tasks.find((t) => t.id === nowId && t.status === 'open'); if (picked && !all.includes(picked)) all.unshift(picked)
+  const next = picked ?? all[0] ?? null, others = all.filter((t) => t !== next)
+  const done = tasks.filter((t) => t.status === 'done' && t.completedAt !== null && ymd(t.completedAt) === d.id).sort((a, b) => a.completedAt! - b.completedAt!)
+  const room = Math.max(0, capOf(d) - done.length - 1)
+  return { next, all, rest: others.slice(0, room), later: others.slice(room), done }
 }

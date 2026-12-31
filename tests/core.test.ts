@@ -3,7 +3,7 @@ import * as act from '../src/core/actions.ts'
 import { exportAll, importAll } from '../src/core/backup.ts'
 import { clearNotice, getNotice } from '../src/core/change.ts'
 import { addDays, DAY, ymd } from '../src/core/dates.ts'
-import { anchorsOn, capOf, leftOf, liveSession, splitAnchors, suggest } from '../src/core/day.ts'
+import { anchorsOn, capOf, leftOf, blankDay, liveSession, suggest, todayOf } from '../src/core/day.ts'
 import { db, init, load } from '../src/core/db.ts'
 import { SupportNeeded } from '../src/safety/index.ts'
 
@@ -44,9 +44,9 @@ describe('anchors', () => {
   it('survival mode holds one', async () => { await act.setSurvival(true); expect(capOf(await db.days.get(today))).toBe(1) })
   it('worse weather removes nothing, and the person can swap', async () => {
     await act.setEnergy('high'); const made = []; for (const x of ['a', 'b', 'c']) made.push(await add(x, { anchorDate: today }))
-    await act.setEnergy('low'); const now = async () => splitAnchors(anchorsOn((await load()).tasks, today), 1)
-    expect((await now()).waiting.map((t) => t.title)).toEqual(['b', 'c'])
-    await act.keepFirst(made[2]!.id); expect((await now()).active.map((t) => t.title)).toEqual(['c'])
+    await act.setEnergy('low'); const now = async () => { const s = await load(); return todayOf(s.tasks, s.days.find((d) => d.id === today)!, s.prefs.nowTaskId) }
+    expect((await now()).next!.title).toBe('a'); expect((await now()).later.map((t) => t.title)).toEqual(['b', 'c'])
+    await act.showFirst(made[2]!.id); expect((await now()).next!.title).toBe('c'); expect((await now()).all).toHaveLength(3)
   })
   it('tomorrow full sends it to the Vault, not nowhere', async () => { const to = addDays(today, 1); await add('a', { anchorDate: to }); await add('b', { anchorDate: to }); const c = await add('c', { anchorDate: today }); expect(await act.toTomorrow(c.id)).toBe('vault'); expect(await get(c.id)).toMatchObject({ anchorDate: null, status: 'open' }) })
   it('suggests what is due first', async () => { await add('short', { minutes: 5 }); await add('bill', { minutes: 60, due: today }); expect(suggest((await load()).tasks, today, Date.now())[0]).toMatchObject({ task: { title: 'bill' }, reason: 'Due today' }) })

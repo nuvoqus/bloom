@@ -7,8 +7,9 @@ export function useSwipe(onSwipe: (s: Side) => void, up = false) {
   const [drag, setDrag] = useState<{ x: number; y: number } | null>(null), from = useRef<{ x: number; y: number } | null>(null)
   const way: Side | null = !drag ? null : up && drag.y < -FAR && Math.abs(drag.y) > Math.abs(drag.x) ? 'up' : drag.x > FAR ? 'right' : drag.x < -FAR ? 'left' : null
   const bind = {
-    onPointerDown: (e: PointerEvent<HTMLElement>) => { if (!e.isPrimary || e.button !== 0) return; from.current = { x: e.clientX, y: e.clientY }; e.currentTarget.setPointerCapture(e.pointerId) },
-    onPointerMove: (e: PointerEvent) => { if (from.current) setDrag({ x: e.clientX - from.current.x, y: up ? Math.min(0, e.clientY - from.current.y) : 0 }) },
+    onPointerDown: (e: PointerEvent<HTMLElement>) => { if (!e.isPrimary || e.button !== 0) return; from.current = { x: e.clientX, y: e.clientY } },
+    // The card takes hold of the finger only once it really moves, so a tap on a button inside it stays a tap.
+    onPointerMove: (e: PointerEvent<HTMLElement>) => { if (!from.current) return; if (!drag) { if (Math.hypot(e.clientX - from.current.x, e.clientY - from.current.y) < 8) return; e.currentTarget.setPointerCapture(e.pointerId) } setDrag({ x: e.clientX - from.current.x, y: up ? Math.min(0, e.clientY - from.current.y) : 0 }) },
     onPointerUp: () => { from.current = null; setDrag(null); if (way) onSwipe(way) },
     onPointerCancel: () => { from.current = null; setDrag(null) },
   }

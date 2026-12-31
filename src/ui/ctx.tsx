@@ -4,17 +4,19 @@ import { device, onDevice, type Device } from '../core/device.ts'
 import type { MusicLink } from '../core/types.ts'
 import type { Words } from '../core/words.ts'
 import type { Day, Session, Snapshot, Task } from '../core/types.ts'
+import type { TodayList } from '../core/day.ts'
 import type { Shape } from '../core/shape.ts'
 import { DayFull } from '../core/actions.ts'
 import { say } from '../core/change.ts'
 
-export type Tab = 'today' | 'now' | 'calendar' | 'vault' | 'reset'
-export type Sheet = { kind: 'stuck' } | { kind: 'fits' } | { kind: 'pick'; for: 'today' | 'now' } | { kind: 'task'; id: string } | { kind: 'page'; id: string } | { kind: 'assessment'; id: string | null; courseId?: string } | { kind: 'course'; id: string | null } | { kind: 'event'; id: string | null; date?: string; courseId?: string } | { kind: 'search' } | { kind: 'plan' } | { kind: 'spend'; id: string | null } | null
+export type Tab = 'today' | 'now' | 'plan' | 'life' | 'reset' | 'settings' | 'step' | 'began'
+export type Sheet = { kind: 'stuck' } | { kind: 'capture' } | { kind: 'adjust' } | { kind: 'pick'; for: 'today' | 'now' | 'step' } | { kind: 'task'; id: string } | { kind: 'page'; id: string } | { kind: 'assessment'; id: string | null; courseId?: string } | { kind: 'course'; id: string | null } | { kind: 'event'; id: string | null; date?: string; courseId?: string } | { kind: 'search' } | { kind: 'plan' } | { kind: 'spend'; id: string | null } | null
 export interface Ctx {
-  snap: Snapshot; today: string; now: number; day: Day; shape: Shape; live: Session | undefined; nowTask: Task | undefined
-  awayDays: number; tab: Tab; go: (t: Tab) => void; sheet: Sheet; open: (s: Sheet) => void
+  snap: Snapshot; today: string; now: number; day: Day; shape: Shape; live: Session | undefined; list: TodayList; nowTask: Task | undefined
+  awayDays: number; tab: Tab; /** What follows the tab in the address: a Settings page, or a part of a screen. */ part: string; /** The last main screen, for the way back out of Settings. */ from: Tab; go: Go; sheet: Sheet; open: (s: Sheet) => void
   words: Words | null; player: MusicLink | null; listen: (m: MusicLink | null) => void
 }
+export type Go = (t: Tab, part?: string) => void
 export const BloomContext = createContext<Ctx | null>(null)
 export const useBloom = () => { const c = useContext(BloomContext); if (!c) throw new Error('outside Bloom'); return c }
 
@@ -38,11 +40,17 @@ export function useNow(fast: boolean) {
   }, [fast])
   return now
 }
-const tabs: Tab[] = ['today', 'now', 'calendar', 'vault', 'reset']
-const readTab = (): Tab => { const h = location.hash.slice(1) as Tab; return tabs.includes(h) ? h : 'today' }
-export function useTab(): [Tab, (t: Tab) => void] {
-  const tab = useSyncExternalStore((fn) => { window.addEventListener('hashchange', fn); return () => window.removeEventListener('hashchange', fn) }, readTab, () => 'today' as Tab)
-  return [tab, (t) => { location.hash = t }]
+const tabs: Tab[] = ['today', 'now', 'plan', 'life', 'reset', 'settings', 'step', 'began']
+/** Addresses from before 0.6 still open the right screen. */
+const old: Record<string, Tab> = { calendar: 'plan', vault: 'life' }
+let from: Tab = 'today'
+/** Each screen has its own address, so the phone's back button works, in Settings too. */
+export function useTab(): { tab: Tab; part: string; from: Tab; go: Go } {
+  const hash = useSyncExternalStore((fn) => { window.addEventListener('hashchange', fn); return () => window.removeEventListener('hashchange', fn) }, () => location.hash.slice(1), () => '')
+  const [a = '', part = ''] = hash.split('/'), tab = old[a] ?? (tabs.includes(a as Tab) ? (a as Tab) : 'today')
+  if (['today', 'now', 'plan', 'life'].includes(tab)) from = tab
+  return { tab, part, from, go: goTo }
 }
+const goTo: Go = (t, part) => { location.hash = part ? `${t}/${part}` : t }
 export const clock = (ms: number) => new Date(ms).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
 export const minutes = (n: number) => (n < 60 ? `${n} min` : n % 60 ? `${Math.floor(n / 60)} h ${n % 60} min` : `${n / 60} h`)

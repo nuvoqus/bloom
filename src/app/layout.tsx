@@ -6,7 +6,7 @@ export const metadata: Metadata = {
   title: 'Bloom', description: 'A small planner for your whole life.', robots: { index: false, follow: false },
   appleWebApp: { capable: true, title: 'Bloom', statusBarStyle: 'default' }, icons: { icon: '/icon-192.png', apple: '/apple-touch-icon.png' },
 }
-export const viewport: Viewport = { width: 'device-width', initialScale: 1, viewportFit: 'cover', themeColor: '#fdf9f2' }
+export const viewport: Viewport = { width: 'device-width', initialScale: 1, viewportFit: 'cover', themeColor: '#fef6f8' }
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return <html lang="en" data-theme="cream" data-mode="light" data-letters="airy" data-size="normal" suppressHydrationWarning><body>{children}</body></html>

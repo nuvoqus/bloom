@@ -10,6 +10,8 @@ export interface Device {
   /** The person agreed to send what they type for better suggestions. */
   typing?: boolean
   spotify?: Spotify
+  /** The one line saying where Settings went has been read. */
+  knowsSettings?: boolean
   /** Kept only while Spotify's own page is open. */
   linking?: { clientId: string; verifier: string; state: string }
 }

@@ -37,12 +37,12 @@ export function VoiceButton({ onText }: { onText: (t: string) => void }) {
     if (!gone.current) setState('working')
     let id: string
     try { id = await saveVoice({ at: got.at, seconds: got.seconds, mime: got.mime }, got.data) } catch { say('The recording could not be saved. Your storage may be full.'); if (!gone.current) setState('idle'); return }
-    if (gone.current) return say('Your recording is in the Vault, under Voice notes.')
+    if (gone.current) return say('Your recording is in My Life, under Voice notes.')
     try {
       const text = way === 'server' ? await toText(got.data, got.mime) : way === 'browser' ? got.heard : ''
       if (gone.current) return
-      if (text) { await voiceUsed(id); put.current(text) } else say(way === 'keep' ? 'Recording kept in the Vault' : 'No words were heard. The recording is in the Vault.')
-    } catch (e) { say(`${e instanceof AiError ? e.message : 'That did not work this time.'} The recording is safe in the Vault.`) }
+      if (text) { await voiceUsed(id); put.current(text) } else say(way === 'keep' ? 'Recording kept in My Life' : 'No words were heard. The recording is in My Life.')
+    } catch (e) { say(`${e instanceof AiError ? e.message : 'That did not work this time.'} The recording is safe in My Life.`) }
     if (!gone.current) setState('idle')
   }
   return (
@@ -140,7 +140,7 @@ export function VoiceNotes() {
   if (!snap.voice.length) return null
   return (
     <section aria-labelledby="voice"><h2 id="voice" className="text-xl">Voice notes</h2>
-      <ul className="card mt-2 divide-y divide-rest py-1">{snap.voice.slice(0, 30).map((v) => <VoiceNote key={v.id} v={v} />)}</ul>
+      <ul className="card mt-2 divide-y divide-hair py-1">{snap.voice.slice(0, 30).map((v) => <VoiceNote key={v.id} v={v} />)}</ul>
       {used.length > 1 && <button className="btn-text -ml-2.5" onClick={() => run(removeVoice(used.map((v) => v.id)))}>Delete the {used.length} already written down</button>}
     </section>
   )

@@ -1,93 +1,134 @@
 'use client'
-import { useState, type ReactNode } from 'react'
-import type { Attention, BlockId, BlockVariant, Energy, Intent, Task } from '../../core/types.ts'
+import { useRef, useState, type ReactNode } from 'react'
+import type { Attention, Block, BlockId, BlockVariant, Energy, Intent, Task } from '../../core/types.ts'
 import { dueSoon, fits, INTENTS, toSort } from '../../core/compose.ts'
-import { anchorsOn, budgetOf, capOf, deckOf, freeNow, splitAnchors } from '../../core/day.ts'
+import { say } from '../../core/change.ts'
+import { asksFirst, budgetOf, capOf, dueText, freeNow, ROOM_MAX, suggest } from '../../core/day.ts'
+import { smaller, tinyStep } from '../../steps/tiny.ts'
+import { Icon, Weather, Windowsill } from '../art.tsx'
+import { useSwipe } from '../swipe.ts'
+import { Top } from '../Top.tsx'
 import * as act from '../../core/actions.ts'
 import { fromYmd } from '../../core/dates.ts'
 import { clock, minutes, run, useBloom } from '../ctx.tsx'
-import { Capture, Choice } from '../parts.tsx'
-import { coming } from '../../core/study.ts'
-import { ItemRow, when } from './Calendar.tsx'
+import { Capture, Choice, Dialog, Fold, Switch } from '../parts.tsx'
+import { dosesOn } from '../../core/health.ts'
+import { coming, type Item } from '../../core/study.ts'
+import { ItemRow, target, when } from './Calendar.tsx'
 import { StudyBlock } from './Study.tsx'
-import { TaskRow } from './Vault.tsx'
+import { TaskRow } from './Life.tsx'
 import { MoneyToday } from './Money.tsx'
 import { CheckInBlock, MedsToday } from './Health.tsx'
-import { MorningCards, PlanAhead } from './Deck.tsx'
+import { PlanAhead } from './Deck.tsx'
 import { Sticker, type StickerName } from '../stickers.tsx'
 
-const weather: { value: Energy; label: string; sticker: StickerName }[] = [{ value: 'low', label: 'Misty', sticker: 'mist' }, { value: 'mid', label: 'Cloudy', sticker: 'cloud' }, { value: 'high', label: 'Sunny', sticker: 'sun' }]
-const prizes: StickerName[] = ['heart', 'star', 'flower']
+const weathers: { value: Energy; label: string }[] = [{ value: 'low', label: 'Misty' }, { value: 'mid', label: 'Cloudy' }, { value: 'high', label: 'Sunny' }]
+const prizes: StickerName[] = ['heart', 'star', 'flower', 'sun']
 const bars = ['#ee9db7', '#f3cd79', '#a3c0ea']
+const longDay = (today: string) => fromYmd(today).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })
+const hello = (now: number) => { const h = new Date(now).getHours(); return h < 4 ? 'Still up?' : h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening' }
+/** The picture runs from edge to edge on a phone. */
+const Scene = ({ tall = false }: { tall?: boolean }) => <div className="decor picture -mx-5 overflow-hidden lg:mx-0 lg:rounded-[24px]" style={{ background: 'linear-gradient(to top, #f6c9c4 26px, #eeb3b3 26px 28px, #fbdfe3 28px)' }}><Windowsill night={false} className={`lg:mx-auto lg:max-w-[460px] ${tall ? 'h-[158px] short:h-[112px]' : 'h-[112px] short:h-[76px]'}`} /></div>
 
 export function Today() {
-  const { snap, today, now, day, shape, awayDays, go, open } = useBloom(), date = fromYmd(today)
-  const left = snap.tasks.some((t) => t.status === 'open' && t.anchorDate !== null && t.anchorDate < today)
+  const { snap, today, now, day, shape, live, list, awayDays, go } = useBloom(), w = shape.workspace
+  if (asksFirst(day, !!live || list.done.length > 0)) return <FirstOpen />
+  const left = snap.tasks.filter((t) => t.status === 'open' && t.anchorDate !== null && t.anchorDate < today && t.id !== snap.prefs.nowTaskId).length
+  // The next thing leads, unless the person asked for something else today or only wants the essentials.
+  const shown = w.blocks.filter((b) => b.id !== 'due' || coming(snap, today).some((i) => i.date > today))
+  const lead = !day.survival && (!day.intent || ['plan', 'start', 'focus'].includes(day.intent)), blocks = lead ? [...shown.filter((b) => b.id === 'anchors'), ...shown.filter((b) => b.id !== 'anchors')] : shown
   return (
     <>
-      <header className="flex items-center justify-between gap-3">
-        <div>
-          <h1 className="text-[34px]">{date.toLocaleDateString('en-GB', { weekday: 'long' })}</h1>
-          <p className="text-soft">{date.toLocaleDateString('en-GB', { day: 'numeric', month: 'long' })}</p>
-        </div>
-        <button className="btn btn-soft" onClick={() => open({ kind: 'stuck' })}>I’m stuck</button>
-      </header>
-
-      <div className="columns"><div>
-      {(awayDays >= 3 || left) && !day.survival && (
-        <section className="card flex items-center gap-3">
-          <Sticker name="flower" size={52} tilt={-6} className="decor" />
-          <div><h2 className="text-xl">{awayDays >= 3 ? 'Good to see you' : 'A fresh page'}</h2><p>{left ? 'Some earlier plans are waiting in Reset. ' : 'What matters today? '}{left && <button className="min-h-11 font-extrabold underline underline-offset-4" onClick={() => go('reset')}>Sort them</button>}{awayDays >= 3 && !left && day.intent !== 'sort' && toSort(snap.tasks, today, now).length > 0 && <button className="min-h-11 font-extrabold underline underline-offset-4" onClick={() => run(act.setIntent('sort'))}>See what still matters</button>}</p></div>
+      <Top title="Today" sub={longDay(today)} />
+      <Scene />
+      <Mood />
+      {(awayDays >= 3 || left > 0) && !day.survival && (
+        <section className="flex items-center justify-between gap-3 rounded-[18px] bg-rest py-2 pr-2 pl-4" aria-label="Welcome back">
+          <p>{awayDays >= 3 && <b>Good to see you. </b>}{left > 0 ? `${left === 1 ? 'One thing is' : `${left} things are`} left from before.` : 'Start anywhere.'}</p>
+          {left > 0 ? <button className="btn btn-soft flex-none bg-card" onClick={() => go('reset', 'sort')}>Sort</button> : day.intent !== 'sort' && toSort(snap.tasks, today, now).length > 0 && <button className="btn btn-soft flex-none bg-card" onClick={() => run(act.setIntent('sort'))}>Look through</button>}
         </section>
       )}
-
-      <MorningCards />
-
-      {day.survival ? (
-        <section className="card flex flex-wrap items-center gap-x-3" aria-labelledby="survival">
-          <Sticker name="mist" size={64} tilt={-4} /><div className="flex-1"><h2 id="survival" className="text-xl">Survival mode</h2><p className="text-soft">Only the essentials, until midnight.</p></div>
-          <button className="btn-text" onClick={() => run(act.setSurvival(false))}>I have more in me today</button>
-        </section>
-      ) : (
-        <section aria-labelledby="weather">
-          <h2 id="weather" className="text-xl">What’s the weather in your head?</h2>
-          <div className="mt-2.5 flex gap-2.5">
-            {weather.map((w) => (
-              <button key={w.value} aria-pressed={day.energy === w.value} onClick={() => run(act.setEnergy(w.value))}
-                className={`flex flex-1 items-center justify-center rounded-[22px] border-3 bg-card p-1 font-extrabold ${day.energy ? 'min-h-13 gap-1' : 'min-h-24 flex-col'} ${day.energy === w.value ? 'border-accent' : 'border-transparent'}`}>
-                <Sticker name={w.sticker} size={day.energy ? 28 : 54} />{w.label}
-              </button>
-            ))}
-          </div>
-          <label className="mt-3 flex items-center gap-3"><span className="flex-none">I want to</span>
-            <select className="field font-extrabold" value={day.intent ?? 'plan'} onChange={(e) => run(act.setIntent(e.target.value as Intent))}>{INTENTS.map((i) => <option key={i.id} value={i.id}>{i.label.replace('Help me start', 'Get help starting')}</option>)}</select></label>
-          <div className="flex flex-wrap items-start justify-between"><RightNow /><button className="btn-text -mx-2.5" onClick={() => run(act.setSurvival(true))}>Just surviving today</button></div>
-        </section>
-      )}
-
-      </div><div>
-      {shape.workspace.blocks.map((b) => { const View = views[b.id]; return <div key={b.id} data-block={b.id} data-variant={b.variant}><View variant={b.variant} /></div> })}
-
-      {new Date(now).getHours() >= 16 && !day.survival && <PlanAhead />}
-
-      {shape.offer && (
-        <section className="card" aria-labelledby="offer">
-          <h2 id="offer" className="text-xl">{shape.offer.title}</h2><p className="mt-1 text-soft">{shape.offer.reason}</p>
-          <div className="mt-3 flex flex-wrap gap-2"><button className="btn btn-main" onClick={() => run(act.answerOffer(shape.offer!, true))}>{shape.offer.yes}</button><button className="btn btn-soft" onClick={() => run(act.answerOffer(shape.offer!, false))}>Leave it</button></div>
-        </section>
-      )}
-      <p className="text-center text-[15px] text-soft">Showing {shape.workspace.why}. <button className="min-h-11 font-extrabold text-ink underline underline-offset-4" onClick={() => open({ kind: 'fits' })}>Change how it fits</button></p>
+      <div className={blocks.length > 1 ? 'columns' : 'flex flex-col gap-5 lg:max-w-xl [&>div]:flex [&>div]:flex-col [&>div]:gap-5'}><div>{blocks.slice(0, 1).map(show)}</div><div>{blocks.slice(1).map(show)}
+        {new Date(now).getHours() >= 16 && !day.survival && <PlanAhead />}
+        {shape.offer && (
+          <section className="card" aria-labelledby="offer">
+            <h2 id="offer" className="text-xl">{shape.offer.title}</h2><p className="mt-1 text-soft">{shape.offer.reason}</p>
+            <div className="mt-3 flex flex-wrap gap-2"><button className="btn btn-main" onClick={() => run(act.answerOffer(shape.offer!, true))}>{shape.offer.yes}</button><button className="btn btn-soft" onClick={() => run(act.answerOffer(shape.offer!, false))}>No thanks</button></div>
+          </section>
+        )}
+        <button className="btn-text self-center" onClick={() => go('settings', 'today')}>Edit Today</button>
       </div></div>
     </>
   )
 }
+const show = (b: Block) => { const View = views[b.id]; return <div key={b.id} data-block={b.id} data-variant={b.variant}><View variant={b.variant} /></div> }
+
+/** The first look of the day: how the person is, and what cannot be missed. No list to choose from yet. */
+function FirstOpen() {
+  const { snap, today, now, awayDays, open } = useBloom(), all = coming(snap, today), must = all.filter((i) => i.date <= today), soon = all.length - must.length
+  return (
+    <>
+      <Top title={awayDays >= 3 ? 'Good to see you' : hello(now)} sub={longDay(today)} />
+      <Scene tall />
+      <section aria-labelledby="weather"><h2 id="weather" className="text-xl">How’s your inner weather?</h2><p className="mb-2.5 text-[15px] text-soft">Optional. It sets how much today asks of you.</p>
+        <WeatherRow />
+        <div className="mt-1 flex justify-between"><button className="btn-text -ml-2.5" onClick={() => open({ kind: 'adjust' })}>Add body and attention</button><button className="btn-text -mr-2.5" onClick={() => run(act.skipCheckIn())}>Skip</button></div></section>
+      {dosesOn(snap, today).some((d) => !d.taken) && <MedsToday />}
+      <section aria-labelledby="must"><h2 id="must" className="text-xl">Can’t be missed today</h2>
+        {must.length ? <ul className="card mt-2 divide-y divide-hair py-1">{must.map((i) => <MustRow key={`${i.kind}${i.id}${i.date}`} i={i} />)}</ul> : <p className="mt-1 text-soft">Nothing booked or due today.</p>}
+        {soon > 0 && <p className="mt-2 text-[15px] text-soft">{soon === 1 ? 'One thing is' : `${soon} things are`} coming up in the next days.</p>}</section>
+      <p className="text-[15px] text-soft">Your task list waits until you’ve checked in or skipped.</p>
+    </>
+  )
+}
+/** Something booked or due, with its time or what it is. */
+function MustRow({ i }: { i: Item }) {
+  const { today, open } = useBloom()
+  return <li><button className="flex min-h-13 w-full items-center gap-3 py-1.5 text-left" onClick={() => open(target(i))}><span className="text-accent"><Icon name={i.kind === 'bill' ? 'coin' : i.kind === 'work' ? 'book' : 'clock'} size={24} /></span><span className="min-w-0 flex-1 break-words">{i.title}</span><span className="max-w-[48%] flex-none text-right text-[15px] text-soft">{when(i, today).replace(/^Today, /, '')}</span></button></li>
+}
+function WeatherRow() {
+  const { day } = useBloom()
+  return <div role="group" aria-label="Inner weather" className="flex gap-2.5">{weathers.map((w) => { const on = day.energy === w.value; return <button key={w.value} aria-pressed={on} onClick={() => run(act.setEnergy(w.value))} className={`flex min-h-22 flex-1 flex-col items-center justify-center gap-0.5 rounded-[18px] border-2 ${on ? 'border-accent bg-rest font-extrabold' : 'border-hair bg-card'}`}><Weather of={w.value} />{w.label}</button> })}</div>
+}
+/** One line that says what kind of day it is, and how much it holds. Everything that changes the day is behind it. */
+function Mood() {
+  const { day, shape, open } = useBloom(), w = weathers.find((x) => x.value === day.energy), special = day.survival || day.intent || day.attention || day.freeMin || shape.workspace.why.startsWith('the layout'), room = capOf(day)
+  return (
+    <button className="flex min-h-14 w-full items-center gap-3 rounded-[18px] bg-lav px-4 py-2 text-left" onClick={() => open({ kind: 'adjust' })}>
+      <Weather of={day.survival ? 'low' : day.energy ?? 'mid'} size={36} />
+      <span className="min-w-0 flex-1"><span className="block">{day.survival ? <b className="font-extrabold">Survival mode</b> : w ? <><b className="font-extrabold">{w.label}</b> · room for {room}</> : <b className="font-extrabold">Room for {room}</b>}</span>{special && <span className="block text-[15px] text-soft">Showing {shape.workspace.why}</span>}</span>
+      <span className="flex-none font-extrabold text-accent">Change</span>
+    </button>
+  )
+}
+/** Mind, body and attention are three different things, so each is asked on its own and none is needed. The number is a suggestion the person can overrule. */
+export function AdjustSheet() {
+  const { day, now, open } = useBloom(), free = freeNow(day, now), room = capOf(day)
+  return (
+    <Dialog title="How are you today?" onClose={() => open(null)}>
+      <section aria-labelledby="mind"><h3 id="mind" className="text-lg">Mind</h3><p className="mb-2 text-[15px] text-soft">How clear your thinking feels</p><WeatherRow /></section>
+      <Choice<Energy> label="Body" about="Physical energy" value={day.body as Energy} options={[{ value: 'low', label: 'Low' }, { value: 'mid', label: 'Okay' }, { value: 'high', label: 'Good' }]} onPick={(v) => run(act.setBody(v === day.body ? null : v))} />
+      <Choice<Attention> label="Attention" about="Where your focus is" value={day.attention as Attention} options={[{ value: 'scattered', label: 'Scattered' }, { value: 'steady', label: 'Steady' }, { value: 'focused', label: 'Locked in' }]} onPick={(v) => run(act.setAttention(v === day.attention ? null : v))} />
+      <div className="card flex items-center gap-2"><p className="min-w-0 flex-1" role="status"><b className="block font-extrabold">Room for {room} today</b><span className="block text-[15px] text-soft">{day.survival ? 'Survival mode holds one.' : day.room ? 'Your own number.' : 'Suggested from your answers. You decide.'}</span></p>
+        <button className="btn btn-soft w-11 flex-none px-0 text-2xl" aria-label="Room for one less" disabled={day.survival || room <= 1} onClick={() => run(act.setRoom(room - 1))}>−</button><button className="btn btn-soft w-11 flex-none px-0 text-2xl" aria-label="Room for one more" disabled={day.survival || room >= ROOM_MAX} onClick={() => run(act.setRoom(room + 1))}>+</button></div>
+      <Fold title="What today is for">
+        <label className="flex flex-col gap-1.5"><span className="font-title text-lg">Today I want to</span>
+          <select className="field" value={day.intent ?? 'plan'} onChange={(e) => run(act.setIntent(e.target.value as Intent))}>{INTENTS.map((i) => <option key={i.id} value={i.id}>{i.label.replace('Help me start', 'Get help starting')}</option>)}</select></label>
+        <Choice label="Free time" value={free ?? 0} options={[{ value: 0, label: 'Not set' }, ...[10, 20, 30, 60].map((n) => ({ value: n, label: `${n} min` }))]} onPick={(n) => run(act.setFree(n || null))} />
+        <ul><Switch name="Survival mode" about="Only the essentials, until midnight" on={day.survival} onClick={() => run(act.setSurvival(!day.survival))} /></ul>
+      </Fold>
+      <button className="btn btn-go" onClick={() => void run(day.energy || day.body || day.attention || day.room ? Promise.resolve() : act.skipCheckIn()).then(() => open(null))}>That’s me today</button>
+    </Dialog>
+  )
+}
 
 /** The approved components. compose() can only choose from these. */
-const views: Record<BlockId, (p: { variant: BlockVariant }) => ReactNode> = { due: Due, money: MoneyToday, meds: MedsToday, checkin: CheckInBlock, study: StudyBlock, anchors: Anchors, basics: Basics, budget: Budget, capture: Dump, ideas: Ideas, small: Small, triage: Triage, lately: Lately }
+const views: Record<BlockId, (p: { variant: BlockVariant }) => ReactNode> = { due: Due, money: MoneyToday, meds: MedsToday, checkin: CheckInBlock, study: StudyBlock, anchors: NextUp, basics: Basics, budget: Budget, capture: Dump, ideas: Ideas, small: Small, triage: Triage, lately: Lately }
 const Title = ({ children }: { children: ReactNode }) => <h2 className="text-xl">{children}</h2>
-const Rows = ({ list, side }: { list: Task[]; side?: (t: Task) => string }) => <ul className="card mt-2 divide-y divide-rest py-1">{list.map((t) => <TaskRow key={t.id} t={t} side={side?.(t)} />)}</ul>
+const Rows = ({ list, side }: { list: Task[]; side?: (t: Task) => string }) => <ul className="card mt-2 divide-y divide-hair py-1">{list.map((t) => <TaskRow key={t.id} t={t} side={side?.(t)} />)}</ul>
 
-function Due() { const { snap, today } = useBloom(); return <section aria-label="Coming up"><Title>Coming up</Title><ul className="card mt-2 divide-y divide-rest py-1">{coming(snap, today).map((i) => <ItemRow key={`${i.kind}${i.id}${i.date}`} i={i} side={when(i, today)} />)}</ul></section> }
+/** What is due or booked after today. Today's own are on the list itself, so nothing shows twice. */
+function Due() { const { snap, today } = useBloom(), soon = coming(snap, today).filter((i) => i.date > today); return soon.length ? <section aria-label="Coming up"><Title>Coming up</Title><ul className="card mt-2 divide-y divide-hair py-1">{soon.map((i) => <ItemRow key={`${i.kind}${i.id}${i.date}`} i={i} side={when(i, today)} />)}</ul></section> : null }
 function Dump() { return <section aria-label="Brain dump"><Title>Get it out of your head</Title><div className="mt-2"><Capture label="Brain dump" placeholder="Anything at all. One line each." button="Save" /></div></section> }
 /** Due things already sit at the top, so they are not repeated lower down. */
 const notDue = (tasks: Task[], today: string) => { const due = dueSoon(tasks, today); return tasks.filter((t) => !due.includes(t)) }
@@ -103,38 +144,23 @@ function Triage() {
     <section aria-label="Does this still matter?">
       <Title>Does this still matter?</Title>
       {t ? <div className="card mt-2"><p className="font-title text-[22px] leading-tight break-words">{t.title}</p><p className="text-[15px] text-soft">{list.length === 1 ? 'The last one' : `${list.length} to look at, and you can stop any time`}</p>
-        <div className="mt-3 flex flex-wrap gap-2"><button className="btn btn-soft" onClick={() => run(act.setAnchor(t.id))}>Yes, today</button><button className="btn btn-soft" onClick={() => run(act.keepTask(t.id))}>Yes, later</button><button className="btn btn-soft" onClick={() => run(act.remove(t.id))}>Delete it</button></div></div>
+        <div className="mt-3 flex flex-wrap gap-2"><button className="btn btn-soft" onClick={() => run(act.addToday(t.id))}>Yes, today</button><button className="btn btn-soft" onClick={() => run(act.keepTask(t.id))}>Yes, later</button><button className="btn btn-soft" onClick={() => run(act.remove(t.id))}>Delete it</button></div></div>
         : <p className="mt-1 text-soft">Nothing left to sort.</p>}
     </section>
-  )
-}
-/** Attention and free time: said by the person, folded away until wanted. */
-function RightNow() {
-  const { day, now } = useBloom(), free = freeNow(day, now)
-  const said = [day.attention && `${day.attention} attention`, free && `free until ${clock(day.freeUntil!)}`].filter(Boolean).join(', ')
-  return (
-    <details className="open:w-full">
-      <summary className="btn-text -ml-2.5 inline-flex cursor-pointer items-center">{said ? `Right now: ${said}` : 'Attention and time'}</summary>
-      <div className="mt-1 mb-2 flex flex-col gap-4">
-        <Choice<Attention | ''> label="My attention is" value={day.attention ?? ''} options={[{ value: 'scattered', label: 'Scattered' }, { value: 'steady', label: 'Steady' }, { value: 'focused', label: 'Focused' }]} onPick={(v) => run(act.setAttention(v === day.attention ? null : v || null))} />
-        <Choice label="I have" value={free ?? 0} options={[{ value: 0, label: 'No set time' }, ...[10, 20, 30, 60].map((n) => ({ value: n, label: `${n} minutes` }))]} onPick={(n) => run(act.setFree(n || null))} />
-      </div>
-    </details>
   )
 }
 function Lately() { const { snap, now } = useBloom(), list = snap.tasks.filter((t) => t.status === 'done' && now - (t.completedAt ?? 0) < 7 * 86_400_000).sort((a, b) => b.completedAt! - a.completedAt!).slice(0, 12); return <section aria-label="Finished lately"><Title>Finished lately</Title>{list.length ? <Rows list={list} side={(t) => new Date(t.completedAt!).toLocaleDateString('en-GB', { weekday: 'short' })} /> : <p className="mt-1 text-soft">Rest counts too. Finished things will gather here.</p>}</section> }
 
 function Budget() {
-  const { snap, today, day } = useBloom(), deck = deckOf(snap.tasks, day), active = splitAnchors(anchorsOn(snap.tasks, today).filter((t) => !deck.includes(t)), capOf(day)).active
-  const planned = active.reduce((n, t) => n + t.minutes, 0), room = budgetOf(day)
+  const { today, day, list: l } = useBloom(), active = [...(l.next ? [l.next] : []), ...l.rest, ...l.later], planned = active.reduce((n, t) => n + t.minutes, 0), room = budgetOf(day)
   return (
-    <section aria-label="Time today">
+    <section aria-label="Time today" data-day={today}>
       <div className="flex flex-wrap items-center justify-between gap-x-2">
         <p>{minutes(planned)} planned</p>
         <div className="flex items-center">
-          <button aria-label="15 minutes less room" disabled={room <= 15} className="btn-text min-w-11 text-xl no-underline" onClick={() => run(act.setBudget(room - 15))}>−</button>
+          <button aria-label="15 minutes less room" disabled={room <= 15} className="btn-text min-w-11 text-xl" onClick={() => run(act.setBudget(room - 15))}>−</button>
           <p className="whitespace-nowrap text-soft">room for {minutes(room)}</p>
-          <button aria-label="15 minutes more room" className="btn-text min-w-11 text-xl no-underline" onClick={() => run(act.setBudget(room + 15))}>+</button>
+          <button aria-label="15 minutes more room" className="btn-text min-w-11 text-xl" onClick={() => run(act.setBudget(room + 15))}>+</button>
         </div>
       </div>
       <div aria-hidden="true" className="flex h-[18px] gap-[3px] overflow-hidden rounded-xl bg-card p-[3px]">
@@ -145,47 +171,54 @@ function Budget() {
   )
 }
 
-function Anchors({ variant }: { variant: BlockVariant }) {
-  const { snap, today, now, day, live, open } = useBloom(), cap = capOf(day), all = anchorsOn(snap.tasks, today), deck = deckOf(snap.tasks, day), { active, waiting } = splitAnchors(all.filter((t) => !deck.includes(t)), cap)
-  const todo = active.filter((t) => t.status === 'open'), single = variant === 'single' && todo.length > 0, first = todo[0]
-  let at = live && live.taskId === first?.id && live.leftMs === null ? live.startedAt : now
-  const times = new Map(todo.map((t) => { const from = at; at += t.minutes * 60_000; return [t.id, `${clock(from)} to ${clock(at)}`] }))
+/** The heart of Today: one next thing with one big button, then what else today holds. Swiping does what the buttons do: right begins, left is not today. */
+function NextUp({ variant }: { variant: BlockVariant }) {
+  const { snap, today, now, day, live, list: l, open, go } = useBloom(), t = l.next, busy = useRef(false)
+  const once = async (fn: () => Promise<unknown>) => { if (busy.current) return; busy.current = true; try { await fn() } finally { busy.current = false } }
+  const begin = (id: string) => go('step', id)
+  const { way, bind, style } = useSwipe((s) => { if (t) { if (s === 'right') begin(t.id); else void once(() => run(act.letWait(t.id))) } })
+  const idea = t ? [] : suggest(snap.tasks, today, now).slice(0, 3), running = !!live && live.taskId === t?.id
+  let at = now + (t?.minutes ?? 0) * 60_000
+  const times = new Map(l.rest.map((x) => { const from = at; at += x.minutes * 60_000; return [x.id, `about ${clock(from)}`] }))
+  const tiny = t && tinyStep(t), did = t?.did?.length ?? 0
+  const less = () => { if (!t) return; const s = smaller(t, tiny!.step); if (s) void run(act.editTask(t.id, { step: s })); else if (tiny!.why) begin(t.id); else say('That is as small as it gets.') }
+  const listed = new Set([t, ...l.rest].map((x) => x?.id)), must = coming(snap, today).filter((i) => i.date <= today && !listed.has(i.id)), mustIds = new Set(must.map((i) => i.id))
+  const rest = variant === 'single' ? [] : l.rest, later = [...(variant === 'single' ? l.rest : []), ...l.later].filter((x) => !mustIds.has(x.id)), spot = l.done.length + 1, spots = Math.min(capOf(day), l.done.length + l.all.length)
   return (
-    <section aria-labelledby="anchors">
-      <h2 id="anchors" className="text-xl">{day.survival ? 'One thing that can’t wait, if any' : single ? 'Just this one' : cap === 1 ? 'One anchor is plenty' : `Up to ${cap === 2 ? 'two' : 'three'} anchors`}</h2>
-      {deck.length > 0 && <p className="text-[15px] text-soft">Still in your cards above: {deck.map((t) => t.title).join(', ')}</p>}
-      {variant === 'clock' && todo.length > 0 && <p className="text-[15px] text-soft">If you begin now, one after the other:</p>}
-      <ul className="mt-2.5 flex flex-col gap-2.5">
-        {(single ? [first!] : active).map((t) => <Anchor key={t.id} t={t} prize={prizes[active.indexOf(t) % 3]!} big={single} first={t === first} side={variant === 'clock' ? times.get(t.id) : undefined} />)}
-        {!single && Array.from({ length: Math.max(0, cap - all.length) }, (_, i) => (
-          <li key={`free-${i}`}><button onClick={() => open({ kind: 'pick', for: 'today' })} className="flex min-h-[74px] w-full items-center gap-3 rounded-[22px] border-2 border-dashed border-line px-3 text-left font-extrabold"><span aria-hidden="true" className="grid h-[54px] w-[54px] place-items-center text-3xl">+</span>Pick an anchor</button></li>
-        ))}
-      </ul>
-      {single && active.length > 1 && <details className="mt-2"><summary className="btn-text -ml-2.5 inline-flex cursor-pointer items-center">Also today: {active.filter((t) => t !== first).map((t) => t.title).join(', ')}</summary><Rows list={active.filter((t) => t !== first)} /></details>}
-      {waiting.length > 0 && (
-        <div className="mt-4">
-          <p className="text-soft">Today holds {cap === 1 ? 'one' : cap === 2 ? 'two' : 'three'}. {waiting.length === 1 ? 'This one' : 'These'} can wait.</p>
-          <ul className="mt-2 flex flex-col gap-2.5">
-            {waiting.map((t) => (
-              <li key={t.id} className="flex flex-wrap items-center justify-between gap-2 rounded-[22px] bg-rest px-4 py-2.5"><span className="font-extrabold break-words">{t.title}</span>
-                <span className="flex flex-wrap gap-2"><button className="btn btn-soft" onClick={() => run(act.letWait(t.id))}>Let it wait</button>{todo.length > 0 && <button className="btn-text" onClick={() => run(act.keepFirst(t.id))}>Do this instead</button>}</span></li>
-            ))}
-          </ul>
+    <section aria-labelledby="next">
+      {!t ? (
+        <div className="card flex flex-col gap-3 rounded-[24px] p-5"><h2 id="next" className="text-center text-[22px]">{l.done.length ? 'What’s next, if anything?' : day.survival ? 'Is there one thing that can’t wait?' : 'What’s one thing for today?'}</h2>
+          <Capture label="Add something for today" placeholder="Anything, big or small" button="Add" onSaved={(id) => void run(act.addToday(id))} />
+          {idea.length > 0 && <><p className="mt-1 text-[15px] text-soft">Or one of these</p><ul className="divide-y divide-hair">{idea.map(({ task: x, reason }) => <li key={x.id} className="flex items-center justify-between gap-3 py-1.5"><button className="min-h-11 min-w-0 flex-1 text-left" onClick={() => open({ kind: 'task', id: x.id })}><span className="block break-words">{x.title}</span><span className="block text-[15px] text-soft">{reason}</span></button><button className="btn btn-soft flex-none" aria-label={`Begin ${x.title}`} onClick={() => begin(x.id)}>Begin</button></li>)}</ul></>}
+        </div>
+      ) : (
+        <div className="relative">
+          {l.all.length > 1 && !running && <div aria-hidden="true" className="decor absolute inset-x-2 -bottom-1.5 top-4 rotate-[1.2deg] rounded-[24px]" style={{ background: 'var(--pink)' }} />}
+          <div key={t.id} data-testid="next-card" {...(running ? {} : bind)} style={style} className={`card relative rounded-[24px] px-[18px] pt-4 pb-1.5 ${running ? 'pb-4' : 'cursor-grab touch-pan-y select-none'}`}>
+            <p className="flex items-baseline justify-between gap-2 text-[15px]"><b className="font-extrabold text-accent">{running ? (live.leftMs === null ? 'Happening now' : 'Paused') : spot <= spots ? `Anchor ${spot} of ${spots}` : 'If there’s time'}</b><span className="text-soft">{running ? (live.leftMs === null ? `until ${clock(live.endsAt)}` : '') : `about ${minutes(t.minutes)}`}</span></p>
+            <h2 id="next" className="mt-0.5"><button className="min-h-11 max-w-full rounded-lg text-left text-[23px] leading-tight break-words" onClick={() => open({ kind: 'task', id: t.id })}>{t.title}</button></h2>
+            {t.due && <p className="text-[15px] text-soft">{dueText(t.due, today)}</p>}
+            {!running && (tiny!.step ? <p className="mt-1 break-words">{did ? 'Next' : 'First'} tiny step: {tiny!.step}</p> : did > 0 && <p className="mt-1 text-soft">{did === 1 ? 'One tiny step done.' : `${did} tiny steps done.`}</p>)}
+            {running ? <button className="btn btn-go mt-3 min-h-[52px] w-full" onClick={() => go('now')}>Open the timer</button> : <button className="btn btn-go mt-3 min-h-[52px] w-full" onClick={() => begin(t.id)}>{did ? 'Carry on' : 'Begin with the tiny step'}</button>}
+            {!running && <div className="mt-0.5 flex flex-wrap items-center justify-between"><button className="btn-text px-1" onClick={() => void once(() => run(act.letWait(t.id)))}>Not today</button><button className="btn-text px-1" onClick={less}>Make it smaller</button></div>}
+            {way && <p aria-hidden="true" className="absolute top-3 left-1/2 -translate-x-1/2 rounded-full bg-deep px-4 py-1 text-on-deep">{way === 'right' ? 'Begin' : 'Not today'}</p>}
+          </div>
         </div>
       )}
+      {rest.length + must.length > 0 && <><h3 className="mt-5 text-lg">{t ? 'Also today' : 'Can’t be missed today'}</h3><ul className="card mt-1.5 divide-y divide-hair py-1">{rest.map((x) => <Row key={x.id} t={x} side={variant === 'clock' ? times.get(x.id)! : x.due && x.due <= today ? dueText(x.due, today) : `Anchor, ${minutes(x.minutes)}`} />)}
+        {must.map((i) => i.kind === 'due' ? <Row key={i.id} t={i.task} side={when(i, today)} /> : <MustRow key={`${i.kind}${i.id}`} i={i} />)}</ul></>}
+      {later.length > 0 && <Fold plain title={`If there’s time (${later.length})`}><ul className="card divide-y divide-hair py-1">{later.map((x) => <Row key={x.id} t={x} side={minutes(x.minutes)} />)}</ul></Fold>}
+      {t && !day.survival && <button className="btn btn-soft mt-3 w-full" onClick={() => open({ kind: 'pick', for: 'today' })}>Add to today</button>}
+      {l.done.length > 0 && <div className="mt-4"><h3 className="text-lg">Done today</h3><ul className="mt-1.5 flex flex-wrap gap-2">{l.done.map((x, i) => <li key={x.id}><button className="flex min-h-11 max-w-full items-center gap-2 rounded-2xl bg-rest py-1 pr-3.5 pl-2 text-left" aria-label={`${x.title} is done`} onClick={() => open({ kind: 'task', id: x.id })}><Sticker name={prizes[i % 4]!} size={30} tilt={-6} className="pop" /><span className="min-w-0 break-words">{x.title}</span></button></li>)}</ul></div>}
     </section>
   )
 }
-
-function Anchor({ t, prize, big, side, first }: { t: Task; prize: StickerName; big?: boolean; side?: string; first?: boolean }) {
-  const { open, go } = useBloom(), done = t.status === 'done'
+/** A task on today's short list: tick it, or open it. */
+function Row({ t, side }: { t: Task; side: string }) {
+  const { open } = useBloom()
   return (
-    <li className="flex min-h-[74px] items-center gap-2 rounded-[22px] bg-card py-2 pr-2 pl-2.5">
-      <button aria-label={done ? `${t.title} is done. Open it again` : `Finish ${t.title}`} aria-pressed={done} onClick={() => run(done ? act.reopen(t.id) : act.complete(t.id))}
-        className={`grid h-[54px] w-[54px] flex-none place-items-center rounded-full ${done ? '' : 'border-2 border-dashed border-line'}`}>{done && <Sticker name={prize} size={54} tilt={-6} className="pop" />}</button>
-      <button className="min-h-11 min-w-0 flex-1 rounded-xl px-1 text-left" onClick={() => open({ kind: 'task', id: t.id })}><span className={`block break-words ${big ? 'font-title text-[22px] leading-tight' : 'font-extrabold'}`}>{t.title}</span>{big && t.step && <span className="block">First: {t.step}</span>}<span className="block text-[15px] text-soft">{done ? 'Done' : side ?? minutes(t.minutes)}</span></button>
-      {!done && <button className={`btn flex-none ${first ? 'btn-main' : 'btn-soft'}`} aria-label={`Start ${t.title}`} onClick={() => run(act.chooseNow(t.id)).then((ok) => ok && go('now'))}>Start</button>}
-    </li>
+    <li className="flex items-center gap-1 py-1"><button className="-ml-2.5 grid size-11 flex-none place-items-center rounded-full" aria-label={`Finish ${t.title}`} onClick={() => run(act.complete(t.id))}><span className="size-[26px] rounded-[9px] border-2 border-line" /></button>
+      <button className="flex min-h-12 min-w-0 flex-1 items-center justify-between gap-3 text-left" onClick={() => open({ kind: 'task', id: t.id })}><span className="min-w-0 break-words">{t.title}</span><span className="flex-none text-[15px] text-soft">{side}</span></button></li>
   )
 }
 

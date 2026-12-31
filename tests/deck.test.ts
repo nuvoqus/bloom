@@ -10,7 +10,6 @@ import { coming } from '../src/core/study.ts'
 const NOW = new Date(2027, 2, 10, 20).getTime(), MORNING = NOW + 12 * 3_600_000, today = ymd(NOW), next = addDays(today, 1)
 const add = async (title: string, p = {}) => (await act.capture(title, p, NOW))[0]!
 const deck = async (d = next) => deckOf(await db.tasks.toArray(), { ...blankDay(d), ...(await db.days.get(d)) }).map((t) => t.title)
-const kept = async () => { const waiting = await deck(); return anchorsOn(await db.tasks.toArray(), next).map((t) => t.title).filter((t) => !waiting.includes(t)) }
 beforeEach(async () => { await db.delete(); await db.open(); await init(today) })
 
 describe('the evening plan and the morning cards', () => {
@@ -21,19 +20,18 @@ describe('the evening plan and the morning cards', () => {
     expect(anchorsOn(await db.tasks.toArray(), next).map((x) => x.title)).toEqual(['a', 'b'])
     await act.unplanTask(t[0]!.id, next, NOW); expect(await deck()).toEqual(['b', 'c', 'd', 'e']); expect((await db.tasks.get(t[0]!.id))!.anchorDate).toBeNull()
   })
-  it('right keeps up to the day’s number, whatever order they were in; the rest can wait', async () => {
+  it('beginning a card, or adding it, takes it out of the deck; past the day’s number it waits', async () => {
     const t = []; for (const x of 'abcd') { const y = await add(x); t.push(y); await act.planTask(y.id, next, NOW) }
-    await act.passCards([t[0]!.id], MORNING); await act.keepCard(t[2]!.id, MORNING); await act.keepCard(t[3]!.id, MORNING)
-    expect(await kept()).toEqual(['c', 'd']); expect(await deck()).toEqual(['b'])
-    await expect(act.keepCard(t[1]!.id, MORNING)).rejects.toThrow('Today holds 2'); expect(await deck()).toEqual(['b'])
-    expect(anchorsOn(await db.tasks.toArray(), next)).toHaveLength(2)
-    await act.passCards([t[1]!.id], MORNING); expect(await deck()).toEqual([]); expect(await db.tasks.where('status').equals('open').count()).toBe(4)
+    await act.letWait(t[0]!.id, MORNING); await act.didStep(t[1]!.id, 'Open it', MORNING); await act.startNow(t[2]!.id, MORNING)
+    expect(anchorsOn(await db.tasks.toArray(), next).map((x) => x.title)).toEqual(['b', 'c']); expect(await deck()).toEqual(['d'])
+    expect(await act.addToday(t[3]!.id, MORNING)).toBe(true); expect(await deck()).toEqual(['d'])
+    expect(await db.tasks.where('status').equals('open').count()).toBe(4)
   })
   it('undo brings the card back, exactly as it was', async () => {
-    const a = await add('a'); await act.planTask(a.id, next, NOW); const before = [await db.tasks.toArray(), await db.days.toArray()]
-    for (const fn of [() => act.passCards([a.id], MORNING), () => act.keepCard(a.id, MORNING)]) { await fn(); expect(await deck()).toEqual([]); await getNotice()!.undo!(); expect([await db.tasks.toArray(), await db.days.toArray()]).toEqual(before) }
+    const a = await add('a'); await act.planTask(a.id, next, NOW); const all = async () => [await db.tasks.toArray(), await db.days.toArray(), await db.sessions.toArray()], before = await all()
+    for (const fn of [() => act.letWait(a.id, MORNING), () => act.didStep(a.id, 'Open it', MORNING), () => act.startNow(a.id, MORNING)]) { await fn(); expect(await all()).not.toEqual(before); await getNotice()!.undo!(); expect(await all()).toEqual(before) }
   })
-  it('something due stays in Coming up after a swipe left', async () => { const a = await add('Pay rent', { due: next }); await act.planTask(a.id, next, NOW); await act.passCards([a.id], MORNING); expect(coming(await load(), next).map((i) => i.title)).toContain('Pay rent') })
+  it('something due stays in Coming up after a swipe left', async () => { const a = await add('Pay rent', { due: next }); await act.planTask(a.id, next, NOW); await act.letWait(a.id, MORNING); expect(coming(await load(), next).map((i) => i.title)).toContain('Pay rent') })
   it('Survival mode deals no cards, and finished or let-go tasks leave the deck', async () => {
     const a = await add('a'), b = await add('b'), c = await add('c'); for (const x of [a, b, c]) await act.planTask(x.id, next, NOW)
     await act.complete(a.id, MORNING); await act.remove(b.id); expect(await deck()).toEqual(['c']); await act.setSurvival(true, next); expect(await deck()).toEqual([])

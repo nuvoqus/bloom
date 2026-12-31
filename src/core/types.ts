@@ -8,6 +8,8 @@ export interface Block { id: BlockId; variant: BlockVariant }
 export type AnchorView = 'auto' | 'cards' | 'single' | 'clock'
 export type StudyView = 'auto' | 'cards' | 'single' | 'timeline'
 export type TaskStatus = 'open' | 'done' | 'dropped'
+/** What a captured thing is, if the person said so. Only tasks are ever suggested as something to do. */
+export type TaskKind = 'task' | 'thought' | 'idea' | 'worry' | 'note'
 
 export interface Task {
   id: string
@@ -35,6 +37,10 @@ export interface Task {
   /** Where the person got to, in their own words, and when they were last asked. */
   leftOff: string
   leftAt: number | null
+  /** Missing or null = not said, so it may be a task. */
+  kind?: TaskKind | null
+  /** Tiny steps already done, oldest first. Missing on tasks from before 0.6. */
+  did?: string[]
 }
 
 /** A module of the degree. */
@@ -54,8 +60,14 @@ export interface EventRow { id: string; title: string; date: string; start: stri
 /** id is the local date. */
 export interface Day {
   id: string
-  /** null = not chosen yet; treated as 'mid'. */
+  /** The inner weather: how clear thinking feels. low = misty, mid = cloudy, high = sunny. null = not said; treated as 'mid'. */
   energy: Energy | null
+  /** Physical energy, kept apart from the weather. null = not said. */
+  body: Energy | null
+  /** How many things the person decided today has room for. null = use the suggestion. */
+  room: number | null
+  /** The person passed on today's check-in, so Today stops asking. */
+  skipped: boolean
   budgetMinutes: number | null
   survival: boolean
   intent: Intent | null
@@ -82,7 +94,13 @@ export interface Session {
   endedAt: number | null
   /** Minutes the timer really ran. Set when it ends. */
   ranMin: number | null
+  /** When the person last said they were still there, and how often in a row. Missing on sessions from before 0.6. */
+  seenAt?: number
+  yes?: number
 }
+
+/** The "Still there?" question. every = minutes into a long timer, 0 = only when a timer ends. nightQuiet = no sound from 22:00 to 7:00. */
+export interface StillPrefs { on: boolean; every: number; sound: boolean; nightQuiet: boolean }
 
 export type ModuleSize = 'tucked' | 'simple'
 /** The saved state of one module. No row = as it came. */
@@ -136,6 +154,7 @@ export interface Prefs {
   startedOn: string
   lastOpenOn: string
   timerMin: number
+  still: StillPrefs
   /** The person chose the timer length by hand, so no pattern may change it. */
   timerByHand: boolean
   nowTaskId: string | null
@@ -145,7 +164,7 @@ export interface Prefs {
   lockedLayout: Block[] | null
   anchorView: AnchorView
   studyView: StudyView
-  calendarView: 'week' | 'month'
+  calendarView: 'day' | 'week' | 'month'
   /** How often Bloom may offer a change. */
   offers: 'off' | 'seldom' | 'normal'
   /** Looks are separate from how Bloom works. */

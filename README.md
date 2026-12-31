@@ -9,7 +9,7 @@ A small planner for your whole life that adapts to you.
 
 **Or in a terminal:** `npm install`, `npm run build`, `npm start`.
 
-Your tasks are saved in the browser you use, at that address only. A phone, another browser or a new web address starts empty; move things across with **Vault > How Bloom fits you > Save a backup**.
+Your tasks are saved in the browser you use, at that address only. A phone, another browser or a new web address starts empty; move things across with **My Life > Settings > Backup and data**.
 
 Spotify, accurate voice notes and smarter typing help need a few minutes of setup: see `Setting up the extras.md`.
 

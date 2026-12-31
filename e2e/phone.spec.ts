@@ -6,16 +6,15 @@ const shots = process.env.SHOTS
 async function phone(page: Page, s: (typeof sizes)[number], large: boolean) {
   await page.setViewportSize(s); const c = await page.context().newCDPSession(page)
   await c.send('Emulation.setSafeAreaInsetsOverride' as never, { insets: { top: 0, bottom: s.bottom, bottomMax: s.bottom } } as never)
-  await page.goto('/'); await page.getByRole('button', { name: 'Not sure yet' }).click()
-  await page.getByRole('navigation').getByRole('link', { name: 'Vault' }).click()
-  for (const w of ['Clean the house', 'Reply to the long email from the housing office about the deposit', 'Buy string']) { await page.getByLabel('Add a thought').fill(w); await page.keyboard.press('Enter'); await expect(page.getByLabel('Add a thought')).toHaveValue('') }
-  if (large) { await page.getByRole('button', { name: 'How Bloom fits you' }).click(); await page.getByRole('button', { name: 'Larger' }).click(); await page.getByRole('button', { name: 'Close' }).click(); await expect(page.locator('html')).toHaveAttribute('data-size', 'large') }
+  await page.goto('/'); await page.getByRole('button', { name: 'Not sure yet' }).click(); await expect(page.getByRole('heading', { name: 'How’s your inner weather?' })).toBeVisible()
+  for (const w of ['Clean the house', 'Reply to the long email from the housing office about the deposit', 'Buy string']) { await page.getByRole('button', { name: 'Capture' }).click(); await page.getByRole('textbox', { name: 'What’s on your mind?' }).fill(w); await page.getByRole('button', { name: 'Save', exact: true }).click(); await expect(page.getByRole('dialog')).toHaveCount(0) }
+  if (large) { await page.goto('/#settings/look'); await page.getByRole('button', { name: 'Larger' }).click(); await expect(page.locator('html')).toHaveAttribute('data-size', 'large'); await page.goto('/#today') }
 }
 /** Every control that something else covers, or that overlaps another, once it is scrolled into the open. */
 const covered = (page: Page, root: string) => page.evaluate((root) => {
   const bad: string[] = [], box = document.querySelector(root)!, all = [...box.querySelectorAll<HTMLElement>('button, a[href], input, select, textarea, summary')].filter((e) => e.checkVisibility() && e.getClientRects().length && !e.classList.contains('sr-only'))
   const say = (e: Element) => (e.getAttribute('aria-label') || e.textContent || e.tagName).slice(0, 40)
-  const bar = document.querySelector('nav[aria-label="Main"]')!.getBoundingClientRect()
+  const nav = document.querySelector('nav[aria-label="Main"]')!, bar = nav.checkVisibility() ? nav.getBoundingClientRect() : { top: innerHeight }
   for (const e of all) {
     e.scrollIntoView({ block: 'center', behavior: 'instant' }); const r = e.getBoundingClientRect()
     for (const [x, y] of [[r.left + r.width / 2, r.top + r.height / 2], [r.left + r.width / 2, r.top + 5], [r.left + r.width / 2, r.bottom - 5]] as const) { const hit = document.elementFromPoint(x, y); if (hit && !e.contains(hit) && !hit.contains(e) && !e.closest('label')?.contains(hit)) { bad.push(`${say(e)} is under ${say(hit)}`); break } }
@@ -33,12 +32,17 @@ for (const s of sizes) for (const large of [false, true]) test(`nothing covers a
   const tab = (n: string) => page.getByRole('navigation').getByRole('link', { name: n }).click()
   const bar = await page.getByRole('navigation', { name: 'Main' }).evaluate((e) => ({ gap: innerHeight - e.getBoundingClientRect().bottom, left: e.getBoundingClientRect().left, right: innerWidth - e.getBoundingClientRect().right }))
   expect(bar).toEqual({ gap: 0, left: 0, right: 0 })
-  await tab('Now'); await look('now-empty'); await page.getByRole('button', { name: 'Pick one thing' }).click(); await look('pick', 'dialog[open]')
-  await page.getByRole('dialog').getByRole('button', { name: /Clean the house/ }).click()
-  const fits = async (name: RegExp) => { await page.evaluate(() => scrollTo(0, 0)); const b = await page.getByRole('main').getByRole('button', { name }).evaluate((e) => e.getBoundingClientRect().bottom), top = await page.getByRole('navigation', { name: 'Main' }).evaluate((e) => e.getBoundingClientRect().top); if (!large) expect(b, `${name} fits without scrolling`).toBeLessThanOrEqual(top) }
-  await fits(/^Start 5 minutes/); await look('now'); await page.getByRole('button', { name: 'Other', exact: true }).click(); await look('now-time'); await page.getByRole('button', { name: 'Never mind' }).click()
-  await page.getByRole('button', { name: 'Start 5 minutes' }).click(); await fits(/^Done$/); await look('now-live')
-  for (const t of ['Today', 'Calendar', 'Vault', 'Reset']) { await tab(t); await look(t.toLowerCase()) }
-  await tab('Vault'); await page.getByRole('button', { name: 'How Bloom fits you' }).click(); await look('fits', 'dialog[open]'); await page.getByRole('button', { name: 'Close' }).first().click()
-  await tab('Now'); await page.getByRole('button', { name: 'I’m stuck' }).click(); await look('stuck', 'dialog[open]')
+  await look('first'); await page.getByRole('button', { name: 'Add body and attention' }).click(); await look('checkin', 'dialog[open]'); await page.getByRole('button', { name: 'Close' }).click()
+  await page.getByRole('button', { name: 'Capture' }).click(); await look('capture', 'dialog[open]'); await page.getByRole('button', { name: 'Close' }).click()
+  await tab('Now'); await look('now-empty'); await page.getByRole('button', { name: 'Pick one thing' }).click(); await look('pick', 'dialog[open]'); await page.getByRole('button', { name: 'Close' }).click(); await tab('Today')
+  await page.getByRole('button', { name: 'Cloudy' }).click(); await expect(page.getByText('room for 2')).toBeVisible(); await page.getByRole('button', { name: 'Begin Clean the house' }).click()
+  const fits = async (name: RegExp) => { await page.evaluate(() => scrollTo(0, 0)); const b = await page.getByRole('main').getByRole('button', { name }).evaluate((e) => e.getBoundingClientRect().bottom), top = await page.getByRole('navigation', { name: 'Main', includeHidden: true }).evaluate((e) => (e.checkVisibility() ? e.getBoundingClientRect().top : innerHeight)); if (!large) expect.soft(b, `${name} fits without scrolling`).toBeLessThanOrEqual(top) }
+  await fits(/^I did it$/); await look('step'); await page.getByRole('button', { name: 'I did it' }).click(); await expect(page.getByRole('heading', { name: 'You began. That counts.' })).toBeVisible(); await look('began')
+  await page.goto('/#today'); await fits(/^Carry on$/); await page.getByRole('button', { name: 'Add to today' }).click(); await page.getByRole('dialog').getByRole('button', { name: /Reply to the long/ }).click(); await expect(page.getByRole('dialog')).toHaveCount(0); await look('today')
+  await tab('Now'); await fits(/^Start 15 minutes/); await look('now'); await page.getByRole('button', { name: 'Other', exact: true }).click(); await look('now-time'); await page.getByRole('button', { name: 'Never mind' }).click()
+  await page.getByRole('button', { name: 'Start 15 minutes' }).click(); await fits(/^Done$/); await look('now-live')
+  for (const t of ['Today', 'Plan', 'My Life']) { await tab(t); await look(`${t.toLowerCase().replace(' ', '')}-tab`) }
+  await page.getByRole('link', { name: /^Inbox/ }).click(); await look('inbox'); await page.goto('/#settings'); await look('settings')
+  for (const g of ['look', 'today', 'timer', 'data']) { await page.goto(`/#settings/${g}`); await look(`settings-${g}`) }
+  await tab('Today'); await page.getByRole('button', { name: 'I’m stuck' }).click(); await look('stuck', 'dialog[open]'); await page.getByRole('button', { name: /Start fresh/ }).click(); await look('reset'); await page.getByRole('button', { name: 'Go through them one by one' }).click(); await look('reset-sort')
 })

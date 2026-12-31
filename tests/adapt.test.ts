@@ -34,7 +34,7 @@ describe('no layout can hide a commitment or lose anything', () => {
   it('fits attention and free time, and free time runs out', () => {
     const at = (p: object, now = NOW) => compose(snap(), { ...blankDay(today), ...p }, today, { budget: true, now })
     expect(at({ attention: 'scattered' }).blocks).toEqual([{ id: 'anchors', variant: 'single' }, { id: 'capture', variant: 'list' }]); expect(at({ attention: 'focused' }).blocks).toEqual([{ id: 'anchors', variant: 'cards' }])
-    const free = { freeMin: 20, freeUntil: NOW + 20 * 60_000 }; expect(at(free).blocks[0]!.id).toBe('small'); expect(at(free).why).toContain('20 minutes'); expect(at(free, NOW + 21 * 60_000).blocks[0]!.id).toBe('budget')
+    const free = { freeMin: 20, freeUntil: NOW + 20 * 60_000 }; expect(at(free).blocks[0]!.id).toBe('small'); expect(at(free).why).toContain('20 minutes'); expect(at(free, NOW + 21 * 60_000).blocks[0]!.id).toBe('anchors')
     expect(fits([task({ id: 'a', minutes: 20 }), task({ id: 'b', minutes: 30 }), task({ id: 'c', minutes: 5 })], today, 20).map((t) => t.id)).toEqual(['c', 'a'])
   })
   it('sorting asks about each thing once, and never about due things or today', async () => {
@@ -44,7 +44,7 @@ describe('no layout can hide a commitment or lose anything', () => {
 })
 
 describe('offers', () => {
-  it('needs a real pattern', () => { expect(patterns(snap({ sessions: runs(9, 10) }), NOW)).toEqual([]); expect(patterns(snap({ sessions: runs(10, 10) }), NOW)[0]).toMatchObject({ id: 'timer', value: '10', reason: '10 of your last 10 starts ran about that long.' }) })
+  it('needs a real pattern', () => { expect(patterns(snap({ sessions: runs(9, 10) }), NOW)).toEqual([]); expect(patterns(snap({ sessions: runs(10, 10) }), NOW)[0]).toMatchObject({ id: 'timer', value: '10', reason: '10 of your last 10 timers ran about that long.' }) })
   it('leaves a length chosen by hand alone', () => expect(patterns(snap({ sessions: runs(12, 10), prefs: { ...freshPrefs(), timerByHand: true } }), NOW)).toEqual([]))
   it('offers to tuck a page only after four quiet weeks', () => { const tasks = Array.from({ length: 5 }, () => task({ areaId: 'me' })); expect(patterns(snap({ tasks }), NOW).map((o) => o.id)).toEqual(['tuck-home']); expect(patterns(snap({ tasks: [...tasks, task({ areaId: 'home', status: 'done', updatedAt: NOW - DAY })] }), NOW)).toEqual([]) })
   it('stays silent on misty days, in survival mode, when locked, when off, and during a timer', () => {
