@@ -1,5 +1,6 @@
 'use client'
 import { useRef, useState, type ReactNode } from 'react'
+import { brandName } from '../../calendar/types.ts'
 import * as act from '../../core/actions.ts'
 import { exportAll, importAll } from '../../core/backup.ts'
 import { BLOCKS } from '../../core/compose.ts'
@@ -15,6 +16,7 @@ import { Music } from '../Music.tsx'
 import { Choice, Switch } from '../parts.tsx'
 import { Sticker, type StickerName } from '../stickers.tsx'
 import { SmartExtras } from '../Voice.tsx'
+import { CalendarPage } from './CalendarLink.tsx'
 import { EraseAll } from './Reset.tsx'
 
 interface Group { id: string; name: string; about: string; sticker: StickerName; page: () => ReactNode }
@@ -23,10 +25,11 @@ const groups: Group[] = [
   { id: 'today', name: 'Edit Today', about: 'What shows on Today', sticker: 'sun', page: EditToday },
   { id: 'spaces', name: 'Spaces', about: 'Which parts of life have a space', sticker: 'home', page: Spaces },
   { id: 'timer', name: 'Timer and sounds', about: 'Usual length, “Still there?” check-ins', sticker: 'star', page: Timer },
+  { id: 'calendar', name: 'Calendar', about: 'Link Google, Apple or Outlook', sticker: 'calendar', page: CalendarPage },
   { id: 'music', name: 'Music', about: 'Spotify and saved links', sticker: 'heart', page: MusicPage },
   { id: 'help', name: 'Suggestions', about: 'Typing help and changes Bloom may offer', sticker: 'cloud', page: Suggestions },
   { id: 'data', name: 'Backup and data', about: 'Save a copy, restore, erase', sticker: 'book', page: Data },
-  { id: 'about', name: 'About Bloom', about: 'Privacy and version', sticker: 'calendar', page: About },
+  { id: 'about', name: 'About Bloom', about: 'Privacy and version', sticker: 'case', page: About },
 ]
 const names: Record<string, string> = { today: 'Today', now: 'Now', plan: 'Plan', life: 'My Life' }
 
@@ -140,7 +143,7 @@ function About() {
   const d = useDevice()
   return <>
     <p>Bloom is a small planner for your whole life. Grow at your own pace.</p>
-    <section className="card"><h2 className="text-xl">Privacy</h2><p className="mt-1">What you write stays on this device. There is no account, no tracking and no advertising. Music you play, and any extra you switch on yourself, connect to other companies.{d.spotify ? ' Spotify is linked on this device.' : ''}</p></section>
+    <section className="card"><h2 className="text-xl">Privacy</h2><p className="mt-1">What you write stays on this device. There is no account, no tracking and no advertising. Music you play, and any extra you switch on yourself, connect to other companies.{d.spotify ? ' Spotify is linked on this device.' : ''}{d.calendar ? ` ${brandName(d.calendar.brand)} is linked: the events in Plan are kept in both.` : ''}</p></section>
     <section className="card"><h2 className="text-xl">Not medical care</h2><p className="mt-1">Bloom helps with planning. It doesn’t diagnose or treat anything, and it can’t replace a doctor, a pharmacist or a therapist.</p></section>
     <p className="text-soft">Version {process.env.VERSION}</p>
   </>

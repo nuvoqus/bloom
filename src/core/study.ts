@@ -49,7 +49,7 @@ export function weekAhead(s: Snapshot, today: string) {
   return { minutes: s.tasks.filter((t) => t.status === 'open' && t.assessmentId && ids.has(t.assessmentId) && t.aim && t.aim <= end).reduce((n, t) => n + t.minutes, 0), deadlines: open.filter((a) => a.due && a.due >= today && a.due <= end).length }
 }
 
-export const happensOn = (e: EventRow, date: string) => e.date === date || (e.weekly && date > e.date && (!e.until || date <= e.until) && daysBetween(e.date, date) % 7 === 0)
+export const happensOn = (e: EventRow, date: string) => !e.not?.includes(date) && (e.date === date || (e.weekly && date > e.date && (!e.until || date <= e.until) && daysBetween(e.date, date) % 7 === 0))
 export type Item =
   | { kind: 'event'; id: string; title: string; date: string; event: EventRow }
   | { kind: 'work'; id: string; title: string; date: string; work: Assessment }
