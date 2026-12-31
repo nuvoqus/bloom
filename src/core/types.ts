@@ -198,6 +198,8 @@ export interface Prefs {
   timerByHand: boolean
   nowTaskId: string | null
   rest: RestNow | null
+  /** Ask how the person is before the day's list. Asked unless this is false. */
+  askFirst?: boolean
   /** The card before something booked. Shown unless this is false. */
   waiting?: boolean
   /** Blocks that always show on Today. */

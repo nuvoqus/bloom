@@ -1,8 +1,9 @@
 // How Bloom fits itself to one person. Pure: it reads what is already saved and nothing else.
 // A pattern becomes an offer, with the numbers behind it. Nothing lasting changes until the answer is yes.
 import type { Day, Session, Snapshot, Task } from './types.ts'
-import { DAY, daysBetween, ymd } from './dates.ts'
-import { pageOf } from './items.ts'
+import { addDays, DAY, daysBetween, ymd } from './dates.ts'
+import { pageOf, realTime } from './items.ts'
+import { manualId } from './joys.ts'
 import { kindById } from './kinds.ts'
 import { MODULES, type ModuleDef, isPage } from './modules.ts'
 import { compose, type Workspace } from './compose.ts'
@@ -59,6 +60,31 @@ export function patterns(s: Snapshot, now: number): Offer[] {
       out.push({ id: `tuck-${m.id}`, value: 'tucked', title: `Hide the ${m.name} page?`, reason: 'Nothing has been on that page for four weeks. It comes back when you add something.', yes: 'Hide it' })
     }
   }
+  const part = bestPart(s, now)
+  if (part && !s.items.some((i) => i.id === manualId('best'))) out.push({ id: 'rhythm', value: part.id, title: 'Write this in How I work best?', reason: `You finished ${part.n} of your last ${part.of} things ${part.when}.`, yes: 'Write it down' })
+  const taps = s.ticks.filter((t) => t.date > addDays(today, -14) && t.date <= today && s.items.some((i) => i.id === t.itemId && i.kind === 'habit' && i.state === 'on')).length
+  if (taps >= 6 && !s.prefs.pins.includes('garden')) out.push({ id: 'pin-garden', value: 'garden', title: 'Keep your habits on Today?', reason: `You ticked them ${taps} times in two weeks.`, yes: 'Show them' })
+  // Days where the person answered nothing at all, counted only from days Bloom asked.
+  const asked = s.days.filter((d) => d.id < today && d.id > addDays(today, -LOOK_BACK) && (d.skipped || d.energy || d.body || d.attention)).sort((a, b) => b.id.localeCompare(a.id)).slice(0, 10), passed = asked.filter((d) => d.skipped && !d.energy && !d.body && !d.attention).length
+  if (s.prefs.askFirst !== false && asked.length === 10 && passed >= 8) out.push({ id: 'ask', value: 'off', title: 'Stop asking about your weather?', reason: `You skipped it on ${passed} of the last 10 days. It stays one tap away on Today.`, yes: 'Stop asking' })
+  return out
+}
+
+const PARTS = [{ id: 'morning', when: 'in the morning', from: 5, to: 12 }, { id: 'afternoon', when: 'in the afternoon', from: 12, to: 17 }, { id: 'evening', when: 'in the evening', from: 17, to: 22 }, { id: 'night', when: 'at night', from: 22, to: 29 }] as const
+/** The part of the day where most things get finished. Needs at least twelve, spread over a week or more, and a clear majority. */
+export function bestPart(s: Pick<Snapshot, 'tasks'>, now: number): { id: string; when: string; n: number; of: number } | null {
+  const done = s.tasks.filter((t) => t.status === 'done' && t.completedAt !== null && t.completedAt <= now && now - t.completedAt < LOOK_BACK * DAY).sort((a, b) => b.completedAt! - a.completedAt!).slice(0, 40)
+  if (done.length < 12 || new Set(done.map((t) => ymd(t.completedAt!))).size < 7) return null
+  const top = PARTS.map((p) => ({ ...p, n: done.filter((t) => { const h = new Date(t.completedAt!).getHours(), x = h < 5 ? h + 24 : h; return x >= p.from && x < p.to }).length })).sort((a, b) => b.n - a.n)[0]!
+  return top.n / done.length >= 0.6 ? { id: top.id, when: top.when, n: top.n, of: done.length } : null
+}
+/** What Bloom can say about how things go, in plain counts. It reads tasks and timers, never health, money or what was written. */
+export function noticed(s: Snapshot, now: number): string[] {
+  const out: string[] = [], part = bestPart(s, now), real = realTime(s.tasks, s.sessions)
+  if (part) out.push(`You finished ${part.n} of your last ${part.of} things ${part.when}.`)
+  if (real) out.push(real.ratio >= 1.25 ? `Things usually take you about ${Math.round(real.ratio * 10) / 10} times as long as planned. That is from ${real.n} finished timers.` : real.ratio <= 0.8 ? `Things usually take you less time than planned. That is from ${real.n} finished timers.` : `Your time guesses are close. That is from ${real.n} finished timers.`)
+  const showed = s.sessions.filter((x) => x.outcome !== 'live' && x.how && x.how !== 'all' && x.endedAt && now - x.endedAt < LOOK_BACK * DAY).length
+  if (showed >= 3) out.push(`In four weeks you sat down with something ${showed} times without finishing it. Each of those was a start.`)
   return out
 }
 
