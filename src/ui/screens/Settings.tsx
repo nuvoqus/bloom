@@ -48,7 +48,8 @@ export function Settings() {
 function Look() {
   const { snap: { prefs: p } } = useBloom()
   return <>
-    <Choice label="Colour" value={p.theme} options={[{ value: 'cream', label: 'Cream' }, { value: 'lilac', label: 'Lilac' }, { value: 'blossom', label: 'Rose' }, { value: 'mint', label: 'Sage' }, { value: 'sky', label: 'Powder blue' }]} onPick={(v) => run(act.setLook({ theme: v }))} />
+    <Choice label="Colour" value={p.theme} options={[{ value: 'cream', label: 'Cream' }, { value: 'lilac', label: 'Lilac' }, { value: 'blossom', label: 'Rose' }, { value: 'mint', label: 'Sage' }, { value: 'sky', label: 'Powder blue' }, { value: 'quiet', label: 'Quiet' }]} onPick={(v) => run(act.setLook({ theme: v }))} />
+    {p.theme === 'quiet' && <p className="-mt-2 text-soft">Soft greys, no pictures and nothing that moves. Everything else stays the same.</p>}
     <Choice label="Light or dark" value={p.mode} options={[{ value: 'auto', label: 'Automatic' }, { value: 'light', label: 'Light' }, { value: 'dark', label: 'Dark' }]} onPick={(v) => run(act.setLook({ mode: v }))} />
     <Choice label="Font" value={p.letters} options={[{ value: 'airy', label: 'Airy' }, { value: 'story', label: 'Storybook' }, { value: 'clear', label: 'Clear' }]} onPick={(v) => run(act.setLook({ letters: v }))} />
     <Choice label="Text size" value={p.size} options={[{ value: 'normal', label: 'Usual' }, { value: 'large', label: 'Larger' }]} onPick={(v) => run(act.setLook({ size: v }))} />
@@ -61,6 +62,7 @@ function EditToday() {
   return <>
     <p>Your next task always comes first, then anything booked or due and medicines waiting. Switch on what else you’d like to see every day.</p>
     <ul className="card divide-y divide-hair py-1">{BLOCKS.filter((b) => b.canPin && (b.id !== 'garden' || snap.items.some((i) => i.kind === 'habit'))).map((b) => <Switch key={b.id} name={b.name} about={b.about} on={p.pins.includes(b.id)} onClick={() => run(act.togglePin(b.id))} />)}</ul>
+    <ul className="card py-1"><Switch name="Waiting mode" about="When something is booked in the next three hours, Today keeps the time for you" on={p.waiting !== false} onClick={() => run(act.setWaiting(p.waiting === false))} /></ul>
     <Choice label="Show my tasks" value={p.anchorView} options={[{ value: 'auto', label: 'Automatic' }, { value: 'cards', label: 'Next one, then a list' }, { value: 'single', label: 'Only the next one' }, { value: 'clock', label: 'With times' }]} onPick={(v) => run(act.setAnchorView(v))} />
     <ul className="card py-1"><Switch name="Lock this layout" about="Today stops changing with your day. Survival mode still works" on={locked} onClick={() => run(act.lockLayout(locked ? null : shape.workspace.blocks))} /></ul>
     <button className="btn btn-main" onClick={() => go('today')}>See Today</button>

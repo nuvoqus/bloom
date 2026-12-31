@@ -19,6 +19,7 @@ import { ItemRow, target, when } from './Calendar.tsx'
 import { StudyBlock } from './Study.tsx'
 import { TaskRow } from './Life.tsx'
 import { hellos } from '../../core/items.ts'
+import { WaitingCard } from './Tools.tsx'
 import { SpaceRow } from './Space.tsx'
 import { MoneyToday } from './Money.tsx'
 import { CheckInBlock, MedsToday } from './Health.tsx'
@@ -45,6 +46,7 @@ export function Today() {
       <Top title="Today" sub={longDay(today)} />
       <Scene />
       <Mood />
+      <WaitingCard />
       {(awayDays >= 3 || left > 0) && !day.survival && (
         <section className="flex items-center justify-between gap-3 rounded-[18px] bg-rest py-2 pr-2 pl-4" aria-label="Welcome back">
           <p>{awayDays >= 3 && <b>Good to see you. </b>}{left > 0 ? `${left === 1 ? 'One thing is' : `${left} things are`} left from before.` : 'Start anywhere.'}</p>
@@ -135,7 +137,7 @@ function Due() { const { snap, today } = useBloom(), soon = coming(snap, today).
 function Dump() { return <section aria-label="Brain dump"><Title>Get it out of your head</Title><div className="mt-2"><Capture label="Brain dump" placeholder="Anything at all. One line each." button="Save" /></div></section> }
 /** Due things already sit at the top, so they are not repeated lower down. */
 const notDue = (tasks: Task[], today: string) => { const due = dueSoon(tasks, today); return tasks.filter((t) => !due.includes(t)) }
-function Ideas() { const { snap, today } = useBloom(), list = notDue(snap.tasks, today).filter((t) => t.status === 'open' && !t.areaId).sort((a, b) => b.createdAt - a.createdAt).slice(0, 5); return <section aria-label="Latest thoughts"><Title>Latest thoughts</Title>{list.length ? <Rows list={list} /> : <p className="mt-1 text-soft">Nothing in the Inbox yet.</p>}</section> }
+function Ideas() { const { snap, today } = useBloom(), list = notDue(snap.tasks, today).filter((t) => t.status === 'open' && !t.areaId && !t.sorted).sort((a, b) => b.createdAt - a.createdAt).slice(0, 5); return <section aria-label="Latest thoughts"><Title>Latest thoughts</Title>{list.length ? <Rows list={list} /> : <p className="mt-1 text-soft">Nothing in the Inbox yet.</p>}</section> }
 function Small() {
   const { snap, today, day, now } = useBloom(), free = freeNow(day, now), list = fits(snap.tasks, today, free).slice(0, day.energy === 'low' || day.attention === 'scattered' ? 2 : 5)
   return <section aria-label="Small jobs"><Title>{free ? `Fits in ${free} minutes` : 'Small jobs'}</Title>{list.length ? <Rows list={list} side={(t) => minutes(t.minutes)} /> : <p className="mt-1 text-soft">{free ? `Nothing else saved fits in ${free} minutes. Resting is a fine use of it.` : 'Nothing of fifteen minutes or less.'}</p>}</section>

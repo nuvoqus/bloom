@@ -5,6 +5,7 @@ import * as act from '../../core/actions.ts'
 import { asleep, NOTE_MAX, suggest } from '../../core/day.ts'
 import { fromYmd } from '../../core/dates.ts'
 import { circles } from '../../core/items.ts'
+import { manualId } from '../../core/joys.ts'
 import { MODULES } from '../../core/modules.ts'
 import { MEDICAL, smaller, tinyStep } from '../../steps/tiny.ts'
 import { support } from '../../safety/index.ts'
@@ -100,6 +101,7 @@ export function StuckSheet() {
   const { snap, today, now, list, nowTask, open, go } = useBloom(), [why, setWhy] = useState<Why | null>(null), [n, setN] = useState(0), [said, say] = useState('')
   const pool: Task[] = [...list.all, ...suggest(snap.tasks, today, now).map((x) => x.task).filter((x) => !list.all.includes(x))]
   const t = why === 'many' ? pool[n % Math.max(1, pool.length)] : nowTask ?? pool[0], tiny = t && tinyStep(t)
+  const mine = snap.items.find((i) => i.id === manualId('start'))?.body
   const leave = (then: () => void) => { open(null); then() }
   const begin = () => { if (t) leave(() => go('step', t.id)) }
   /** One size smaller than what Today shows, straight to the step itself. */
@@ -111,6 +113,7 @@ export function StuckSheet() {
   return (
     <Dialog title={why ? titles[why] : 'What would help?'} onClose={() => open(null)}>
       {!why ? <>
+        {mine && <div className="rounded-[20px] bg-lav px-4 py-3"><p className="text-[15px]">You told yourself this helps</p><p className="break-words whitespace-pre-wrap">{mine}</p></div>}
         <ul className="card divide-y divide-hair py-0">
           <Way icon="scissors" name="Make it smaller" about="One step you can do in a minute" onClick={shrinkIt} />
           <Way icon="star" name="Pick one for me" about="Bloom chooses, you can swap" onClick={() => setWhy('many')} />

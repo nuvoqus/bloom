@@ -10,6 +10,7 @@ import { readySound } from '../chime.ts'
 import { Top } from '../Top.tsx'
 import { Music } from '../Music.tsx'
 import { Capture, Fold } from '../parts.tsx'
+import { GearNote } from './Tools.tsx'
 import { Sticker } from '../stickers.tsx'
 
 export function Now() {
@@ -34,6 +35,7 @@ export function Now() {
   return (
     <>
       <Top title="Now" />
+      <GearNote />
       <div className="text-center">
         <p className="break-words text-soft">{t.step ? t.title : live ? 'Happening now' : 'Next up'}{steps.listed && ` · step ${steps.done + 1} of ${steps.of}`}</p><h2 className="mt-1 text-[28px] break-words">{t.step ?? t.title}</h2>
         {!live && <div className="mt-1 flex flex-wrap justify-center"><button className="btn-text" onClick={smaller}>Make it smaller</button><button className="btn-text" onClick={() => open({ kind: 'pick', for: 'now' })}>Pick another</button></div>}

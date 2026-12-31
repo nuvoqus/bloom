@@ -4,6 +4,7 @@ import { change, type Writer } from './change.ts'
 import { addDays, daysBetween, fromYmd, nextRepeat, ymd } from './dates.ts'
 import { cleanTags, countWords, circles, nextGap, pageOf, readCards, type Recall } from './items.ts'
 import { firstState, kindById } from './kinds.ts'
+import { manualId } from './joys.ts'
 import { sameSource, type Source } from './cite.ts'
 import { backAgain, carryOn, countedTo, type Ask } from './still.ts'
 import { anchorsOn, blankDay, capOf, DECK, deckOf, leftOf, NOTE_MAX, ROOM_MAX, timerLength } from './day.ts'
@@ -40,7 +41,7 @@ async function openPage(w: Writer, areaId: string | null, now: number) {
 /** Keeps a short, plain record of layout changes. Task words never go in it. */
 const note = (w: Writer, text: string, at = Date.now()) => w.put('history', { id: uid(), at, text })
 
-export interface NewTask { title: string; areaId?: string | null; minutes?: number; due?: string | null; anchorDate?: string | null; step?: string | null; note?: string; assessmentId?: string | null; aim?: string | null; kind?: TaskKind | null; itemId?: string | null }
+export interface NewTask { title: string; areaId?: string | null; minutes?: number; due?: string | null; anchorDate?: string | null; step?: string | null; note?: string; assessmentId?: string | null; aim?: string | null; kind?: TaskKind | null; itemId?: string | null; sorted?: boolean }
 /** Long speech or a pasted paragraph: a short name from its beginning, with every word kept in the note. */
 function nameLong(line: string): { title: string; note: string } {
   if (line.length <= 200) return { title: line, note: '' }
@@ -57,7 +58,7 @@ export async function capture(text: string, more: Omit<NewTask, 'title'> = {}, n
       let at = now + i
       if (more.anchorDate) { const r = await roomOn(more.anchorDate); if (r.full) throw new DayFull(r.cap); at = r.next(at) }
       const usual = known.filter((t) => t.title.toLowerCase() === title.toLowerCase()).sort((a, b) => b.updatedAt - a.updatedAt)[0]?.usual ?? base
-      const t: Task = { id: uid(), title, step: more.step ?? null, note: [more.note, rest].filter(Boolean).join('\n').slice(0, NOTE_MAX), areaId: more.areaId ?? null, status: 'open', minutes: more.minutes ?? usual, due: more.due ?? null, anchorDate: more.anchorDate ?? null, anchoredAt: at, createdAt: now + i, updatedAt: now + i, completedAt: null, assessmentId: more.assessmentId ?? null, aim: more.aim ?? null, leftOff: '', leftAt: null, kind: more.kind ?? null, did: [], steps: [], itemId: more.itemId ?? null, repeat: null, wakes: null, after: null, star: false }
+      const t: Task = { id: uid(), title, step: more.step ?? null, note: [more.note, rest].filter(Boolean).join('\n').slice(0, NOTE_MAX), areaId: more.areaId ?? null, status: 'open', minutes: more.minutes ?? usual, due: more.due ?? null, anchorDate: more.anchorDate ?? null, anchoredAt: at, createdAt: now + i, updatedAt: now + i, completedAt: null, assessmentId: more.assessmentId ?? null, aim: more.aim ?? null, leftOff: '', leftAt: null, kind: more.kind ?? null, did: [], steps: [], itemId: more.itemId ?? null, repeat: null, wakes: null, after: null, star: false, ...(more.sorted && { sorted: true }) }
       await w.put('tasks', t); out.push(t)
     }
     await openPage(w, more.areaId ?? null, now)
@@ -253,9 +254,9 @@ export const extendTimer = (minutes: number, now = Date.now()) => onLive((s) => 
 export const setTimeLeft = (minutes: number, now = Date.now()) => onLive((s) => { const ms = timerLength(minutes) * 60_000, ran = Math.max(0, s.plannedMin * 60_000 - leftOf(s, now)); return { ...s, plannedMin: (ran + ms) / 60_000, ...(s.leftMs !== null ? { leftMs: ms } : { endsAt: now + ms }) } })
 export const stopTimer = (now = Date.now()) => change(null, async (w) => { const s = await live(); if (s) await w.put('sessions', ended(s, 'stopped', now)); await rested(w) })
 /** A rest is its own thing: the timer waits, and nothing counts it as time lost. minutes = null means no set length. */
-export const takeRest = (minutes: number | null, now = Date.now()) => change(null, async (w) => {
+export const takeRest = (minutes: number | null, now = Date.now(), what?: string) => change(null, async (w) => {
   const s = await live(), p = await prefs(); if (s && s.leftMs === null) await w.put('sessions', { ...s, leftMs: leftOf(s, now) })
-  await w.put('prefs', { ...p, rest: { from: p.rest?.from ?? now, until: minutes === null ? null : now + timerLength(minutes) * 60_000 } })
+  await w.put('prefs', { ...p, rest: { from: p.rest?.from ?? now, until: minutes === null ? null : now + timerLength(minutes) * 60_000, ...((what ?? p.rest?.what) && { what: what ?? p.rest!.what }) } })
 })
 /** How far they got, in their own words. All of it finishes the task, and changing the answer opens it again. */
 export const howFar = (sessionId: string, how: How, now = Date.now()) => change(null, async (w) => {
@@ -405,10 +406,10 @@ export const reopenAssessment = (id: string, now = Date.now()) => change('Open a
 })
 
 // ---- the calendar
-export type EventEdit = Pick<EventRow, 'title' | 'date' | 'start' | 'end' | 'weekly' | 'until' | 'courseId' | 'note'>
+export type EventEdit = Pick<EventRow, 'title' | 'date' | 'start' | 'end' | 'weekly' | 'until' | 'courseId' | 'note' | 'leave'>
 export async function saveEvent(id: string | null, p: EventEdit, now = Date.now()) {
   const title = tidy(p.title); if (!title) return
-  await vetted([title, p.note], () => change(id ? 'Changed' : 'In the calendar', async (w) => { const had = id ? await db.events.get(id) : undefined; await w.put('events', { ...p, title, note: p.note.trim().slice(0, 2000), end: p.start ? p.end : null, until: p.weekly ? p.until : null, id: had?.id ?? uid(), createdAt: had?.createdAt ?? now, updatedAt: now }) }))
+  await vetted([title, p.note], () => change(id ? 'Changed' : 'In the calendar', async (w) => { const had = id ? await db.events.get(id) : undefined; const { leave, ...rest } = p; await w.put('events', { ...rest, title, note: p.note.trim().slice(0, 2000), end: p.start ? p.end : null, ...(p.start && leave && { leave }), until: p.weekly ? p.until : null, id: had?.id ?? uid(), createdAt: had?.createdAt ?? now, updatedAt: now }) }))
 }
 export const removeEvent = (id: string) => change('Removed from the calendar', (w) => w.remove('events', id))
 
@@ -421,7 +422,7 @@ const made = (kind: string, p: ItemEdit, now: number, page?: string): Item => ({
 export async function newItem(kind: string, p: ItemEdit, linkTo: string | null = null, now = Date.now(), page?: string): Promise<Item | null> {
   const k = kindById(kind), i = made(kind, p, now, page); if (!k || (!i.title && !i.body)) return null
   if (linkTo) i.links = [linkTo]
-  return vetted(typed(p), () => change(`${k.one} saved`, async (w) => { await w.put('items', i); await openPage(w, pageOf(i), now); return i }), true)
+  return vetted(typed(p), () => change(`${k.one} saved`, async (w) => { await w.put('items', i); if (!k.screen) await openPage(w, pageOf(i), now); return i }), true)
 }
 /** Saves while the person writes, so there is no toast. */
 export const editItem = (id: string, p: ItemEdit, now = Date.now()) => vetted(typed(p), () => change(null, async (w) => w.put('items', { ...(await item(id)), ...shaped(p), updatedAt: now })), true)
@@ -482,5 +483,18 @@ export const sortInto = (id: string, kind: TaskKind, areaId: string | null, now 
   await w.put('tasks', { ...(await task(id)), kind, areaId, sorted: true, updatedAt: now }); if (areaId) await openPage(w, areaId, now)
   return areaId ? (await db.modules.get(areaId))?.name ?? moduleById(areaId)!.name : 'My Life'
 })
+/** An idea becomes something to do, or a project. The idea itself goes to the Archive then, so its words are never lost. */
+export const ideaTo = (id: string, to: 'task' | 'project', now = Date.now()) => change((where: string) => where, async (w) => {
+  const t = await task(id); if (to === 'task') { await w.put('tasks', { ...t, kind: 'task', sorted: t.areaId ? t.sorted : false, updatedAt: now }); return t.areaId ? 'Now a task' : 'Now a task, in your Inbox' }
+  const p = made('project', { title: t.title, body: t.note }, now, t.areaId ?? undefined); await w.put('items', p); await openPage(w, pageOf(p), now); await w.put('tasks', { ...t, status: 'dropped', anchorDate: null, updatedAt: now })
+  return `Now a project in ${(await db.modules.get(pageOf(p)))?.name ?? moduleById(pageOf(p))!.name}`
+})
+/** One answer in "How I work best". An empty answer is taken away. */
+export const saveManual = (id: string, ask: string, body: string, now = Date.now()) => vetted([body], () => change(null, async (w) => {
+  const key = manualId(id), had = await db.items.get(key); if (!body.trim()) { if (had) await w.remove('items', key); return }
+  await w.put('items', had ? { ...had, body: body.trim().slice(0, 4000), updatedAt: now } : { ...made('howto', { title: ask, body: body.trim().slice(0, 4000) }, now), id: key })
+}), true)
+export const hideWaiting = (id: string, now = Date.now()) => change('Hidden for today', async (w) => { const d = await day(ymd(now)); await w.put('days', { ...d, waitOff: [...(d.waitOff ?? []), id] }) })
+export const setWaiting = (waiting: boolean) => change(null, async (w) => w.put('prefs', { ...(await prefs()), waiting }))
 /** Old things nobody has touched, out of the Inbox in one go. Anything with a day, or on today, stays. */
 export const archiveOld = (ids: string[], now = Date.now()) => change((n: number) => `Archived ${n === 1 ? '1 thing' : `${n} things`}`, async (w) => { let n = 0; for (const id of ids) { const t = await task(id); if (t.status !== 'open' || t.due || t.anchorDate || t.repeat) continue; await w.put('tasks', { ...t, status: 'dropped', updatedAt: now }); n++ } return n })

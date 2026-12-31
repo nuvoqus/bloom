@@ -21,13 +21,11 @@ import { StudyBlock, StudySpace } from './Study.tsx'
 const LOOKED_UP = ['paper', 'claim', 'reading', 'portfolio']
 /** Spaces that are one kind of thing. Tabs would only be in the way. */
 const PLAIN = ['journal', 'people', 'papers', 'dreams']
-/** Waiting for their own screens. */
-const LATER = ['habit', 'joy']
 const longDay = (d: string) => fromYmd(d).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' })
 type Part = 'own' | 'next' | 'projects' | 'notes'
 
 function shelvesOf(page: string): { projects: KindDef[]; notes: KindDef[] } {
-  const own = kindsOn(page).filter((k) => !LATER.includes(k.id)), work = own.filter((k) => k.states && !LOOKED_UP.includes(k.id)), look = own.filter((k) => !work.includes(k)), add = (l: KindDef[], id: string) => (l.some((k) => k.id === id) ? l : [...l, kindById(id)!])
+  const own = kindsOn(page).filter((k) => !k.screen), work = own.filter((k) => k.states && !LOOKED_UP.includes(k.id)), look = own.filter((k) => !work.includes(k)), add = (l: KindDef[], id: string) => (l.some((k) => k.id === id) ? l : [...l, kindById(id)!])
   return { projects: page === 'study' || page === 'research' || page === 'garden' ? work : add(work, 'project'), notes: add(look, 'note') }
 }
 
@@ -49,7 +47,7 @@ export function SpacePage({ id }: { id: string }) {
 
 /** What to do here, soonest first, and what was touched last. */
 function Next({ id, name }: { id: string; name: string }) {
-  const { snap, today } = useBloom(), mine = snap.items.filter((i) => pageOf(i) === id && !LATER.includes(i.kind))
+  const { snap, today } = useBloom(), mine = snap.items.filter((i) => pageOf(i) === id && !kindById(i.kind)?.screen)
   const dated = mine.map((i) => ({ i, d: calls(i, today) })).filter((x) => x.d).sort((a, b) => a.d!.localeCompare(b.d!)).slice(0, 4).map((x) => x.i), last = mine.filter((i) => !dated.includes(i)).sort((a, b) => b.updatedAt - a.updatedAt).slice(0, 3)
   return (
     <>

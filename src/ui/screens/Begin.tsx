@@ -91,8 +91,9 @@ export function Rest() {
         {live && <p className="-mt-3 text-center text-soft">Your timer waits for you.</p>}
         <div role="group" aria-label="Length of the rest" className="grid grid-cols-3 gap-2.5">{[5, 10, 20].map((n) => <button key={n} className="btn btn-soft min-h-14" onClick={() => rest(n)}>{n} min</button>)}</div>
         <button className="btn btn-soft" onClick={() => rest(null)}>No clock, just rest</button>
+        <button className="btn btn-soft" onClick={() => go('life', 'joys')}>Something small and nice</button>
       </> : <>
-        <div className="text-center" role="status"><h2 className="text-[25px]">{over ? 'Whenever you’re ready' : r.until ? `Resting until ${clock(r.until)}` : 'Resting'}</h2><p className="mt-1 text-soft">{over ? 'No hurry. Your place is kept.' : gentle[Math.floor(r.from / 1000) % gentle.length]}</p></div>
+        <div className="text-center" role="status"><h2 className="text-[25px]">{over ? 'Whenever you’re ready' : r.what ? r.what : r.until ? `Resting until ${clock(r.until)}` : 'Resting'}</h2><p className="mt-1 text-soft">{over ? 'No hurry. Your place is kept.' : r.what ? (r.until ? `Until ${clock(r.until)}. ${live ? 'Your timer waits.' : 'Nothing else to do.'}` : 'No clock.') : gentle[Math.floor(r.from / 1000) % gentle.length]}</p></div>
         <button className="btn btn-go min-h-14" onClick={back}>{t ? 'Back to it' : 'I’m back'}</button>
         <button className="btn btn-soft" onClick={() => rest(r.until && !over ? Math.ceil((r.until - now) / 60_000) + 5 : 5)}>{r.until ? '5 more minutes' : 'Set 5 minutes'}</button>
       </>}

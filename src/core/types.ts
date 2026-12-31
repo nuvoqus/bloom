@@ -87,7 +87,7 @@ export interface Assessment {
   brief: string; rubric: Requirement[]; status: TaskStatus; createdAt: number; updatedAt: number; completedAt: number | null
 }
 /** Something at a set day. weekly repeats it on the same weekday, up to and including `until`. */
-export interface EventRow { id: string; title: string; date: string; start: string | null; end: string | null; weekly: boolean; until: string | null; courseId: string | null; note: string; createdAt: number; updatedAt: number }
+export interface EventRow { id: string; title: string; date: string; start: string | null; end: string | null; weekly: boolean; until: string | null; courseId: string | null; note: string; /** Minutes to get ready and get there. */ leave?: number | null; createdAt: number; updatedAt: number }
 
 /** id is the local date. */
 export interface Day {
@@ -98,6 +98,8 @@ export interface Day {
   body: Energy | null
   /** How many things the person decided today has room for. null = use the suggestion. */
   room: number | null
+  /** Booked things whose waiting card was put away for the day. */
+  waitOff?: string[]
   /** The person passed on today's check-in, so Today stops asking. */
   skipped: boolean
   budgetMinutes: number | null
@@ -134,7 +136,7 @@ export interface Session {
 }
 export type How = 'all' | 'part' | 'some'
 /** A rest under way. until = null means no set length. */
-export interface RestNow { from: number; until: number | null }
+export interface RestNow { from: number; until: number | null; /** The little joy chosen for it. */ what?: string }
 
 /** The "Still there?" question. every = minutes into a long timer, 0 = only when a timer ends. nightQuiet = no sound from 22:00 to 7:00. */
 export interface StillPrefs { on: boolean; every: number; sound: boolean; nightQuiet: boolean }
@@ -196,6 +198,8 @@ export interface Prefs {
   timerByHand: boolean
   nowTaskId: string | null
   rest: RestNow | null
+  /** The card before something booked. Shown unless this is false. */
+  waiting?: boolean
   /** Blocks that always show on Today. */
   pins: BlockId[]
   /** A saved layout that no rule may change, or null. */
@@ -206,7 +210,7 @@ export interface Prefs {
   /** How often Bloom may offer a change. */
   offers: 'off' | 'seldom' | 'normal'
   /** Looks are separate from how Bloom works. */
-  theme: 'cream' | 'lilac' | 'blossom' | 'mint' | 'sky'
+  theme: 'cream' | 'lilac' | 'blossom' | 'mint' | 'sky' | 'quiet'
   mode: 'auto' | 'light' | 'dark'
   calm: boolean
   letters: 'clear' | 'airy' | 'story'

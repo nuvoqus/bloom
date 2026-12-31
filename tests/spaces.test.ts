@@ -65,6 +65,6 @@ describe('spaces', () => {
 })
 
 it('a backup from 0.8 still restores: tasks without the new fields get them', async () => {
-  const file = { app: 'bloom', version: 5, exportedAt: '', tasks: [{ id: 'x', title: 'From before', status: 'open', minutes: 15, createdAt: NOW, updatedAt: NOW, steps: ['b'], step: 'a', did: [] }], modules: [{ id: 'study', size: 'simple', changedAt: NOW }] }
+  const file = { app: 'bloom', version: 4, exportedAt: '', tasks: [{ id: 'x', title: 'From before', status: 'open', minutes: 15, createdAt: NOW, updatedAt: NOW, steps: ['b'], step: 'a', did: [] }], modules: [{ id: 'study', size: 'simple', changedAt: NOW }] }
   await importAll(JSON.stringify(file)); expect(await get('x')).toMatchObject({ title: 'From before', step: 'a', steps: ['b'], itemId: null, repeat: null, wakes: null, after: null, star: false }); expect(await names()).toContain('Learning')
 })

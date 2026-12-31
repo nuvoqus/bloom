@@ -24,6 +24,7 @@ import { PlanSheet } from './screens/Deck.tsx'
 import { Reset } from './screens/Reset.tsx'
 import { PickSheet, CaptureSheet, StuckSheet, SupportSheet, TaskSheet, Welcome } from './screens/Sheets.tsx'
 import { Settings } from './screens/Settings.tsx'
+import { GearChime } from './screens/Tools.tsx'
 import { Still } from './screens/Still.tsx'
 import { AdjustSheet, Today } from './screens/Today.tsx'
 import { Began, Rest, Step } from './screens/Begin.tsx'
@@ -78,6 +79,7 @@ export function App() {
       {sheet?.kind === 'assessment' && (sheet.id ? <AssessmentSheet key={sheet.id} id={sheet.id} /> : <NewAssessmentSheet courseId={sheet.courseId} />)}{sheet?.kind === 'course' && <CourseSheet key={sheet.id} id={sheet.id} />}{sheet?.kind === 'event' && <EventSheet key={sheet.id} id={sheet.id} date={sheet.date} courseId={sheet.courseId} />}{sheet?.kind === 'search' && <SearchSheet />}{sheet?.kind === 'plan' && <PlanSheet />}{sheet?.kind === 'item' && <ItemSheet key={sheet.id} id={sheet.id} />}{sheet?.kind === 'cards' && <CardsSheet topic={sheet.topic} />}{sheet?.kind === 'spend' && <SpendSheet key={sheet.id} id={sheet.id} />}
       {help && <SupportSheet own={help.own} onClose={() => setHelp(null)} onOther={() => { const r = help.retry; setHelp(null); r() }} />}
       {!sheet && !help && <Still />}
+      <GearChime />
       {!sheet && <Toast />}
     </BloomContext>
   )
