@@ -25,6 +25,10 @@
 :root[data-theme='blossom'] { --bg: #fdf0f4; --rest: #fae3eb; --disc-off: #f9e2ea; }
 :root[data-theme='mint'] { --bg: #f1f7ee; --rest: #e3efde; --disc-off: #dfeddb; --main: #cfe5c8; --disc: #7ea672; }
 :root[data-theme='sky'] { --bg: #eff5fb; --rest: #e0eaf6; --disc-off: #dce8f5; --main: #c9ddf3; --disc: #6f97c4; }
+/* Quiet: greys, no pictures, nothing that moves. Only the look changes. */
+:root[data-theme='quiet'] { --bg: #f6f5f7; --rest: #eceaf0; --hair: #dcd8e2; --line: #8a8496; --ink: #37333f; --soft: #5e586a; --accent: #57506a; --main: #dcd8e6; --on-main: #37333f; --deep: #dcd8e6; --on-deep: #37333f; --sun: #e8e5ec; --disc: #8b84a0; --disc-off: #e4e1ea; --peach: #eceaf0; --pink: #eceaf0; --butter: #eceaf0; --mint: #eceaf0; --sky: #eceaf0; --lilac: #e6e3ec; --lav: #e6e3ec; }
+:root[data-theme='quiet'] .decor { display: none; }
+:root[data-theme='quiet'] *, :root[data-theme='quiet'] *::before, :root[data-theme='quiet'] *::after { animation: none !important; transition: none !important; }
 @media (prefers-color-scheme: dark) {
 :root:not([data-mode='light']) {
     --bg: #2b2438; --card: #3a3149; --ink: #f6f0fb; --soft: #cfc3df; --line: #a696c0; --hair: #51456a; --rest: #342b43; --rail: #362d45;
@@ -34,6 +38,7 @@
 :root[data-theme='blossom']:not([data-mode='light']) { --bg: #33252d; --card: #44333d; --rest: #3c2c35; --disc-off: #523c48; }
 :root[data-theme='mint']:not([data-mode='light']) { --bg: #26312c; --card: #33413a; --rest: #2d3a34; --disc-off: #3d4f46; }
 :root[data-theme='sky']:not([data-mode='light']) { --bg: #252d3b; --card: #323c4e; --rest: #2c3546; --disc-off: #3b475c; }
+:root[data-theme='quiet']:not([data-mode='light']) { --bg: #26252b; --card: #323138; --ink: #ecebf0; --soft: #c0bdc9; --line: #96929f; --hair: #45434d; --rest: #2e2d34; --rail: #2e2d34; --main: #cfcbd9; --on-main: #2b2931; --accent: #cfcbd9; --deep: #cfcbd9; --on-deep: #2b2931; --sun: #45434d; --disc: #aaa5b8; --disc-off: #403e48; --peach: #3b3942; --pink: #3b3942; --butter: #3b3942; --mint: #3b3942; --sky: #3b3942; --lilac: #403e48; --lav: #403e48; }
 }
 :root[data-mode='dark'] {
     --bg: #2b2438; --card: #3a3149; --ink: #f6f0fb; --soft: #cfc3df; --line: #a696c0; --hair: #51456a; --rest: #342b43; --rail: #362d45;
@@ -43,6 +48,7 @@
 :root[data-theme='blossom'][data-mode='dark'] { --bg: #33252d; --card: #44333d; --rest: #3c2c35; --disc-off: #523c48; }
 :root[data-theme='mint'][data-mode='dark'] { --bg: #26312c; --card: #33413a; --rest: #2d3a34; --disc-off: #3d4f46; }
 :root[data-theme='sky'][data-mode='dark'] { --bg: #252d3b; --card: #323c4e; --rest: #2c3546; --disc-off: #3b475c; }
+:root[data-theme='quiet'][data-mode='dark'] { --bg: #26252b; --card: #323138; --ink: #ecebf0; --soft: #c0bdc9; --line: #96929f; --hair: #45434d; --rest: #2e2d34; --rail: #2e2d34; --main: #cfcbd9; --on-main: #2b2931; --accent: #cfcbd9; --deep: #cfcbd9; --on-deep: #2b2931; --sun: #45434d; --disc: #aaa5b8; --disc-off: #403e48; --peach: #3b3942; --pink: #3b3942; --butter: #3b3942; --mint: #3b3942; --sky: #3b3942; --lilac: #403e48; --lav: #403e48; }
 :root[data-mode='light'] { color-scheme: light; }
 :root[data-mode='dark'] { color-scheme: dark; }
 :root[data-calm='true'] .decor { display: none; }

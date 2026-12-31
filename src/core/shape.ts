@@ -3,6 +3,7 @@
 import type { Day, Session, Snapshot, Task } from './types.ts'
 import { DAY, daysBetween, ymd } from './dates.ts'
 import { pageOf } from './items.ts'
+import { kindById } from './kinds.ts'
 import { MODULES, type ModuleDef, isPage } from './modules.ts'
 import { compose, type Workspace } from './compose.ts'
 import { blankDay, energyOf, liveSession } from './day.ts'
@@ -36,7 +37,7 @@ const journalling = (s: Snapshot, now: number) => s.meds.some((m) => !m.stoppedO
 const counting = (s: Snapshot) => s.accounts.some((a) => !a.closed) || s.bills.some((b) => !b.ended)
 const holds = (tasks: Task[], id: string) => tasks.some((t) => t.areaId === id && t.status === 'open')
 /** Whatever a space holds keeps it in place, so nothing is ever tucked away with things inside. */
-const keeps = (s: Snapshot, id: string) => s.items.some((i) => pageOf(i) === id) || (id === 'study' && s.cards.length > 0)
+const keeps = (s: Snapshot, id: string) => s.items.some((i) => pageOf(i) === id && !kindById(i.kind)!.screen) || (id === 'study' && s.cards.length > 0)
 
 export function patterns(s: Snapshot, now: number): Offer[] {
   const out: Offer[] = [], today = ymd(now)

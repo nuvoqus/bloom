@@ -14,6 +14,7 @@ import { isPage } from '../../core/modules.ts'
 import { isDo, kept, unsorted } from '../../core/guess.ts'
 import { over, pageOf } from '../../core/items.ts'
 import { Kept, KIND_NAMES, Sort } from './Sort.tsx'
+import { Greenhouse, HabitGarden, Joys, Manual } from './Tools.tsx'
 import { SpacePage } from './SpacePage.tsx'
 
 export function TaskRow({ t, side }: { t: Task; side?: string }) {
@@ -37,11 +38,15 @@ export function PageTile({ m, about, onClick }: { m: ModuleDef; about?: string; 
 }
 /** Every part of life in one place: what is not sorted yet, then a space for each part. */
 export function Life() {
-  const { snap, shape, today, part, open, go } = useBloom(), d = useDevice(), waiting = unsorted(snap.tasks).length, loose = kept(snap.tasks).length, shelf = snap.tasks.filter(shelved).length
+  const { snap, shape, today, part, open, go } = useBloom(), d = useDevice(), waiting = unsorted(snap.tasks).length, loose = kept(snap.tasks).length, habits = snap.items.filter((i) => i.kind === 'habit' && i.state === 'on').length, ideas = snap.tasks.filter((t) => t.status === 'open' && t.kind === 'idea').length, shelf = snap.tasks.filter(shelved).length
   if (part === 'inbox') return <Inbox />
   if (part === 'archive') return <Archive />
   if (part === 'sort') return <Sort />
   if (part === 'kept') return <Kept />
+  if (part === 'habits') return <HabitGarden />
+  if (part === 'joys') return <Joys />
+  if (part === 'ideas') return <Greenhouse />
+  if (part === 'manual') return <Manual />
   if (isPage(part)) return <SpacePage key={part} id={part} />
   const about = (m: ModuleDef) => {
     const here = snap.tasks.filter((t) => t.status === 'open' && t.areaId === m.id && !t.assessmentId && isDo(t)), going = snap.items.filter((i) => i.kind === 'project' && pageOf(i) === m.id && !over(i)).length, due = m.id === 'study' ? snap.assessments.filter((a) => a.status === 'open' && a.due).sort((a, b) => a.due!.localeCompare(b.due!))[0] : undefined
@@ -52,9 +57,9 @@ export function Life() {
       <Top title="My Life" gear />
       {!d.knowsSettings && snap.tasks.some((t) => t.createdAt < MOVED) && <p className="flex items-center justify-between gap-2 rounded-[18px] bg-rest py-2 pr-2 pl-4"><span>“How Bloom fits you” is now Settings, the wheel at the top. Spaces and your Inbox live here.</span><button className="btn-text flex-none" onClick={() => setDevice({ knowsSettings: true })}>Got it</button></p>}
       <a href="#life/inbox" className="card flex min-h-14 items-center gap-3 py-2"><span className="text-accent"><Icon name="box" size={24} /></span><span className="min-w-0 flex-1 font-extrabold">Inbox</span><span className="text-[15px] text-soft">{waiting ? `${waiting} to sort, no rush` : 'Empty'}</span><Icon name="next" size={20} /></a>
-      <section aria-labelledby="pages"><h2 id="pages" className="sr-only">Your spaces</h2><div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">{shape.pages.filter((m) => m.id !== 'journal').map((m) => <PageTile key={m.id} m={m} about={about(m)} onClick={() => open({ kind: 'page', id: m.id })} />)}</div></section>
+      <section aria-labelledby="pages"><h2 id="pages" className="sr-only">Your spaces</h2><div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">{shape.pages.filter((m) => m.id !== 'journal').map((m) => <PageTile key={m.id} m={m} about={about(m)} onClick={() => open({ kind: 'page', id: m.id })} />)}{habits > 0 && <button onClick={() => go('life', 'habits')} className="flex min-h-[92px] flex-col items-start justify-center gap-0.5 rounded-[18px] px-3.5 py-2.5 text-left" style={{ background: 'var(--mint)' }}><Icon name="sprout" size={24} /><span className="font-title text-[17px]">Habits</span><span className="text-[15px]">{habits === 1 ? '1 plant' : `${habits} plants`}</span></button>}</div></section>
       <section aria-labelledby="more"><h2 id="more" className="text-xl">More for you</h2><ul className="card mt-2 divide-y divide-hair py-1">
-        <More icon="pencil" name="Journal" href="#life/journal" />{loose > 0 && <More icon="bulb" name="Thoughts and ideas" side={String(loose)} href="#life/kept" />}{shelf > 0 && <More icon="box" name="Archive" side={String(shelf)} href="#life/archive" />}</ul></section>
+        <More icon="pencil" name="Journal" href="#life/journal" />{!habits && <More icon="sprout" name="Habit garden" href="#life/habits" />}<More icon="bulb" name="Idea greenhouse" side={ideas ? String(ideas) : undefined} href="#life/ideas" /><More icon="star" name="Little joys" href="#life/joys" /><More icon="heart" name="How I work best" href="#life/manual" />{loose > 0 && <More icon="wind" name="Kept thoughts" side={String(loose)} href="#life/kept" />}{shelf > 0 && <More icon="box" name="Archive" side={String(shelf)} href="#life/archive" />}</ul></section>
       <button className="btn btn-soft" onClick={() => go('settings', 'spaces')}>Add a space</button>
       <VoiceNotes />
     </>

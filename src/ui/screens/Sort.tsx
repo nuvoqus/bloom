@@ -46,5 +46,5 @@ function One({ t, onLeave }: { t: Task; onLeave: () => void }) {
 /** Sorted, and kept without a space. */
 export function Kept() {
   const { snap } = useBloom(), list = kept(snap.tasks)
-  return <><TopBack title="Thoughts and ideas" to="life" label="My Life" />{list.length ? <TaskList name="thoughts" list={list} side={(t) => KIND_NAMES[t.kind ?? 'task']} /> : <p className="text-center text-soft">Nothing here yet. Thoughts you keep without a space land here.</p>}</>
+  return <><TopBack title="Kept thoughts" to="life" label="My Life" />{list.length ? <TaskList name="thoughts" list={list} side={(t) => KIND_NAMES[t.kind ?? 'task']} /> : <p className="text-center text-soft">Nothing here yet. Thoughts you keep without a space land here.</p>}</>
 }

@@ -89,7 +89,7 @@ export function Calendar() {
 
 export function EventSheet({ id, date, courseId }: { id: string | null; date?: string; courseId?: string }) {
   const { snap, today, open } = useBloom(), e = snap.events.find((x) => x.id === id)
-  const [f, set] = useState<act.EventEdit>(() => (e ? { title: e.title, date: e.date, start: e.start, end: e.end, weekly: e.weekly, until: e.until, courseId: e.courseId, note: e.note } : { title: '', date: date ?? today, start: null, end: null, weekly: !!courseId, until: null, courseId: courseId ?? null, note: '' }))
+  const [f, set] = useState<act.EventEdit>(() => (e ? { title: e.title, date: e.date, start: e.start, end: e.end, weekly: e.weekly, until: e.until, courseId: e.courseId, note: e.note, leave: e.leave ?? null } : { title: '', date: date ?? today, start: null, end: null, weekly: !!courseId, until: null, courseId: courseId ?? null, note: '', leave: null }))
   const bad = !!f.start && !!f.end && f.end <= f.start
   const field = (label: string, el: React.ReactNode) => <label className="flex min-w-0 flex-col gap-1.5"><span className="font-title text-lg">{label}</span>{el}</label>
   return (
@@ -99,6 +99,7 @@ export function EventSheet({ id, date, courseId }: { id: string | null; date?: s
         {field('Which day?', <input type="date" required className="field" value={f.date} onChange={(x) => set({ ...f, date: x.target.value })} />)}
         <div className="grid grid-cols-2 gap-3">{field('From', <input type="time" className="field" value={f.start ?? ''} onChange={(x) => set({ ...f, start: x.target.value || null })} />)}{field('To', <input type="time" className="field" value={f.end ?? ''} disabled={!f.start} onChange={(x) => set({ ...f, end: x.target.value || null })} />)}</div>
         {bad && <p role="alert">The end is before the start.</p>}
+        {f.start && field('Time to get ready and get there', <select className="field" value={f.leave ?? 0} onChange={(x) => set({ ...f, leave: Number(x.target.value) || null })}>{[...new Set([0, 10, 15, 20, 30, 45, 60, 90, 120, f.leave ?? 0])].sort((a, b) => a - b).map((n) => <option key={n} value={n}>{n ? minutes(n) : 'None'}</option>)}</select>)}
         <Choice label="How often?" value={f.weekly ? 'weekly' : 'once'} options={[{ value: 'once', label: 'Once' }, { value: 'weekly', label: 'Every week' }]} onPick={(v) => set({ ...f, weekly: v === 'weekly' })} />
         {f.weekly && field('Until, if you know', <input type="date" className="field" min={f.date} value={f.until ?? ''} onChange={(x) => set({ ...f, until: x.target.value || null })} />)}
         {snap.courses.length > 0 && field('For a module?', <select className="field" value={f.courseId ?? ''} onChange={(x) => set({ ...f, courseId: x.target.value || null })}><option value="">No</option>{snap.courses.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select>)}

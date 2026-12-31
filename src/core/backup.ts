@@ -50,7 +50,7 @@ function readAssessment(r: Raw, now: number): Assessment | null {
 }
 function readEvent(r: Raw, now: number): EventRow | null {
   const id = text(r.id, 120), title = text(r.title, 200).trim(); if (!id || !title || !isYmd(r.date)) return null
-  return { id, title, date: r.date, start: isHm(r.start) ? r.start : null, end: isHm(r.end) ? r.end : null, weekly: r.weekly === true, until: isYmd(r.until) ? r.until : null, courseId: text(r.courseId, 120) || null, note: text(r.note, 2000), ...stamps(r, now) }
+  return { id, title, date: r.date, start: isHm(r.start) ? r.start : null, end: isHm(r.end) ? r.end : null, weekly: r.weekly === true, until: isYmd(r.until) ? r.until : null, courseId: text(r.courseId, 120) || null, note: text(r.note, 2000), ...(typeof r.leave === 'number' && r.leave >= 0 && r.leave <= 600 && { leave: Math.round(r.leave) }), ...stamps(r, now) }
 }
 const AREAS: Raw = { study: 'study', work: 'work', home: 'home', wellbeing: 'me' }
 /** FirstStep keeps more than Bloom does so far. Open tasks come across; nothing in FirstStep changes. */
@@ -59,11 +59,12 @@ const fromFirstStep = (r: Raw): Raw => ({ ...r, id: `fs-${text(r.id, 110)}`, are
 /** On a new device, a Bloom backup also brings your look and layout. */
 function readPrefs(r: Raw): Partial<Prefs> {
   const one = <T extends string>(v: unknown, of: readonly T[]) => of.find((x) => x === v), out: Partial<Prefs> = {}
-  const theme = one(r.theme, ['cream', 'lilac', 'blossom', 'mint', 'sky']), mode = one(r.mode, ['auto', 'light', 'dark']), view = one(r.anchorView, ['auto', 'cards', 'single', 'clock']), study = one(r.studyView, ['auto', 'cards', 'single', 'timeline']), offers = one(r.offers, ['off', 'seldom', 'normal'])
+  const theme = one(r.theme, ['cream', 'lilac', 'blossom', 'mint', 'sky', 'quiet']), mode = one(r.mode, ['auto', 'light', 'dark']), view = one(r.anchorView, ['auto', 'cards', 'single', 'clock']), study = one(r.studyView, ['auto', 'cards', 'single', 'timeline']), offers = one(r.offers, ['off', 'seldom', 'normal'])
   const letters = one(r.letters, ['clear', 'airy', 'story']), size = one(r.size, ['normal', 'large']); if (letters) out.letters = letters; if (size) out.size = size
   if (theme) out.theme = theme; if (mode) out.mode = mode; if (view) out.anchorView = view; if (offers) out.offers = offers
   if (study) out.studyView = study
   if (typeof r.calm === 'boolean') out.calm = r.calm
+  if (r.waiting === false) out.waiting = false
   if (isObj(r.still)) { const q = r.still, every = Number(q.every); out.still = { on: q.on !== false, every: (EVERY as readonly number[]).includes(every) ? every : 25, sound: q.sound !== false, nightQuiet: q.nightQuiet === true } }
   if (typeof r.timerMin === 'number' && Number.isFinite(r.timerMin)) { out.timerMin = timerLength(r.timerMin); out.timerByHand = r.timerByHand === true }
   if (isObj(r.health)) out.health = { symptoms: texts(30, 40)(r.health.symptoms) as string[], track: texts(10, 20)(r.health.track) as string[], lighter: r.health.lighter === true, hushed: texts(200, 60)(r.health.hushed) as string[] }
