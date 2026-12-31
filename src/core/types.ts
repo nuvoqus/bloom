@@ -87,7 +87,7 @@ export interface Assessment {
   brief: string; rubric: Requirement[]; status: TaskStatus; createdAt: number; updatedAt: number; completedAt: number | null
 }
 /** Something at a set day. weekly repeats it on the same weekday, up to and including `until`. */
-export interface EventRow { id: string; title: string; date: string; start: string | null; end: string | null; weekly: boolean; until: string | null; courseId: string | null; note: string; /** Minutes to get ready and get there. */ leave?: number | null; createdAt: number; updatedAt: number }
+export interface EventRow { id: string; title: string; date: string; start: string | null; end: string | null; weekly: boolean; until: string | null; courseId: string | null; note: string; /** Minutes to get ready and get there. */ leave?: number | null; createdAt: number; updatedAt: number; /** Never saved: put on while showing. Set when it lives in the person's other calendar. */ out?: { where: string; link: string | null }; /** Never saved: weeks that were moved or cancelled in the other calendar. */ not?: string[] }
 
 /** id is the local date. */
 export interface Day {

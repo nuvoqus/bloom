@@ -1,11 +1,13 @@
 'use client'
 import { useState } from 'react'
+import type { EventRow } from '../../core/types.ts'
+import { brandName, CalendarError } from '../../calendar/types.ts'
 import * as act from '../../core/actions.ts'
 import { addDays, addMonth, fromYmd, ymd } from '../../core/dates.ts'
 import { dueText } from '../../core/day.ts'
 import { kindById } from '../../core/kinds.ts'
 import { find, itemsOn, type Item } from '../../core/study.ts'
-import { minutes, run, useBloom, type Sheet } from '../ctx.tsx'
+import { minutes, run, useBloom, useDevice, type Sheet } from '../ctx.tsx'
 import { Choice, Dialog } from '../parts.tsx'
 import { Icon } from '../art.tsx'
 import { Top } from '../Top.tsx'
@@ -43,7 +45,7 @@ function WeekItem({ i }: { i: Item }) {
   return <li><button className="flex min-h-12 w-full flex-col justify-center rounded-[14px] px-3 py-1.5 text-left" style={{ background: `var(--${tint[i.kind]})` }} onClick={() => open(target(i))}><span className="break-words">{i.title}</span><span className="text-[15px]">{says(i)}</span></button></li>
 }
 export function Calendar() {
-  const { snap, today, open } = useBloom(), [day, setDay] = useState(today), view = snap.prefs.calendarView, d = fromYmd(day)
+  const cal = useDevice().calendar, { snap, today, open } = useBloom(), [day, setDay] = useState(today), view = snap.prefs.calendarView, d = fromYmd(day)
   const monday = (x: string) => addDays(x, -((fromYmd(x).getDay() + 6) % 7)), first = ymd(new Date(d.getFullYear(), d.getMonth(), 1, 12)), last = ymd(new Date(d.getFullYear(), d.getMonth() + 1, 0, 12))
   const week = Array.from({ length: 7 }, (_, i) => addDays(monday(day), i)), before = week.includes(today) ? week.filter((x) => x < today) : [], grid: string[] = []
   for (let x = monday(first); x <= last || grid.length % 7; x = addDays(x, 1)) grid.push(x)
@@ -82,13 +84,30 @@ export function Calendar() {
         <div>{oneDay(day, fromYmd(day).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' }))}</div>
       </div>}
       <PlanAhead />
+      {cal?.trouble && !['offline', 'busy', 'down'].includes(cal.trouble) && <p role="status">{new CalendarError(cal.trouble).message} <a className="underline" href="#settings/calendar">Open calendar settings</a></p>}
       <p className="text-[15px] text-soft">Planned steps are only a plan. Moving or missing one is fine.</p>
     </>
   )
 }
 
-export function EventSheet({ id, date, courseId }: { id: string | null; date?: string; courseId?: string }) {
-  const { snap, today, open } = useBloom(), e = snap.events.find((x) => x.id === id)
+/** Something from the person's other calendar. It is changed there, so Bloom can never spoil it. */
+function OutSheet({ e }: { e: EventRow }) {
+  const { open } = useBloom(), cal = useDevice().calendar, name = cal ? brandName(cal.brand) : 'your calendar'
+  return (
+    <Dialog title={e.title} onClose={() => open(null)}>
+      <p>{fromYmd(e.date).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })}{e.start ? `, ${at(e.start)}${e.end ? ` to ${at(e.end)}` : ''}` : ', all day'}</p>
+      {e.out!.where && <p className="break-words">{e.out!.where}</p>}{e.note && <p className="break-words whitespace-pre-wrap">{e.note}</p>}
+      <p className="text-[15px] text-soft">From {name}. Change it there and it changes here.</p>
+      {e.out!.link && <a className="btn btn-soft self-start" href={e.out!.link} target="_blank" rel="noreferrer">Open in {name}</a>}
+    </Dialog>
+  )
+}
+export function EventSheet(p: { id: string | null; date?: string; courseId?: string }) {
+  const { snap } = useBloom(), e = snap.events.find((x) => x.id === p.id)
+  return e?.out ? <OutSheet e={e} /> : <OwnSheet {...p} />
+}
+function OwnSheet({ id, date, courseId }: { id: string | null; date?: string; courseId?: string }) {
+  const { snap, today, open } = useBloom(), cal = useDevice().calendar, e = snap.events.find((x) => x.id === id)
   const [f, set] = useState<act.EventEdit>(() => (e ? { title: e.title, date: e.date, start: e.start, end: e.end, weekly: e.weekly, until: e.until, courseId: e.courseId, note: e.note, leave: e.leave ?? null } : { title: '', date: date ?? today, start: null, end: null, weekly: !!courseId, until: null, courseId: courseId ?? null, note: '', leave: null }))
   const bad = !!f.start && !!f.end && f.end <= f.start
   const field = (label: string, el: React.ReactNode) => <label className="flex min-w-0 flex-col gap-1.5"><span className="font-title text-lg">{label}</span>{el}</label>
@@ -104,6 +123,7 @@ export function EventSheet({ id, date, courseId }: { id: string | null; date?: s
         {f.weekly && field('Until, if you know', <input type="date" className="field" min={f.date} value={f.until ?? ''} onChange={(x) => set({ ...f, until: x.target.value || null })} />)}
         {snap.courses.length > 0 && field('For a module?', <select className="field" value={f.courseId ?? ''} onChange={(x) => set({ ...f, courseId: x.target.value || null })}><option value="">No</option>{snap.courses.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select>)}
         {field('Notes', <textarea className="field" rows={2} maxLength={2000} placeholder="Room, link, what to bring" value={f.note} onChange={(x) => set({ ...f, note: x.target.value })} />)}
+        {cal && <p className="text-[15px] text-soft">Also kept in {brandName(cal.brand)}.</p>}
         {e?.weekly && <p className="text-[15px] text-soft">This changes every week of it.</p>}
         <div className="flex flex-wrap gap-2.5"><button className="btn btn-main">{e ? 'Save' : 'Add it'}</button>{e && <button type="button" className="btn-text" onClick={() => run(act.removeEvent(e.id)).then(() => open(null))}>Remove</button>}</div>
       </form>

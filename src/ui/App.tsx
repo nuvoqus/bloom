@@ -7,10 +7,12 @@ import { daysBetween, ymd } from '../core/dates.ts'
 import type { MusicLink } from '../core/types.ts'
 import { leaveNotice, say } from '../core/change.ts'
 import { learn, ownWords } from '../core/words.ts'
+import { finishCalendar, seen, sync } from '../calendar/link.ts'
+import { together } from '../calendar/plan.ts'
 import { finishLink } from '../music/spotify.ts'
 import { shapeOf } from '../core/shape.ts'
 import { onSupport } from '../safety/index.ts'
-import { BloomContext, useNow, useTab, type Sheet, type Tab } from './ctx.tsx'
+import { BloomContext, useDevice, useNow, useTab, type Sheet, type Tab } from './ctx.tsx'
 import { MusicDock } from './Music.tsx'
 import { SpendSheet } from './screens/Money.tsx'
 import { Toast } from './parts.tsx'
@@ -39,23 +41,34 @@ export function App() {
   const { tab, part, from, go } = useTab(), [sheet, setSheet] = useState<Sheet>(null), [player, listen] = useState<MusicLink | null>(null), [help, setHelp] = useState<{ retry: () => void; own: boolean } | null>(null)
   // A space is a screen of its own, so asking for one goes there.
   const open = useCallback((s: Sheet) => { if (s?.kind === 'page') { setSheet(null); go('life', s.id) } else setSheet(s) }, [go])
-  const live = snap && liveSession(snap.sessions), now = useNow(!!live && live.leftMs === null), today = ymd(now), main = useRef<HTMLElement>(null)
+  const live = snap && liveSession(snap.sessions), now = useNow(!!live && live.leftMs === null), today = ymd(now), main = useRef<HTMLElement>(null), first = useRef<string>(undefined)
   useEffect(() => {
     let gone = false
     init().then((last) => { if (!gone) setBoot((b) => b ?? { last }) }, () => { if (!gone) setBoot('broken') })
-    void finishLink().then((line) => { if (line) { go('now'); say(line) } })
+    // A calendar sign-in and a Spotify one come back to the same address; each knows its own.
+    void finishCalendar().then((line) => { if (line) { go('settings', 'calendar'); say(line); return } return finishLink().then((l) => { if (l) { go('now'); say(l) } }) })
     onSupport((_, retry, own) => setHelp({ retry, own }))
     if ('serviceWorker' in navigator && process.env.NODE_ENV === 'production') void navigator.serviceWorker.register('/sw.js').catch(() => {})
     return () => { gone = true; onSupport(null) }
   }, [])
+  const cal = useDevice().calendar, calId = cal?.id, others = !!cal?.others, readAt = cal?.syncedAt, mark = snap && calId ? `${snap.events.length}:${snap.events.reduce((n, e) => Math.max(n, e.updatedAt), 0)}` : ''
+  // The linked calendar is looked at when Bloom opens or comes back, every ten minutes while open, and a moment after a change here, so Undo still has time.
+  useEffect(() => { if (!mark) return; const t = setTimeout(() => void sync(), first.current === calId ? 6000 : 300); first.current = calId; return () => clearTimeout(t) }, [mark, calId])
+  useEffect(() => {
+    if (!calId) return
+    let last = Date.now(); const back = (e?: Event) => { if (document.visibilityState === 'visible' && (e?.type === 'online' || Date.now() - last > 120_000)) { last = Date.now(); void sync() } }, t = setInterval(back, 600_000)
+    document.addEventListener('visibilitychange', back); window.addEventListener('online', back); return () => { clearInterval(t); document.removeEventListener('visibilitychange', back); window.removeEventListener('online', back) }
+  }, [calId])
   const look = snap?.prefs
   useEffect(() => { if (!look) return; const d = document.documentElement.dataset; d.theme = look.theme; d.mode = look.mode; d.letters = look.letters; d.size = look.size; d.calm = String(look.calm) }, [look])
   useEffect(() => { window.scrollTo(0, 0); leaveNotice() }, [tab, part])
   const value = useMemo(() => {
     if (!snap || !boot || boot === 'broken') return null
+    // Only for showing. What is saved, backed up and learned from stays Bloom's own.
+    const all = calId ? { ...snap, events: together(snap.events, seen(), others) } : snap
     const day = snap.days.find((d) => d.id === today) ?? blankDay(today), list = todayOf(snap.tasks, day, live?.taskId ?? snap.prefs.nowTaskId), nowTask = list.next ?? undefined
-    return { snap, today, now, day, live, list, nowTask, shape: shapeOf(snap, day, now), awayDays: daysBetween(boot.last, today) }
-  }, [snap, boot, today, now, live])
+    return { snap: all, today, now, day, live, list, nowTask, shape: shapeOf(all, day, now), awayDays: daysBetween(boot.last, today) }
+  }, [snap, boot, today, now, live, calId, others, readAt])
 
   const words = useMemo(() => (snap && value?.shape.typing ? learn(ownWords(snap)) : null), [snap, value?.shape.typing])
 

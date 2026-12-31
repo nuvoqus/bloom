@@ -14,6 +14,7 @@ import { moduleById } from './modules.ts'
 import { playerFor } from './music.ts'
 import { spread } from './study.ts'
 import type { Offer } from './shape.ts'
+import { device, setDevice } from './device.ts'
 import { vetted } from '../safety/index.ts'
 
 const uid = () => crypto.randomUUID()
@@ -421,7 +422,11 @@ export async function saveEvent(id: string | null, p: EventEdit, now = Date.now(
   const title = tidy(p.title); if (!title) return
   await vetted([title, p.note], () => change(id ? 'Changed' : 'In the calendar', async (w) => { const had = id ? await db.events.get(id) : undefined; const { leave, ...rest } = p; await w.put('events', { ...rest, title, note: p.note.trim().slice(0, 2000), end: p.start ? p.end : null, ...(p.start && leave && { leave }), until: p.weekly ? p.until : null, id: had?.id ?? uid(), createdAt: had?.createdAt ?? now, updatedAt: now }) }))
 }
-export const removeEvent = (id: string) => change('Removed from the calendar', (w) => w.remove('events', id))
+export async function removeEvent(id: string) {
+  await change('Removed from the calendar', (w) => w.remove('events', id))
+  // Written down, so the linked calendar follows. Undo wins: something that is here again is never removed there.
+  const c = device().calendar; if (c && !c.gone.includes(id)) setDevice({ calendar: { ...c, gone: [...c.gone, id].slice(-300) } })
+}
 
 // ---- the life spaces
 const item = async (id: string): Promise<Item> => { const i = await db.items.get(id); if (!i) throw new Error('That is not here any more.'); return i }
