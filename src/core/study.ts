@@ -87,6 +87,6 @@ export function find(s: Snapshot, words: string) {
     ...s.bills.filter((b) => hit(b.name, b.category)).map((b) => ({ kind: 'page' as const, id: 'money', title: b.name, about: b.kind === 'income' ? 'Income' : 'Bill' })),
     ...s.wishes.filter((w) => hit(w.name, w.why)).map((w) => ({ kind: 'page' as const, id: 'money', title: w.name, about: 'Wishlist' })),
     ...s.entries.filter((e) => !e.gone && !e.review && e.kind !== 'correct' && hit(e.what, e.category)).sort((a, b) => b.date.localeCompare(a.date)).slice(0, 20).map((e) => ({ kind: 'spend' as const, id: e.id, title: e.what || e.category, about: e.date })),
-    ...s.tasks.filter((t) => hit(t.title, t.step ?? '', t.note, t.leftOff)).sort((a, b) => b.updatedAt - a.updatedAt).map((t) => ({ kind: 'task' as const, id: t.id, title: t.title, about: t.status === 'done' ? 'Done' : t.status === 'dropped' ? 'Let go' : t.assessmentId ? 'Step' : 'Task' })),
+    ...s.tasks.filter((t) => hit(t.title, t.step ?? '', t.note, t.leftOff)).sort((a, b) => b.updatedAt - a.updatedAt).map((t) => ({ kind: 'task' as const, id: t.id, title: t.title, about: t.status === 'done' ? 'Done' : t.status === 'dropped' ? 'Archived' : t.withWho ? `With ${t.withWho}` : t.assessmentId ? 'Step' : 'Task' })),
   ].slice(0, 60)
 }

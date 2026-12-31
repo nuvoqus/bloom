@@ -30,7 +30,7 @@ function readTask(r: Raw, now: number): Task | null {
     status: r.status === 'done' || r.status === 'dropped' ? r.status : 'open', minutes: Math.min(480, Math.max(1, num(r.minutes, 15))), due: isYmd(r.due) ? r.due : null, anchorDate: isYmd(r.anchorDate) ? r.anchorDate : null,
     anchoredAt: num(r.anchoredAt, now), createdAt: num(r.createdAt, now), updatedAt: Math.min(now, num(r.updatedAt, 1)), completedAt: typeof r.completedAt === 'number' ? r.completedAt : null,
     assessmentId: text(r.assessmentId, 120) || null, aim: isYmd(r.aim) ? r.aim : null, leftOff: text(r.leftOff, 500), leftAt: typeof r.leftAt === 'number' ? r.leftAt : null,
-    ...(r.kind === undefined ? {} : { kind: (['task', 'thought', 'idea', 'worry', 'note'] as const).find((k) => k === r.kind) ?? null }), ...(r.did === undefined ? {} : { did: texts(100, 200)(r.did) as string[] }), ...(r.steps === undefined ? {} : { steps: texts(40, 200)(r.steps) as string[] }), ...(typeof r.usual === 'number' && Number.isFinite(r.usual) ? { usual: timerLength(r.usual) } : {}),
+    ...(r.kind === undefined ? {} : { kind: (['task', 'thought', 'idea', 'worry', 'note'] as const).find((k) => k === r.kind) ?? null }), ...(r.did === undefined ? {} : { did: texts(100, 200)(r.did) as string[] }), ...(r.steps === undefined ? {} : { steps: texts(40, 200)(r.steps) as string[] }), ...(typeof r.usual === 'number' && Number.isFinite(r.usual) ? { usual: timerLength(r.usual) } : {}), ...(text(r.withWho, 60).trim() ? { withWho: text(r.withWho, 60).trim() } : {}),
   }
 }
 /** Finished timers only. A timer that was running when the backup was made belongs to that device. */

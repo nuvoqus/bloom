@@ -45,6 +45,8 @@ export interface Task {
   steps?: string[]
   /** Minutes the person asked Bloom to suggest when this comes up again. */
   usual?: number | null
+  /** Who has it now, in the person's words. Bloom stops offering it, and never contacts anyone. */
+  withWho?: string | null
 }
 
 /** A module of the degree. */

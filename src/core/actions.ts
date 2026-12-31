@@ -1,7 +1,7 @@
 import type { How, AnchorView, Assessment, Attention, CheckIn, HealthPrefs, LabResult, Med, Question, Course, EventRow, StillPrefs, StudyView, Block, BlockId, Day, Energy, Intent, Prefs, Session, Task, TaskKind, VoiceRow } from './types.ts'
 import { db, freshPrefs } from './db.ts'
 import { change, type Writer } from './change.ts'
-import { addDays, ymd } from './dates.ts'
+import { addDays, fromYmd, ymd } from './dates.ts'
 import { backAgain, carryOn, countedTo, type Ask } from './still.ts'
 import { anchorsOn, blankDay, capOf, DECK, deckOf, leftOf, NOTE_MAX, ROOM_MAX, timerLength } from './day.ts'
 import { blankCheckIn, doseId, isBlank } from './health.ts'
@@ -110,6 +110,21 @@ export const clearToday = (now = Date.now()) => change('Today is clear. Your tas
 })
 /** Sorting a long list: it still matters, so leave it and do not ask again for a week. */
 export const keepTask = (id: string, now = Date.now()) => change('Kept for later', async (w) => w.put('tasks', { ...(await task(id)), updatedAt: now }))
+/** Moves a task to a day the person chose. Their choice wins, so a full day takes it too. */
+export const moveTo = (id: string, date: string, now = Date.now()) => change(date === ymd(now) ? 'Kept for today' : `Moved to ${date === addDays(ymd(now), 1) ? 'tomorrow' : fromYmd(date).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })}`, async (w) => {
+  const t = await task(id), r = await roomOn(date, id); await w.put('tasks', { ...t, status: 'open', anchorDate: date, anchoredAt: r.next(now), updatedAt: now })
+  await dealt(w, ymd(now), [id]); if (date > ymd(now)) await intoPlan(w, date, id)
+})
+/** Takes a task off every list without deleting a word of it. */
+const setAside = async (w: Writer, t: Task, p: Partial<Task>, now: number) => {
+  await w.put('tasks', { ...t, ...p, anchorDate: null, updatedAt: now }); await dealt(w, ymd(now), [t.id])
+  const s = await live(); if (s?.taskId === t.id) await w.put('sessions', ended(s, 'stopped', now)); const had = await prefs(); if (had.nowTaskId === t.id) await w.put('prefs', { ...had, nowTaskId: null })
+}
+export const archive = (id: string, now = Date.now()) => change('Archived. It’s at the bottom of My Life.', async (w) => setAside(w, await task(id), { status: 'dropped' }, now))
+export const unarchive = (id: string, now = Date.now()) => change('Back in My Life', async (w) => w.put('tasks', { ...(await task(id)), status: 'open', completedAt: null, updatedAt: now }))
+/** Someone else has it. Bloom only notes the name; it sends nothing. */
+export const handTo = (id: string, who: string, now = Date.now()) => { const name = tidy(who, 60); return vetted([name], () => change(`With ${name || 'someone else'} now`, async (w) => setAside(w, await task(id), { withWho: name || 'someone else' }, now))) }
+export const takeOver = (id: string, now = Date.now()) => change('It’s yours again', async (w) => w.put('tasks', { ...(await task(id)), withWho: null, updatedAt: now }))
 /** Reset: move to tomorrow, or to My Life if tomorrow is already full. */
 export const toTomorrow = (id: string, now = Date.now()) => change((to: 'tomorrow' | 'vault') => (to === 'tomorrow' ? 'Moved to tomorrow' : 'Tomorrow is full, so it’s in My Life'), async (w) => {
   const t = await task(id), date = addDays(ymd(now), 1), r = await roomOn(date, id)

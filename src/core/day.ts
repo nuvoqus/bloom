@@ -27,12 +27,15 @@ export const capOf = (d: Day | undefined): number => (d?.survival ? 1 : d?.room 
 export const budgetOf = (d: Day | undefined): number => d?.budgetMinutes ?? capOf(d && { ...d, survival: false }) * 60
 /** Today asks how the person is before it shows a list, unless they have answered, passed, or already begun. */
 export const asksFirst = (d: Day, busy: boolean) => !busy && !d.skipped && !d.survival && !d.energy && !d.body && !d.attention && !d.intent && !d.freeMin && !d.room
-/** Thoughts, worries, ideas and notes are kept, but never offered as something to do. */
-export const doable = (t: Task) => !t.kind || t.kind === 'task'
+/** Thoughts, worries, ideas, notes and what someone else is doing are kept, but never offered as something to do. */
+export const doable = (t: Task) => (!t.kind || t.kind === 'task') && !t.withWho
 
 /** A day's Anchors in order. Finished ones still count: the cap is about the whole day. */
 export const anchorsOn = (tasks: Task[], date: string) =>
   tasks.filter((t) => t.anchorDate === date && t.status !== 'dropped').sort((a, b) => a.anchoredAt - b.anchoredAt || a.id.localeCompare(b.id))
+
+/** How many open things a day already holds, and how many it has room for. */
+export const roomLeft = (tasks: Task[], d: Day): number => Math.max(0, capOf({ ...d, survival: false }) - tasks.filter((t) => t.status === 'open' && (t.anchorDate === d.id || (d.plan.includes(t.id) && t.anchorDate === null))).length)
 
 /** The most cards one evening's plan holds. More than a day fits, so the morning is a real choice. */
 export const DECK = 5
