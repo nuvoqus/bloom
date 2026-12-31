@@ -18,6 +18,8 @@ import { coming, type Item } from '../../core/study.ts'
 import { ItemRow, target, when } from './Calendar.tsx'
 import { StudyBlock } from './Study.tsx'
 import { TaskRow } from './Life.tsx'
+import { hellos } from '../../core/items.ts'
+import { SpaceRow } from './Space.tsx'
 import { MoneyToday } from './Money.tsx'
 import { CheckInBlock, MedsToday } from './Health.tsx'
 import { PlanAhead } from './Deck.tsx'
@@ -124,7 +126,7 @@ export function AdjustSheet() {
 }
 
 /** The approved components. compose() can only choose from these. */
-const views: Record<BlockId, (p: { variant: BlockVariant }) => ReactNode> = { due: Due, money: MoneyToday, meds: MedsToday, checkin: CheckInBlock, study: StudyBlock, anchors: NextUp, basics: Basics, budget: Budget, capture: Dump, ideas: Ideas, small: Small, triage: Triage, lately: Lately }
+const views: Record<BlockId, (p: { variant: BlockVariant }) => ReactNode> = { due: Due, money: MoneyToday, meds: MedsToday, checkin: CheckInBlock, study: StudyBlock, anchors: NextUp, basics: Basics, budget: Budget, capture: Dump, ideas: Ideas, small: Small, triage: Triage, lately: Lately, garden: Garden }
 const Title = ({ children }: { children: ReactNode }) => <h2 className="text-xl">{children}</h2>
 const Rows = ({ list, side }: { list: Task[]; side?: (t: Task) => string }) => <ul className="card mt-2 divide-y divide-hair py-1">{list.map((t) => <TaskRow key={t.id} t={t} side={side?.(t)} />)}</ul>
 
@@ -151,6 +153,12 @@ function Triage() {
   )
 }
 function Lately() { const { snap, now } = useBloom(), list = snap.tasks.filter((t) => t.status === 'done' && now - (t.completedAt ?? 0) < 7 * 86_400_000).sort((a, b) => b.completedAt! - a.completedAt!).slice(0, 12); return <section aria-label="Finished lately"><Title>Finished lately</Title>{list.length ? <Rows list={list} side={(t) => new Date(t.completedAt!).toLocaleDateString('en-GB', { weekday: 'short' })} /> : <p className="mt-1 text-soft">Rest counts too. Finished things will gather here.</p>}</section> }
+
+/** Habits grow when tapped and never wilt. People appear only when the person asked to be nudged. */
+function Garden() {
+  const { snap, today } = useBloom(), habits = snap.items.filter((i) => i.kind === 'habit' && i.state === 'on').sort((a, b) => a.createdAt - b.createdAt), people = hellos(snap, today).slice(0, 2)
+  return <section aria-label="Habit garden"><Title>Habit garden</Title><ul className="card mt-2 divide-y divide-hair py-1">{habits.map((i) => <SpaceRow key={i.id} i={i} />)}</ul>{people.length > 0 && <p className="mt-2 text-soft">You wanted a nudge to say hello to {people.map((p) => p.title).join(' and ')}.</p>}</section>
+}
 
 function Budget() {
   const { today, day, list: l } = useBloom(), active = [...(l.next ? [l.next] : []), ...l.rest, ...l.later], planned = active.reduce((n, t) => n + t.minutes, 0), room = budgetOf(day)

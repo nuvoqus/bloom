@@ -15,6 +15,13 @@ export const isHm = (v: unknown): v is string => typeof v === 'string' && /^([01
 export const addDays = (s: string, n: number): string => { const d = fromYmd(s); d.setDate(d.getDate() + n); return ymd(d) }
 /** Whole calendar days from a to b */
 export const daysBetween = (a: string, b: string): number => Math.round((fromYmd(b).getTime() - fromYmd(a).getTime()) / DAY)
+/** The next day a repeating thing falls on, always after `after`. The last day of a month stays the last day. */
+export function nextRepeat(from: string, every: 'day' | 'week' | 'fortnight' | 'month' | 'quarter' | 'year', after: string): string {
+  const step = { day: 1, week: 7, fortnight: 14, month: 0, quarter: 0, year: 0 }[every], months = { month: 1, quarter: 3, year: 12 }[every as 'month'] ?? 0
+  if (step) { const n = Math.max(1, Math.floor(daysBetween(from, after) / step) + 1); return addDays(from, n * step) }
+  const d = fromYmd(from), day = d.getDate(), last = (y: number, m: number) => new Date(y, m + 1, 0).getDate(), end = day === last(d.getFullYear(), d.getMonth())
+  for (let i = 1; ; i++) { const m = d.getMonth() + months * i, most = last(d.getFullYear(), m), x = ymd(new Date(d.getFullYear(), m, end ? most : Math.min(day, most), 12)); if (x > after) return x }
+}
 /** One month on, keeping to the wanted day where the month has it (31 Jan, 28 Feb, 31 Mar). */
 export const addMonth = (s: string, wantDay = fromYmd(s).getDate()): string => {
   const d = fromYmd(s), y = d.getFullYear(), m = d.getMonth() + 1

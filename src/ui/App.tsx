@@ -1,6 +1,6 @@
 'use client'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { init, load } from '../core/db.ts'
 import { blankDay, liveSession, todayOf } from '../core/day.ts'
 import { daysBetween, ymd } from '../core/dates.ts'
@@ -17,10 +17,12 @@ import { Toast } from './parts.tsx'
 import { Icon, type IconName } from './art.tsx'
 import { Calendar, EventSheet, SearchSheet } from './screens/Calendar.tsx'
 import { AssessmentSheet, CourseSheet, NewAssessmentSheet } from './screens/Study.tsx'
+import { CardsSheet } from './screens/Cards.tsx'
+import { ItemSheet } from './screens/Space.tsx'
 import { Now } from './screens/Now.tsx'
 import { PlanSheet } from './screens/Deck.tsx'
 import { Reset } from './screens/Reset.tsx'
-import { PageSheet, PickSheet, CaptureSheet, StuckSheet, SupportSheet, TaskSheet, Welcome } from './screens/Sheets.tsx'
+import { PickSheet, CaptureSheet, StuckSheet, SupportSheet, TaskSheet, Welcome } from './screens/Sheets.tsx'
 import { Settings } from './screens/Settings.tsx'
 import { Still } from './screens/Still.tsx'
 import { AdjustSheet, Today } from './screens/Today.tsx'
@@ -33,13 +35,15 @@ const nav: { id: Tab; label: string; icon: IconName }[] = [{ id: 'today', label:
 export function App() {
   const [boot, setBoot] = useState<{ last: string } | 'broken' | null>(null)
   const snap = useLiveQuery(async () => (boot && boot !== 'broken' ? load() : undefined), [boot])
-  const { tab, part, from, go } = useTab(), [sheet, open] = useState<Sheet>(null), [player, listen] = useState<MusicLink | null>(null), [help, setHelp] = useState<{ retry: () => void } | null>(null)
+  const { tab, part, from, go } = useTab(), [sheet, setSheet] = useState<Sheet>(null), [player, listen] = useState<MusicLink | null>(null), [help, setHelp] = useState<{ retry: () => void; own: boolean } | null>(null)
+  // A space is a screen of its own, so asking for one goes there.
+  const open = useCallback((s: Sheet) => { if (s?.kind === 'page') { setSheet(null); go('life', s.id) } else setSheet(s) }, [go])
   const live = snap && liveSession(snap.sessions), now = useNow(!!live && live.leftMs === null), today = ymd(now), main = useRef<HTMLElement>(null)
   useEffect(() => {
     let gone = false
     init().then((last) => { if (!gone) setBoot((b) => b ?? { last }) }, () => { if (!gone) setBoot('broken') })
     void finishLink().then((line) => { if (line) { go('now'); say(line) } })
-    onSupport((_, retry) => setHelp({ retry }))
+    onSupport((_, retry, own) => setHelp({ retry, own }))
     if ('serviceWorker' in navigator && process.env.NODE_ENV === 'production') void navigator.serviceWorker.register('/sw.js').catch(() => {})
     return () => { gone = true; onSupport(null) }
   }, [])
@@ -70,9 +74,9 @@ export function App() {
         {nav.slice(2).map(link)}
       </nav>
       <main ref={main} className={`mx-auto flex max-w-xl flex-col gap-5 px-5 pt-[calc(22px+env(safe-area-inset-top))] pb-[calc(var(--bar)+7rem)] lg:pb-24 ${['now', 'reset', 'settings', 'step', 'began', 'rest', 'finish'].includes(tab) ? '' : 'lg:max-w-[min(62rem,calc(100vw-17rem))]'}`}><Screen />{player && <MusicDock key={player.id} link={player} />}</main>
-      {sheet?.kind === 'stuck' && <StuckSheet />}{sheet?.kind === 'capture' && <CaptureSheet />}{sheet?.kind === 'adjust' && <AdjustSheet />}{sheet?.kind === 'pick' && <PickSheet to={sheet.for} />}{sheet?.kind === 'task' && <TaskSheet key={sheet.id} id={sheet.id} />}{sheet?.kind === 'page' && <PageSheet id={sheet.id} />}
-      {sheet?.kind === 'assessment' && (sheet.id ? <AssessmentSheet key={sheet.id} id={sheet.id} /> : <NewAssessmentSheet courseId={sheet.courseId} />)}{sheet?.kind === 'course' && <CourseSheet key={sheet.id} id={sheet.id} />}{sheet?.kind === 'event' && <EventSheet key={sheet.id} id={sheet.id} date={sheet.date} courseId={sheet.courseId} />}{sheet?.kind === 'search' && <SearchSheet />}{sheet?.kind === 'plan' && <PlanSheet />}{sheet?.kind === 'spend' && <SpendSheet key={sheet.id} id={sheet.id} />}
-      {help && <SupportSheet onClose={() => setHelp(null)} onOther={() => { const r = help.retry; setHelp(null); r() }} />}
+      {sheet?.kind === 'stuck' && <StuckSheet />}{sheet?.kind === 'capture' && <CaptureSheet />}{sheet?.kind === 'adjust' && <AdjustSheet />}{sheet?.kind === 'pick' && <PickSheet to={sheet.for} />}{sheet?.kind === 'task' && <TaskSheet key={sheet.id} id={sheet.id} />}
+      {sheet?.kind === 'assessment' && (sheet.id ? <AssessmentSheet key={sheet.id} id={sheet.id} /> : <NewAssessmentSheet courseId={sheet.courseId} />)}{sheet?.kind === 'course' && <CourseSheet key={sheet.id} id={sheet.id} />}{sheet?.kind === 'event' && <EventSheet key={sheet.id} id={sheet.id} date={sheet.date} courseId={sheet.courseId} />}{sheet?.kind === 'search' && <SearchSheet />}{sheet?.kind === 'plan' && <PlanSheet />}{sheet?.kind === 'item' && <ItemSheet key={sheet.id} id={sheet.id} />}{sheet?.kind === 'cards' && <CardsSheet topic={sheet.topic} />}{sheet?.kind === 'spend' && <SpendSheet key={sheet.id} id={sheet.id} />}
+      {help && <SupportSheet own={help.own} onClose={() => setHelp(null)} onOther={() => { const r = help.retry; setHelp(null); r() }} />}
       {!sheet && !help && <Still />}
       {!sheet && <Toast />}
     </BloomContext>

@@ -2,7 +2,7 @@ export type Energy = 'low' | 'mid' | 'high'
 /** What the person says they want from today. */
 export type Intent = 'plan' | 'start' | 'focus' | 'create' | 'admin' | 'study' | 'catchup' | 'sort' | 'slow' | 'reflect'
 export type Attention = 'scattered' | 'steady' | 'focused'
-export type BlockId = 'due' | 'money' | 'meds' | 'checkin' | 'anchors' | 'basics' | 'budget' | 'capture' | 'study' | 'ideas' | 'small' | 'triage' | 'lately'
+export type BlockId = 'due' | 'money' | 'meds' | 'checkin' | 'anchors' | 'basics' | 'budget' | 'capture' | 'study' | 'ideas' | 'small' | 'triage' | 'lately' | 'garden'
 export type BlockVariant = 'list' | 'cards' | 'single' | 'clock' | 'timeline' | 'recover'
 export interface Block { id: BlockId; variant: BlockVariant }
 export type AnchorView = 'auto' | 'cards' | 'single' | 'clock'
@@ -47,7 +47,33 @@ export interface Task {
   usual?: number | null
   /** Who has it now, in the person's words. Bloom stops offering it, and never contacts anyone. */
   withWho?: string | null
+  /** The project, chapter, meeting or other item it belongs to. */
+  itemId: string | null
+  /** Comes back after it is done. */
+  repeat: Repeat | null
+  /** Sleeps until this day. Never set later than its due day. */
+  wakes: string | null
+  /** Waits for this other task. */
+  after: string | null
+  /** The person marked it as mattering more. */
+  star: boolean
+  /** The person has said where it goes, so the Inbox leaves it alone. */
+  sorted?: boolean
+  /** On a finished repeating task: the copy made for next time, and how it repeated. */
+  copyId?: string | null
+  repeated?: Repeat | null
 }
+export type Repeat = 'day' | 'week' | 'fortnight' | 'month' | 'quarter' | 'year'
+/** Anything a life space holds: a paper, a person, a dream, a journal entry. What it may contain is in kinds.ts. */
+export interface Item { id: string; kind: string; /** The space it lives in, when that is not its kind's own. */ page?: string | null; title: string; body: string; date: string | null; state: string; fields: Record<string, string>; tags: string[]; links: string[]; courseId: string | null; createdAt: number; updatedAt: number }
+/** A question to practise. gap = days until it comes back. */
+export interface Card { id: string; topic: string; front: string; back: string; due: string; gap: number; seen: number; itemId: string | null; createdAt: number; updatedAt: number }
+/** Something happened on a day: a habit, or a hello to a person. */
+export interface Tick { id: string; itemId: string; date: string; createdAt: number; updatedAt: number }
+/** A kept copy of a draft. */
+export interface Draft { id: string; itemId: string; body: string; words: number; createdAt: number; updatedAt: number }
+/** A picture or document on this device. The contents are in blobs. */
+export interface FileRow { id: string; itemId: string; name: string; mime: string; size: number; createdAt: number; updatedAt: number }
 
 /** A module of the degree. */
 export interface Course { id: string; name: string; term: string; credits: number | null; teacher: string; finished: boolean; createdAt: number; updatedAt: number }
@@ -115,7 +141,7 @@ export interface StillPrefs { on: boolean; every: number; sound: boolean; nightQ
 
 export type ModuleSize = 'tucked' | 'simple'
 /** The saved state of one module. No row = as it came. */
-export interface ModuleRow { id: string; size: ModuleSize; changedAt: number }
+export interface ModuleRow { id: string; size: ModuleSize; changedAt: number; /** The person's own name for the space. */ name?: string }
 
 /** An answer to one offer. */
 export interface OfferRow { id: string; yes: boolean; value: string; previous: string; answeredOn: string }
@@ -176,7 +202,7 @@ export interface Prefs {
   lockedLayout: Block[] | null
   anchorView: AnchorView
   studyView: StudyView
-  calendarView: 'day' | 'week' | 'month'
+  calendarView: 'day' | 'week' | 'month' | 'year'
   /** How often Bloom may offer a change. */
   offers: 'off' | 'seldom' | 'normal'
   /** Looks are separate from how Bloom works. */
@@ -195,4 +221,4 @@ export interface Prefs {
 /** One line of what changed in the layout and why. */
 export interface HistoryRow { id: string; at: number; text: string }
 
-export interface Snapshot { history: HistoryRow[]; tasks: Task[]; days: Day[]; sessions: Session[]; modules: ModuleRow[]; offers: OfferRow[]; basics: Basic[]; prefs: Prefs; courses: Course[]; assessments: Assessment[]; events: EventRow[]; voice: VoiceRow[]; checkins: CheckIn[]; meds: Med[]; doses: Dose[]; results: LabResult[]; questions: Question[]; accounts: Account[]; entries: Entry[]; bills: Bill[]; pots: Pot[]; wishes: Wish[] }
+export interface Snapshot { history: HistoryRow[]; tasks: Task[]; days: Day[]; sessions: Session[]; modules: ModuleRow[]; offers: OfferRow[]; basics: Basic[]; prefs: Prefs; courses: Course[]; assessments: Assessment[]; events: EventRow[]; voice: VoiceRow[]; checkins: CheckIn[]; meds: Med[]; doses: Dose[]; results: LabResult[]; questions: Question[]; accounts: Account[]; entries: Entry[]; bills: Bill[]; pots: Pot[]; wishes: Wish[]; items: Item[]; cards: Card[]; ticks: Tick[]; drafts: Draft[]; files: FileRow[] }

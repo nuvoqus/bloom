@@ -1,9 +1,9 @@
 // Every write goes through change(). It runs in one transaction and remembers each row as it was, so one tap can put it back.
 import type { Table } from 'dexie'
 import { db } from './db.ts'
-import type { Account, Bill, Entry, Pot, Wish, Assessment, AudioRow, Basic, CheckIn, Dose, LabResult, Med, Question, Course, Day, EventRow, HistoryRow, ModuleRow, OfferRow, Prefs, Session, Task, VoiceRow } from './types.ts'
+import type { Card, Draft, FileRow, Item, Tick, Account, Bill, Entry, Pot, Wish, Assessment, AudioRow, Basic, CheckIn, Dose, LabResult, Med, Question, Course, Day, EventRow, HistoryRow, ModuleRow, OfferRow, Prefs, Session, Task, VoiceRow } from './types.ts'
 
-interface Rows { tasks: Task; days: Day; sessions: Session; modules: ModuleRow; offers: OfferRow; basics: Basic; prefs: Prefs; history: HistoryRow; courses: Course; assessments: Assessment; events: EventRow; voice: VoiceRow; audio: AudioRow; checkins: CheckIn; meds: Med; doses: Dose; results: LabResult; questions: Question; accounts: Account; entries: Entry; bills: Bill; pots: Pot; wishes: Wish }
+interface Rows { tasks: Task; days: Day; sessions: Session; modules: ModuleRow; offers: OfferRow; basics: Basic; prefs: Prefs; history: HistoryRow; courses: Course; assessments: Assessment; events: EventRow; voice: VoiceRow; audio: AudioRow; checkins: CheckIn; meds: Med; doses: Dose; results: LabResult; questions: Question; accounts: Account; entries: Entry; bills: Bill; pots: Pot; wishes: Wish; items: Item; cards: Card; ticks: Tick; drafts: Draft; files: FileRow; blobs: AudioRow }
 type TableName = keyof Rows
 export interface Writer { put<N extends TableName>(table: N, row: Rows[N]): Promise<void>; remove(table: TableName, id: string): Promise<void> }
 export interface Notice { id: number; text: string; undo: (() => Promise<void>) | null; at?: number }

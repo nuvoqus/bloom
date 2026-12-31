@@ -9,8 +9,8 @@ import { coming } from '../src/core/study.ts'
 import type { Block, Session, Snapshot, Task } from '../src/core/types.ts'
 
 const NOW = new Date(2027, 2, 10, 10).getTime(), today = ymd(NOW)
-const task = (p: Partial<Task>): Task => ({ id: Math.random().toString(36), title: 't', step: null, note: '', areaId: null, status: 'open', minutes: 15, due: null, anchorDate: null, anchoredAt: 0, createdAt: NOW - 90 * DAY, updatedAt: NOW - 90 * DAY, completedAt: null, assessmentId: null, aim: null, leftOff: '', leftAt: null, ...p })
-const snap = (p: Partial<Snapshot> = {}): Snapshot => ({ history: [], tasks: [], days: [], sessions: [], modules: [], offers: [], basics: [], courses: [], assessments: [], events: [], voice: [], checkins: [], meds: [], doses: [], results: [], questions: [], accounts: [], entries: [], bills: [], pots: [], wishes: [], prefs: { ...freshPrefs(ymd(NOW - 60 * DAY)), welcomed: true }, ...p })
+const task = (p: Partial<Task>): Task => ({ id: Math.random().toString(36), title: 't', step: null, note: '', areaId: null, status: 'open', minutes: 15, due: null, anchorDate: null, anchoredAt: 0, createdAt: NOW - 90 * DAY, updatedAt: NOW - 90 * DAY, completedAt: null, assessmentId: null, aim: null, leftOff: '', leftAt: null, itemId: null, repeat: null, wakes: null, after: null, star: false, ...p })
+const snap = (p: Partial<Snapshot> = {}): Snapshot => ({ history: [], tasks: [], days: [], sessions: [], modules: [], offers: [], basics: [], courses: [], assessments: [], events: [], voice: [], checkins: [], meds: [], doses: [], results: [], questions: [], accounts: [], entries: [], bills: [], pots: [], wishes: [], items: [], cards: [], ticks: [], drafts: [], files: [], prefs: { ...freshPrefs(ymd(NOW - 60 * DAY)), welcomed: true }, ...p })
 const runs = (n: number, min: number): Session[] => Array.from({ length: n }, (_, i) => ({ id: `${i}`, taskId: 'x', startedAt: NOW - (i + 1) * DAY, plannedMin: 15, endsAt: 0, leftMs: null, outcome: 'stopped', endedAt: 1, ranMin: min }))
 
 describe('no layout can hide a commitment or lose anything', () => {
@@ -18,14 +18,14 @@ describe('no layout can hide a commitment or lose anything', () => {
   const locks: (Block[] | null)[] = [null, [], [{ id: 'capture', variant: 'list' }]]
   it('holds for every intention, weather, mode, pin, view and lock', () => {
     let n = 0
-    const s = snap({ tasks, assessments, events, accounts: [{ id: 'a', name: 'Cash', kind: 'cash', currency: 'RWF', counted: 5, countedOn: today, countedAt: 0, closed: false, createdAt: 0, updatedAt: 0 }], meds: [{ id: 'm', name: 'x', dose: '', times: ['08:00'], startedOn: today, stoppedOn: null, note: '', createdAt: 0, updatedAt: 0 }] }), before = JSON.stringify(s.tasks)
+    const s = snap({ tasks, assessments, events, items: [{ id: 'h', kind: 'habit', title: 'Stretch', body: '', date: null, state: 'on', fields: {}, tags: [], links: [], courseId: null, createdAt: 0, updatedAt: 0 }], accounts: [{ id: 'a', name: 'Cash', kind: 'cash', currency: 'RWF', counted: 5, countedOn: today, countedAt: 0, closed: false, createdAt: 0, updatedAt: 0 }], meds: [{ id: 'm', name: 'x', dose: '', times: ['08:00'], startedOn: today, stoppedOn: null, note: '', createdAt: 0, updatedAt: 0 }] }), before = JSON.stringify(s.tasks)
     for (const i of INTENTS) for (const energy of [null, 'low', 'mid', 'high'] as const) for (const survival of [false, true]) for (const pin of [null, ...BLOCKS]) for (const anchorView of ['auto', 'cards', 'single', 'clock'] as const) for (const lockedLayout of locks) for (const budget of [true, false]) for (const attention of [null, 'scattered', 'steady', 'focused'] as const) for (const freeMin of [null, 20]) {
       const day = { ...blankDay(today), energy, survival, intent: i.id, attention, freeMin, freeUntil: freeMin ? NOW + 1 : null }
       const w = compose({ ...s, prefs: { ...s.prefs, pins: pin ? [pin.id] : [], anchorView, lockedLayout } }, day, today, { budget, body: true, money: true, now: NOW }), ids = w.blocks.map((b) => b.id)
       if (ids[0] !== 'due' || ids[1] !== 'meds' || !ids.includes('anchors') || new Set(ids).size !== ids.length || !w.why || (pin?.canPin && !ids.includes(pin.id)) || w.blocks.some((b) => !BLOCKS.find((d) => d.id === b.id)!.variants.includes(b.variant)) || validBlocks(w.blocks).length !== ids.length) throw new Error(JSON.stringify({ i: i.id, energy, survival, pin, anchorView, lockedLayout, ids }))
       n++
     }
-    expect(n).toBe(10 * 4 * 2 * 14 * 4 * 3 * 2 * 4 * 2); expect(JSON.stringify(s.tasks)).toBe(before)
+    expect(n).toBe(10 * 4 * 2 * 15 * 4 * 3 * 2 * 4 * 2); expect(JSON.stringify(s.tasks)).toBe(before)
     expect(dueSoon(tasks, today).map((t) => t.id)).toEqual(['late', 'due']); expect(coming(s, today).map((i) => i.id)).toEqual(['class', 'essay', 'late', 'due'])
   })
   it('a page with something open on it is always shown', () => { const s = snap({ tasks: [task({ areaId: 'trips' })], modules: [{ id: 'trips', size: 'tucked', changedAt: 0 }] }); expect(shapeOf(s, undefined, NOW).pages.map((p) => p.id)).toContain('trips') })

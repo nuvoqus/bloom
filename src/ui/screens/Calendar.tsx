@@ -3,6 +3,7 @@ import { useState } from 'react'
 import * as act from '../../core/actions.ts'
 import { addDays, addMonth, fromYmd, ymd } from '../../core/dates.ts'
 import { dueText } from '../../core/day.ts'
+import { kindById } from '../../core/kinds.ts'
 import { find, itemsOn, type Item } from '../../core/study.ts'
 import { minutes, run, useBloom, type Sheet } from '../ctx.tsx'
 import { Choice, Dialog } from '../parts.tsx'
@@ -11,11 +12,12 @@ import { Top } from '../Top.tsx'
 import { PlanAhead } from './Deck.tsx'
 import { at } from './Study.tsx'
 
-const color = { event: '#a3c0ea', work: '#ee9db7', due: '#ee9db7', anchor: '#f3cd79', aim: '#a3d1b1', bill: '#e8c188' }
-export const target = (i: Item): Sheet => (i.kind === 'event' ? { kind: 'event', id: i.id } : i.kind === 'work' ? { kind: 'assessment', id: i.id } : i.kind === 'bill' ? { kind: 'page', id: 'money' } : { kind: 'task', id: i.id })
+const color = { event: '#a3c0ea', work: '#ee9db7', due: '#ee9db7', anchor: '#f3cd79', aim: '#a3d1b1', bill: '#e8c188', item: '#c3a9e6' }
+export const target = (i: Item): Sheet => (i.kind === 'event' ? { kind: 'event', id: i.id } : i.kind === 'work' ? { kind: 'assessment', id: i.id } : i.kind === 'bill' ? { kind: 'page', id: 'money' } : i.kind === 'item' ? { kind: 'item', id: i.id } : { kind: 'task', id: i.id })
 const says = (i: Item): string => {
   if (i.kind === 'event') return i.event.start ? at(i.event.start) + (i.event.end ? ` to ${at(i.event.end)}` : '') : 'All day'
   if (i.kind === 'bill') return i.bill.kind === 'income' ? 'Money coming in' : 'Bill'
+  if (i.kind === 'item') { const w = kindById(i.item.kind)!; return w.date?.when === 'birthday' ? 'Birthday' : w.date?.when === 'expires' ? 'Runs out' : `${w.one}${w.date?.when === 'by' ? ' due' : ''}` }
   return i.kind === 'work' ? (i.work.kind === 'exam' ? 'Exam' : 'Assignment due') : i.kind === 'due' ? 'Due' : i.kind === 'anchor' ? 'Planned' : `Step, ${minutes(i.task.minutes)}`
 }
 export function ItemRow({ i, side }: { i: Item; side?: string }) {
@@ -23,9 +25,18 @@ export function ItemRow({ i, side }: { i: Item; side?: string }) {
   return <li><button className="flex min-h-12 w-full items-center gap-3 py-2 text-left" onClick={() => open(target(i))}><span aria-hidden="true" className="h-3.5 w-3.5 flex-none rounded-full" style={{ background: color[i.kind] }} /><span className="min-w-0 flex-1 break-words">{i.title}</span><span className="max-w-[48%] flex-none text-right text-[15px] text-soft">{side ?? says(i)}</span></button></li>
 }
 /** The words beside something in Coming up: always names the day. */
-export const when = (i: Item, today: string) => (i.kind === 'event' ? `${i.date === today ? 'Today' : 'Tomorrow'}${i.event.start ? `, ${at(i.event.start)}` : ''}` : i.kind === 'work' && i.work.kind === 'exam' ? dueText(i.date, today).replace('Was due', 'Was').replace('Due today', 'Exam today').replace('Due tomorrow', 'Exam tomorrow').replace('Due', 'Exam on') : dueText(i.date, today))
+export const when = (i: Item, today: string) => (i.kind === 'event' ? `${i.date === today ? 'Today' : 'Tomorrow'}${i.event.start ? `, ${at(i.event.start)}` : ''}` : i.kind === 'item' && kindById(i.item.kind)!.date?.when !== 'by' ? (kindById(i.item.kind)!.date?.when === 'expires' ? dueText(i.date, today).replace('Was due', 'Ran out').replace('Due', 'Runs out') : dueText(i.date, today).replace(/^Due (today|tomorrow)$/, (_, d: string) => `${d[0]!.toUpperCase()}${d.slice(1)}`).replace('Due ', '')) : i.kind === 'work' && i.work.kind === 'exam' ? dueText(i.date, today).replace('Was due', 'Was').replace('Due today', 'Exam today').replace('Due tomorrow', 'Exam tomorrow').replace('Due', 'Exam on') : dueText(i.date, today))
 
-const tint = { event: 'pink', work: 'sky', due: 'peach', anchor: 'lilac', aim: 'mint', bill: 'peach' }
+/** Twelve months, with only what has a real date: deadlines, one-off events, birthdays, papers running out. */
+function Year({ y, pick }: { y: number; pick: (d: string) => void }) {
+  const { snap, today } = useBloom()
+  return <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">{Array.from({ length: 12 }, (_, m) => {
+    const first = `${y}-${String(m + 1).padStart(2, '0')}-01`, days = new Date(y, m + 1, 0).getDate(), list = Array.from({ length: days }, (_, n) => addDays(first, n)).flatMap((x) => itemsOn(snap, x).filter((i) => (i.kind === 'event' && !i.event.weekly) || i.kind === 'work' || i.kind === 'item' || i.kind === 'due'))
+    return <button key={first} className={`card min-h-24 text-left align-top ${today.startsWith(first.slice(0, 7)) ? 'ring-2 ring-line ring-inset' : ''}`} onClick={() => pick(first)}><span className="block font-title text-lg">{fromYmd(first).toLocaleDateString('en-GB', { month: 'long' })}</span>{list.slice(0, 4).map((i) => <span key={`${i.kind}${i.id}${i.date}`} className="block text-[15px] break-words"><span className="text-soft">{Number(i.date.slice(8))}</span> {i.title}</span>)}{list.length > 4 && <span className="block text-[15px] text-soft">and {list.length - 4} more</span>}{!list.length && <span className="block text-[15px] text-soft">Open</span>}</button>
+  })}</div>
+}
+
+const tint = { event: 'pink', work: 'sky', due: 'peach', anchor: 'lilac', aim: 'mint', bill: 'peach', item: 'butter' }
 /** In the week, everything is a soft coloured block, so days can be told apart at a glance. The words say what the colour means. */
 function WeekItem({ i }: { i: Item }) {
   const { open } = useBloom()
@@ -36,8 +47,8 @@ export function Calendar() {
   const monday = (x: string) => addDays(x, -((fromYmd(x).getDay() + 6) % 7)), first = ymd(new Date(d.getFullYear(), d.getMonth(), 1, 12)), last = ymd(new Date(d.getFullYear(), d.getMonth() + 1, 0, 12))
   const week = Array.from({ length: 7 }, (_, i) => addDays(monday(day), i)), before = week.includes(today) ? week.filter((x) => x < today) : [], grid: string[] = []
   for (let x = monday(first); x <= last || grid.length % 7; x = addDays(x, 1)) grid.push(x)
-  const move = (n: number) => setDay(view === 'day' ? addDays(day, n) : view === 'week' ? addDays(day, 7 * n) : n > 0 ? addMonth(first) : ymd(new Date(d.getFullYear(), d.getMonth() - 1, 1, 12)))
-  const unit = { day: 'Day', week: 'Week', month: 'Month' }[view], heading = view === 'day' ? (day === today ? 'Today' : d.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'short' })) : view === 'month' ? d.toLocaleDateString('en-GB', { month: 'long', year: 'numeric' }) : `${fromYmd(week[0]!).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })} to ${fromYmd(week[6]!).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}`
+  const move = (n: number) => setDay(view === 'year' ? `${d.getFullYear() + n}-01-01` : view === 'day' ? addDays(day, n) : view === 'week' ? addDays(day, 7 * n) : n > 0 ? addMonth(first) : ymd(new Date(d.getFullYear(), d.getMonth() - 1, 1, 12)))
+  const unit = { day: 'Day', week: 'Week', month: 'Month', year: 'Year' }[view], heading = view === 'year' ? String(d.getFullYear()) : view === 'day' ? (day === today ? 'Today' : d.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'short' })) : view === 'month' ? d.toLocaleDateString('en-GB', { month: 'long', year: 'numeric' }) : `${fromYmd(week[0]!).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })} to ${fromYmd(week[6]!).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}`
   const oneDay = (x: string, title: string) => { const items = itemsOn(snap, x); return (
     <section key={x} aria-label={fromYmd(x).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })}>
       <div className="flex items-center justify-between"><h3 className={`text-lg ${x < today ? 'text-soft' : ''}`}>{title}</h3><button className="btn-text -mr-2.5" aria-label={`Add on ${fromYmd(x).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })}`} onClick={() => open({ kind: 'event', id: null, date: x })}>Add</button></div>
@@ -54,14 +65,14 @@ export function Calendar() {
     <>
       <Top title="Plan" />
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div role="group" aria-label="Show" className="flex rounded-2xl bg-rest p-1">{(['day', 'week', 'month'] as const).map((v) => <button key={v} aria-pressed={view === v} className={`min-h-11 rounded-xl px-4 ${view === v ? 'bg-card font-extrabold shadow-sm' : ''}`} onClick={() => run(act.setCalendarView(v))}>{{ day: 'Day', week: 'Week', month: 'Month' }[v]}</button>)}</div>
+        <div role="group" aria-label="Show" className="flex rounded-2xl bg-rest p-1">{(['day', 'week', 'month', 'year'] as const).map((v) => <button key={v} aria-pressed={view === v} className={`min-h-11 rounded-xl px-[clamp(8px,3vw,16px)] ${view === v ? 'bg-card font-extrabold shadow-sm' : ''}`} onClick={() => run(act.setCalendarView(v))}>{{ day: 'Day', week: 'Week', month: 'Month', year: 'Year' }[v]}</button>)}</div>
         <div className="flex"><button className="btn btn-main" aria-label="Add to the calendar" onClick={() => open({ kind: 'event', id: null, date: view === 'week' && week.includes(today) ? today : day })}>Add</button></div>
       </div>
       <div className="flex items-center justify-between gap-1"><h2 className="text-xl" aria-live="polite">{heading}</h2><div className="flex flex-none"><button className="btn-text min-w-11 text-xl" aria-label={`${unit} before`} onClick={() => move(-1)}>‹</button><button className="btn-text" onClick={() => setDay(today)}>Today</button><button className="btn-text min-w-11 text-xl" aria-label={`${unit} after`} onClick={() => move(1)}>›</button></div></div>
       {view === 'day' ? oneDay(day, d.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })) : view === 'week' ? <>
         {before.length > 0 && <details><summary className="btn-text -ml-2.5 inline-flex cursor-pointer items-center">Earlier this week</summary><ul className="card divide-y divide-hair py-1">{before.map(line)}</ul></details>}
         <ul className="card divide-y divide-hair py-1">{week.filter((x) => !before.includes(x)).map(line)}</ul>
-      </> : <div className="columns">
+      </> : view === 'year' ? <Year y={d.getFullYear()} pick={(x) => { setDay(x); void run(act.setCalendarView('month')) }} /> : <div className="columns">
         <div><div className="card px-2">
           <div aria-hidden="true" className="grid grid-cols-7 text-center text-[15px] text-soft">{['M', 'T', 'W', 'T', 'F', 'S', 'S'].map((x, i) => <span key={i}>{x}</span>)}</div>
           <div className="grid grid-cols-7">{grid.map((x) => { const items = itemsOn(snap, x), on = x === day; return (

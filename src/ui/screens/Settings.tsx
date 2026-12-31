@@ -57,10 +57,10 @@ function Look() {
 }
 
 function EditToday() {
-  const { snap: { prefs: p }, shape, go } = useBloom(), locked = !!p.lockedLayout
+  const { snap, shape, go } = useBloom(), p = snap.prefs, locked = !!p.lockedLayout
   return <>
     <p>Your next task always comes first, then anything booked or due and medicines waiting. Switch on what else you’d like to see every day.</p>
-    <ul className="card divide-y divide-hair py-1">{BLOCKS.filter((b) => b.canPin).map((b) => <Switch key={b.id} name={b.name} about={b.about} on={p.pins.includes(b.id)} onClick={() => run(act.togglePin(b.id))} />)}</ul>
+    <ul className="card divide-y divide-hair py-1">{BLOCKS.filter((b) => b.canPin && (b.id !== 'garden' || snap.items.some((i) => i.kind === 'habit'))).map((b) => <Switch key={b.id} name={b.name} about={b.about} on={p.pins.includes(b.id)} onClick={() => run(act.togglePin(b.id))} />)}</ul>
     <Choice label="Show my tasks" value={p.anchorView} options={[{ value: 'auto', label: 'Automatic' }, { value: 'cards', label: 'Next one, then a list' }, { value: 'single', label: 'Only the next one' }, { value: 'clock', label: 'With times' }]} onPick={(v) => run(act.setAnchorView(v))} />
     <ul className="card py-1"><Switch name="Lock this layout" about="Today stops changing with your day. Survival mode still works" on={locked} onClick={() => run(act.lockLayout(locked ? null : shape.workspace.blocks))} /></ul>
     <button className="btn btn-main" onClick={() => go('today')}>See Today</button>
@@ -70,8 +70,14 @@ function EditToday() {
 
 function Spaces() {
   const { snap, shape } = useBloom()
-  const row = (m: ModuleDef) => { const on = shape.pages.includes(m), busy = shape.busy.includes(m.id); return <Switch key={m.id} name={m.name} about={busy ? 'Holds something of yours, so it stays' : m.about} on={on} disabled={busy} onClick={() => run(act.setModule(m.id, !isOpen(snap, m)))} /> }
-  return <><p>Switch on a space when you need it. Hiding one deletes nothing.</p><ul className="card divide-y divide-hair py-1">{MODULES.filter((m) => m.kind === 'page').map(row)}</ul></>
+  const [edit, setEdit] = useState(false), all = [...shape.pages, ...shape.waiting].filter((m) => m.id !== 'journal'), order = MODULES.map((m) => m.id)
+  const row = (m: ModuleDef) => { const on = shape.pages.includes(m), busy = shape.busy.includes(m.id); return edit ? <Rename key={m.id} m={m} /> : <Switch key={m.id} name={m.name} about={busy ? 'Holds something of yours, so it stays' : m.about} on={on} disabled={busy} onClick={() => run(act.setModule(m.id, !isOpen(snap, m)))} /> }
+  return <><p>Switch on a space when you need it. Hiding one deletes nothing.</p><ul className="card divide-y divide-hair py-1">{all.sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id)).map(row)}</ul><button className="btn btn-soft" onClick={() => setEdit(!edit)}>{edit ? 'Finish renaming' : 'Rename spaces'}</button></>
+}
+/** The person's own word for a part of life. Left empty, Bloom's name comes back. */
+function Rename({ m }: { m: ModuleDef }) {
+  const own = moduleById(m.id)!.name, save = (v: string) => { if (v.trim() !== m.name) void run(act.renameSpace(m.id, v)) }
+  return <li className="py-2"><label className="flex items-center gap-3"><span className="w-24 flex-none text-[15px] break-words text-soft">{own}</span><input className="field" aria-label={`Name for ${own}`} maxLength={30} defaultValue={m.name} placeholder={own} onBlur={(e) => save(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur() }} /></label></li>
 }
 
 function Tool({ id, name, about }: { id: string; name?: string; about?: string }) {

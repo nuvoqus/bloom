@@ -1,7 +1,10 @@
-import type { How, AnchorView, Assessment, Attention, CheckIn, HealthPrefs, LabResult, Med, Question, Course, EventRow, StillPrefs, StudyView, Block, BlockId, Day, Energy, Intent, Prefs, Session, Task, TaskKind, VoiceRow } from './types.ts'
+import type { Card, How, Item, AnchorView, Assessment, Attention, CheckIn, HealthPrefs, LabResult, Med, Question, Course, EventRow, StillPrefs, StudyView, Block, BlockId, Day, Energy, Intent, Prefs, Session, Task, TaskKind, VoiceRow } from './types.ts'
 import { db, freshPrefs } from './db.ts'
 import { change, type Writer } from './change.ts'
-import { addDays, fromYmd, ymd } from './dates.ts'
+import { addDays, daysBetween, fromYmd, nextRepeat, ymd } from './dates.ts'
+import { cleanTags, countWords, circles, nextGap, pageOf, readCards, type Recall } from './items.ts'
+import { firstState, kindById } from './kinds.ts'
+import { sameSource, type Source } from './cite.ts'
 import { backAgain, carryOn, countedTo, type Ask } from './still.ts'
 import { anchorsOn, blankDay, capOf, DECK, deckOf, leftOf, NOTE_MAX, ROOM_MAX, timerLength } from './day.ts'
 import { blankCheckIn, doseId, isBlank } from './health.ts'
@@ -31,13 +34,13 @@ async function roomOn(date: string, except?: string) {
 async function openPage(w: Writer, areaId: string | null, now: number) {
   const m = moduleById(areaId); if (!m || m.kind !== 'page') return
   const row = await db.modules.get(m.id)
-  if ((row?.size ?? (m.starts === 'open' ? 'simple' : 'tucked')) === 'tucked') await w.put('modules', { id: m.id, size: 'simple', changedAt: now })
+  if ((row?.size ?? (m.starts === 'open' ? 'simple' : 'tucked')) === 'tucked') await w.put('modules', { ...row, id: m.id, size: 'simple', changedAt: now })
 }
 
 /** Keeps a short, plain record of layout changes. Task words never go in it. */
 const note = (w: Writer, text: string, at = Date.now()) => w.put('history', { id: uid(), at, text })
 
-export interface NewTask { title: string; areaId?: string | null; minutes?: number; due?: string | null; anchorDate?: string | null; step?: string | null; note?: string; assessmentId?: string | null; aim?: string | null; kind?: TaskKind | null }
+export interface NewTask { title: string; areaId?: string | null; minutes?: number; due?: string | null; anchorDate?: string | null; step?: string | null; note?: string; assessmentId?: string | null; aim?: string | null; kind?: TaskKind | null; itemId?: string | null }
 /** Long speech or a pasted paragraph: a short name from its beginning, with every word kept in the note. */
 function nameLong(line: string): { title: string; note: string } {
   if (line.length <= 200) return { title: line, note: '' }
@@ -54,7 +57,7 @@ export async function capture(text: string, more: Omit<NewTask, 'title'> = {}, n
       let at = now + i
       if (more.anchorDate) { const r = await roomOn(more.anchorDate); if (r.full) throw new DayFull(r.cap); at = r.next(at) }
       const usual = known.filter((t) => t.title.toLowerCase() === title.toLowerCase()).sort((a, b) => b.updatedAt - a.updatedAt)[0]?.usual ?? base
-      const t: Task = { id: uid(), title, step: more.step ?? null, note: [more.note, rest].filter(Boolean).join('\n').slice(0, NOTE_MAX), areaId: more.areaId ?? null, status: 'open', minutes: more.minutes ?? usual, due: more.due ?? null, anchorDate: more.anchorDate ?? null, anchoredAt: at, createdAt: now + i, updatedAt: now + i, completedAt: null, assessmentId: more.assessmentId ?? null, aim: more.aim ?? null, leftOff: '', leftAt: null, kind: more.kind ?? null, did: [], steps: [] }
+      const t: Task = { id: uid(), title, step: more.step ?? null, note: [more.note, rest].filter(Boolean).join('\n').slice(0, NOTE_MAX), areaId: more.areaId ?? null, status: 'open', minutes: more.minutes ?? usual, due: more.due ?? null, anchorDate: more.anchorDate ?? null, anchoredAt: at, createdAt: now + i, updatedAt: now + i, completedAt: null, assessmentId: more.assessmentId ?? null, aim: more.aim ?? null, leftOff: '', leftAt: null, kind: more.kind ?? null, did: [], steps: [], itemId: more.itemId ?? null, repeat: null, wakes: null, after: null, star: false }
       await w.put('tasks', t); out.push(t)
     }
     await openPage(w, more.areaId ?? null, now)
@@ -62,7 +65,7 @@ export async function capture(text: string, more: Omit<NewTask, 'title'> = {}, n
   }))
 }
 
-export type TaskEdit = Partial<Pick<Task, 'title' | 'step' | 'note' | 'areaId' | 'minutes' | 'due' | 'aim' | 'kind' | 'steps'>>
+export type TaskEdit = Partial<Pick<Task, 'title' | 'step' | 'note' | 'areaId' | 'minutes' | 'due' | 'aim' | 'kind' | 'steps' | 'repeat' | 'wakes' | 'after' | 'star' | 'sorted'>>
 export async function editTask(id: string, p: TaskEdit, now = Date.now()) {
   const next: TaskEdit = { ...p }
   if (p.title !== undefined) { next.title = tidy(p.title); if (!next.title) return }
@@ -70,7 +73,12 @@ export async function editTask(id: string, p: TaskEdit, now = Date.now()) {
   if (p.steps) { const all = [...(p.step === undefined ? [] : [p.step ?? '']), ...p.steps].map((x) => tidy(x)).filter(Boolean).slice(0, 40); if (p.step !== undefined) next.step = all.shift() ?? null; next.steps = all }
   if (p.note !== undefined) next.note = p.note.trim().slice(0, NOTE_MAX)
   if (p.minutes !== undefined) next.minutes = Math.min(480, Math.max(1, Math.round(p.minutes) || 15))
-  await vetted([next.title, next.step, next.note, ...(next.steps ?? [])], () => change('Changed', async (w) => { await w.put('tasks', { ...(await task(id)), ...next, updatedAt: now }); if (p.areaId) await openPage(w, p.areaId, now) }))
+  await vetted([next.title, next.step, next.note, ...(next.steps ?? [])], () => change('Changed', async (w) => {
+    const t = { ...(await task(id)), ...next, updatedAt: now }
+    if (t.wakes && t.due && t.wakes > t.due) t.wakes = t.due
+    if (next.after && circles(await db.tasks.toArray(), id, next.after)) throw new Error('circle')
+    await w.put('tasks', t); if (p.areaId) await openPage(w, p.areaId, now)
+  }))
 }
 
 export const setAnchor = (id: string, date = ymd(), now = Date.now()) => change('Added to today', async (w) => {
@@ -85,12 +93,35 @@ const ended = (s: Session, outcome: 'done' | 'stopped', now: number, at = now): 
   ({ ...s, outcome, endedAt: at, ranMin: Math.max(0, Math.round((s.plannedMin * 60_000 - leftOf(s, now)) / 6000) / 10) })
 const live = () => db.sessions.where('outcome').equals('live').first()
 
-export const complete = (id: string, now = Date.now()) => change('Done. Sticker added.', async (w) => {
-  await w.put('tasks', { ...(await task(id)), status: 'done', completedAt: now, updatedAt: now })
-  const s = await live(); if (s?.taskId === id) { await w.put('sessions', { ...ended(s, 'done', now), how: 'all' }); await rested(w) }
+/** The next copy of a repeating task. It sleeps until it is close, so the list does not fill up with the future. */
+function again(t: Task, now: number): Task {
+  const today = ymd(now), day = nextRepeat(t.due ?? today, t.repeat!, today), lead = { day: 0, week: 1, fortnight: 2, month: 5, quarter: 10, year: 21 }[t.repeat!], wakes = t.due ? addDays(day, -lead) : day
+  return { ...t, id: uid(), status: 'open', due: t.due ? day : null, wakes: wakes > today ? wakes : null, anchorDate: null, aim: null, leftOff: '', leftAt: null, completedAt: null, after: null, copyId: null, ...fresh(t), createdAt: now, updatedAt: now }
+}
+/** A repeating task starts its list of tiny steps from the top each time. */
+const fresh = (t: Task) => { const all = [...(t.did ?? []), ...(t.step ? [t.step] : []), ...(t.steps ?? [])]; return { step: all[0] ?? null, steps: all.slice(1), did: [] } }
+/** Every way of finishing a task comes through here, so a repeating one always gets its next copy, and only one. Answers with when it comes back. */
+async function finish(w: Writer, id: string, now: number): Promise<string | null> {
+  const t = await task(id), next = t.repeat && t.status === 'open' ? again(t, now) : null
+  await w.put('tasks', { ...t, status: 'done', repeat: next ? null : t.repeat, ...(next && { copyId: next.id, repeated: t.repeat }), completedAt: now, updatedAt: now })
+  if (!next) return null
+  await w.put('tasks', next); const n = daysBetween(ymd(now), next.due ?? next.wakes ?? ymd(now)); return n === 1 ? 'tomorrow' : `in ${n} days`
+}
+/** Opening a finished task again takes back the copy made for next time, unless that one has been touched since. */
+async function openAgain(w: Writer, t: Task, now: number, p: Partial<Task> = {}) {
+  const copy = t.copyId ? await db.tasks.get(t.copyId) : undefined, back = !!copy && copy.status === 'open' && copy.updatedAt === copy.createdAt && copy.anchorDate === null
+  if (back) await w.remove('tasks', copy.id)
+  await w.put('tasks', { ...t, ...p, status: 'open', completedAt: null, ...(back && { repeat: t.repeated ?? null, copyId: null }), updatedAt: now })
+}
+const doneNote = (back: string | null) => (back ? `Done. Sticker added. It comes back ${back}.` : 'Done. Sticker added.')
+export const complete = (id: string, now = Date.now()) => change(doneNote, async (w) => {
+  const back = await finish(w, id, now), s = await live(); if (s?.taskId === id) { await w.put('sessions', { ...ended(s, 'done', now), how: 'all' }); await rested(w) }
+  return back
 })
+/** This time does not matter; the next one still comes. */
+export const skipOnce = (id: string, now = Date.now()) => change('Skipped. The next one still comes.', async (w) => { const t = await task(id); if (!t.repeat) return; await w.put('tasks', { ...again(t, now), id: t.id, createdAt: t.createdAt }) })
 export const reopen = (id: string, now = Date.now()) => change('Open again', async (w) => {
-  const t = await task(id); await w.put('tasks', { ...t, status: 'open', completedAt: null, minutes: t.usual ?? t.minutes, updatedAt: now })
+  const t = await task(id); await openAgain(w, t, now, { minutes: t.usual ?? t.minutes })
 })
 /** Really deletes a task: the words, its timer records and its place in any plan. Undo brings all of it back. */
 export const remove = (id: string) => change('Deleted', async (w) => {
@@ -208,8 +239,8 @@ const answered = (label: string | null, fn: (w: Writer, s: Session) => Promise<v
 export const stillOn = (a: Ask, more: number, now = Date.now()) => answered(null, (w, s) => w.put('sessions', carryOn(s, a, timerLength(more), now)))
 export const backOn = (a: Ask, more: number, now = Date.now()) => answered(null, (w, s) => w.put('sessions', backAgain(s, a, timerLength(more), now)))
 export const stopAt = (a: Ask, now = Date.now()) => answered('Stopped. Your place is kept.', (w, s) => w.put('sessions', ended(s, 'stopped', countedTo(s, a, now), now)))
-export const finishAt = (a: Ask, now = Date.now()) => answered('Done. Sticker added.', async (w, s) => {
-  await w.put('sessions', { ...ended(s, 'done', countedTo(s, a, now), now), how: 'all' }); const t = await db.tasks.get(s.taskId); if (t) await w.put('tasks', { ...t, status: 'done', completedAt: now, updatedAt: now })
+export const finishAt = (a: Ask, now = Date.now()) => change(doneNote, async (w) => {
+  const s = await live(); if (!s) return null; await w.put('sessions', { ...ended(s, 'done', countedTo(s, a, now), now), how: 'all' }); return (await db.tasks.get(s.taskId)) ? finish(w, s.taskId, now) : null
 })
 /** They moved on: the first task keeps its place, and the timer follows. */
 export const switchTo = (taskId: string, a: Ask, now = Date.now()) => change('Timer moved with you', async (w) => { const s = await live(); await begin(w, taskId, (await task(taskId)).minutes, now, s ? countedTo(s, a, now) : now); await onToday(w, taskId, now) })
@@ -230,7 +261,7 @@ export const takeRest = (minutes: number | null, now = Date.now()) => change(nul
 export const howFar = (sessionId: string, how: How, now = Date.now()) => change(null, async (w) => {
   const s = await db.sessions.get(sessionId); if (!s || s.outcome === 'live') return
   await w.put('sessions', { ...s, how, outcome: how === 'all' ? 'done' : 'stopped' })
-  const t = await task(s.taskId); if (how === 'all' ? t.status !== 'done' : t.status === 'done') await w.put('tasks', { ...t, status: how === 'all' ? 'done' : 'open', completedAt: how === 'all' ? now : null, updatedAt: now })
+  const t = await task(s.taskId); if (how === 'all' && t.status === 'open') await finish(w, t.id, now); if (how !== 'all' && t.status === 'done') await openAgain(w, t, now)
 })
 /** What to suggest when this comes up again. Only ever set by the person. */
 export const setUsual = (id: string, minutes: number | null, now = Date.now()) => change(null, async (w) => w.put('tasks', { ...(await task(id)), usual: minutes === null ? null : timerLength(minutes), updatedAt: now }))
@@ -268,7 +299,7 @@ export const backedUp = (on = ymd()) => change(null, async (w) => w.put('prefs',
 export const setHealth = (p: Partial<HealthPrefs>) => change(null, async (w) => { const had = await prefs(); await w.put('prefs', { ...had, health: { ...had.health, ...p } }) })
 
 // ---- the shape
-export const setModule = (id: string, isOpen: boolean, now = Date.now()) => change(`${moduleById(id)?.name ?? 'It'} ${isOpen ? 'added' : 'hidden'}`, async (w) => { await w.put('modules', { id, size: isOpen ? 'simple' : 'tucked', changedAt: now }); await note(w, `You ${isOpen ? 'added' : 'hid'} ${moduleById(id)?.name}`, now) })
+export const setModule = (id: string, isOpen: boolean, now = Date.now()) => change(`${moduleById(id)?.name ?? 'It'} ${isOpen ? 'added' : 'hidden'}`, async (w) => { await w.put('modules', { ...(await db.modules.get(id)), id, size: isOpen ? 'simple' : 'tucked', changedAt: now }); await note(w, `You ${isOpen ? 'added' : 'hid'} ${moduleById(id)?.name}`, now) })
 export const answerOffer = (o: Offer, yes: boolean, now = Date.now()) => change(yes ? 'Changed to fit you' : 'Kept as it is', async (w) => {
   const p = await prefs()
   if (yes && o.id === 'timer') await w.put('prefs', { ...p, timerMin: Number(o.value), timerByHand: true })
@@ -349,7 +380,7 @@ export async function addSteps(id: string, steps: { title: string; minutes: numb
   const list = steps.map((x) => ({ ...x, title: tidy(x.title) })).filter((x) => x.title).slice(0, 40); if (!list.length) return
   await vetted(list.map((x) => x.title), () => change(list.length === 1 ? 'Step added' : `Added ${list.length} steps`, async (w) => {
     const a = await work(id), open = (await stepsOf(id)).filter((t) => t.status === 'open'), from = Math.max(now, ...open.map((t) => t.createdAt + 1))
-    const all = [...open, ...list.map((x, i): Task => ({ id: uid(), title: x.title, step: null, note: '', areaId: 'study', status: 'open', minutes: Math.min(480, Math.max(1, x.minutes)), due: null, anchorDate: null, anchoredAt: from + i, createdAt: from + i, updatedAt: now, completedAt: null, assessmentId: id, aim: null, leftOff: '', leftAt: null }))]
+    const all = [...open, ...list.map((x, i): Task => ({ id: uid(), title: x.title, step: null, note: '', areaId: 'study', status: 'open', minutes: Math.min(480, Math.max(1, x.minutes)), due: null, anchorDate: null, anchoredAt: from + i, createdAt: from + i, updatedAt: now, completedAt: null, assessmentId: id, aim: null, leftOff: '', leftAt: null, itemId: null, repeat: null, wakes: null, after: null, star: false }))]
     const days = spread(all.length, ymd(now), a.due)
     for (const [i, t] of all.entries()) await w.put('tasks', { ...t, aim: days[i] ?? null })
     await openPage(w, 'study', now)
@@ -380,3 +411,76 @@ export async function saveEvent(id: string | null, p: EventEdit, now = Date.now(
   await vetted([title, p.note], () => change(id ? 'Changed' : 'In the calendar', async (w) => { const had = id ? await db.events.get(id) : undefined; await w.put('events', { ...p, title, note: p.note.trim().slice(0, 2000), end: p.start ? p.end : null, until: p.weekly ? p.until : null, id: had?.id ?? uid(), createdAt: had?.createdAt ?? now, updatedAt: now }) }))
 }
 export const removeEvent = (id: string) => change('Removed from the calendar', (w) => w.remove('events', id))
+
+// ---- the life spaces
+const item = async (id: string): Promise<Item> => { const i = await db.items.get(id); if (!i) throw new Error('That is not here any more.'); return i }
+export type ItemEdit = Partial<Pick<Item, 'title' | 'body' | 'date' | 'state' | 'fields' | 'tags' | 'courseId'>>
+const shaped = (p: ItemEdit): ItemEdit => ({ ...p, ...(p.title !== undefined && { title: tidy(p.title, 500) }), ...(p.body !== undefined && { body: p.body.slice(0, 400_000) }), ...(p.tags && { tags: cleanTags(p.tags) }), ...(p.fields && { fields: Object.fromEntries(Object.entries(p.fields).filter(([, v]) => v !== '').map(([k, v]) => [k, v.slice(0, 50_000)])) }) })
+const typed = (p: ItemEdit) => [p.title, p.body, ...Object.values(p.fields ?? {})]
+const made = (kind: string, p: ItemEdit, now: number, page?: string): Item => ({ id: uid(), kind, ...(page && page !== kindById(kind)?.page && { page }), title: '', body: '', date: null, state: firstState(kind), fields: {}, tags: [], links: [], courseId: null, ...shaped(p), createdAt: now, updatedAt: now })
+export async function newItem(kind: string, p: ItemEdit, linkTo: string | null = null, now = Date.now(), page?: string): Promise<Item | null> {
+  const k = kindById(kind), i = made(kind, p, now, page); if (!k || (!i.title && !i.body)) return null
+  if (linkTo) i.links = [linkTo]
+  return vetted(typed(p), () => change(`${k.one} saved`, async (w) => { await w.put('items', i); await openPage(w, pageOf(i), now); return i }), true)
+}
+/** Saves while the person writes, so there is no toast. */
+export const editItem = (id: string, p: ItemEdit, now = Date.now()) => vetted(typed(p), () => change(null, async (w) => w.put('items', { ...(await item(id)), ...shaped(p), updatedAt: now })), true)
+/** Tasks that belonged to it stay, on their page. */
+export const removeItem = (id: string, now = Date.now()) => change('Deleted', async (w) => {
+  await w.remove('items', id)
+  for (const name of ['ticks', 'drafts'] as const) for (const r of await db[name].where('itemId').equals(id).toArray()) await w.remove(name, r.id)
+  for (const f of await db.files.where('itemId').equals(id).toArray()) { await w.remove('files', f.id); await w.remove('blobs', f.id) }
+  for (const t of await db.tasks.where('itemId').equals(id).toArray()) await w.put('tasks', { ...t, itemId: null, updatedAt: now })
+  for (const c of await db.cards.filter((x) => x.itemId === id).toArray()) await w.put('cards', { ...c, itemId: null, updatedAt: now })
+  for (const i of await db.items.filter((x) => x.links.includes(id)).toArray()) await w.put('items', { ...i, links: i.links.filter((x) => x !== id), updatedAt: now })
+})
+export const linkItems = (a: string, b: string, on: boolean, now = Date.now()) => change(null, async (w) => {
+  const x = await item(a), y = await item(b); if (a === b) return
+  if (on) { if (!x.links.includes(b) && !y.links.includes(a)) await w.put('items', { ...x, links: [...x.links, b], updatedAt: now }) }
+  else { if (x.links.includes(b)) await w.put('items', { ...x, links: x.links.filter((l) => l !== b), updatedAt: now }); if (y.links.includes(a)) await w.put('items', { ...y, links: y.links.filter((l) => l !== a), updatedAt: now }) }
+})
+/** Did it, or said hello. A second tap takes it back. */
+export const tick = (itemId: string, date = ymd(), now = Date.now()) => change(null, async (w) => { const id = `${itemId}/${date}`; if (await db.ticks.get(id)) await w.remove('ticks', id); else { await item(itemId); await w.put('ticks', { id, itemId, date, createdAt: now, updatedAt: now }) } })
+/** The steps of a routine, or a shopping list, as tasks. Ones still open under the same name are not added twice. */
+export const linesToTasks = (itemId: string, lines: string[], now = Date.now()) => change((n: number) => (n === 0 ? 'Already on your list' : n === 1 ? 'Added 1 task' : `Added ${n} tasks`), async (w) => {
+  const i = await item(itemId), page = pageOf(i), had = new Set((await db.tasks.where('itemId').equals(itemId).toArray()).filter((t) => t.status === 'open').map((t) => t.title)), fresh = [...new Set(lines.map((l) => tidy(l)).filter(Boolean))].filter((l) => !had.has(l)).slice(0, 50)
+  for (const [n, title] of fresh.entries()) await w.put('tasks', { id: uid(), title, step: null, note: '', areaId: page, status: 'open', minutes: 5, due: null, anchorDate: null, anchoredAt: now + n, createdAt: now + n, updatedAt: now + n, completedAt: null, assessmentId: null, aim: null, leftOff: '', leftAt: null, itemId, repeat: null, wakes: null, after: null, star: false })
+  return fresh.length
+})
+export const keepDraft = (itemId: string, now = Date.now()) => change('A copy is kept', async (w) => { const i = await item(itemId); await w.put('drafts', { id: uid(), itemId, body: i.body, words: countWords(i.body), createdAt: now, updatedAt: now }) })
+/** Going back to a kept copy first keeps the draft of now, so neither is lost. */
+export const restoreDraft = (id: string, now = Date.now()) => change('The kept copy is back. The other one is kept too.', async (w) => {
+  const d = await db.drafts.get(id); if (!d) return; const i = await item(d.itemId)
+  if (i.body && i.body !== d.body) await w.put('drafts', { id: uid(), itemId: i.id, body: i.body, words: countWords(i.body), createdAt: now, updatedAt: now })
+  await w.put('items', { ...i, body: d.body, updatedAt: now })
+})
+export const removeDraft = (id: string) => change('Copy deleted', (w) => w.remove('drafts', id))
+export const FILE_MAX = 15 * 1024 * 1024
+export const addFile = (itemId: string, f: { name: string; mime: string; data: ArrayBuffer }, now = Date.now()) => change('File added', async (w) => { await item(itemId); if (f.data.byteLength > FILE_MAX) throw new Error('big'); const id = uid(); await w.put('files', { id, itemId, name: f.name.slice(0, 200), mime: f.mime.slice(0, 100), size: f.data.byteLength, createdAt: now, updatedAt: now }); await w.put('blobs', { id, data: f.data }) })
+export const removeFile = (id: string) => change('File deleted', async (w) => { await w.remove('files', id); await w.remove('blobs', id) })
+/** Adds what is new and says how many were already there. Nothing the person wrote is changed. */
+export const addSources = (list: Source[], now = Date.now()) => change((r: { added: number; had: number }) => `Added ${r.added}${r.had ? `. ${r.had} already here` : ''}`, async (w) => {
+  const all: Source[] = (await db.items.where('kind').equals('paper').toArray()).map((i) => ({ title: i.title, fields: i.fields })); let added = 0
+  for (const [n, s] of list.entries()) { if (all.some((x) => sameSource(s, x))) continue; const i = made('paper', { title: s.title, fields: s.fields }, now + n); await w.put('items', i); all.push(s); added++ }
+  if (added) await openPage(w, 'research', now)
+  return { added, had: list.length - added }
+})
+// ---- practice cards
+export const saveCard = (id: string | null, p: Pick<Card, 'topic' | 'front' | 'back'>, itemId: string | null = null, now = Date.now()) => vetted([p.front, p.back], () => change('Card saved', async (w) => { const front = p.front.trim().slice(0, 1000), back = p.back.trim().slice(0, 2000); if (!front || !back) return; const had = id ? await db.cards.get(id) : undefined; await w.put('cards', { due: ymd(now), gap: 0, seen: 0, itemId, ...had, topic: tidy(p.topic, 80), front, back, ...kept(had, now) }); await openPage(w, 'study', now) }))
+export const addCards = (text: string, topic: string, now = Date.now()) => vetted([text], () => change((n: number) => (n === 1 ? 'Added 1 card' : `Added ${n} cards`), async (w) => {
+  const had = new Set((await db.cards.toArray()).map((c) => c.front)), list = readCards(text).filter((c) => !had.has(c.front))
+  for (const [i, c] of list.entries()) await w.put('cards', { id: uid(), topic: tidy(topic, 80), ...c, due: ymd(now), gap: 0, seen: 0, itemId: null, createdAt: now + i, updatedAt: now + i })
+  if (list.length) await openPage(w, 'study', now)
+  return list.length
+}))
+export const answerCard = (id: string, how: Recall, now = Date.now()) => change(null, async (w) => { const c = await db.cards.get(id); if (!c) return; const gap = nextGap(c.gap, how); await w.put('cards', { ...c, gap, seen: c.seen + 1, due: addDays(ymd(now), gap), updatedAt: now }) })
+export const removeCard = (id: string) => change('Card deleted', (w) => w.remove('cards', id))
+/** The person's own name for a space. Empty goes back to Bloom's. */
+export const renameSpace = (id: string, name: string, now = Date.now()) => { const words = tidy(name, 30); return vetted([words], () => change('Renamed', async (w) => { const m = moduleById(id), had = await db.modules.get(id); if (m?.kind === 'page') await w.put('modules', { id, size: had?.size ?? (m.starts === 'open' ? 'simple' : 'tucked'), changedAt: had?.changedAt ?? now, ...(words && words !== m.name && { name: words }) }) })) }
+/** Inbox: what it is and where it goes, in one tap. */
+export const sortInto = (id: string, kind: TaskKind, areaId: string | null, now = Date.now()) => change((where: string) => `Kept in ${where}`, async (w) => {
+  await w.put('tasks', { ...(await task(id)), kind, areaId, sorted: true, updatedAt: now }); if (areaId) await openPage(w, areaId, now)
+  return areaId ? (await db.modules.get(areaId))?.name ?? moduleById(areaId)!.name : 'My Life'
+})
+/** Old things nobody has touched, out of the Inbox in one go. Anything with a day, or on today, stays. */
+export const archiveOld = (ids: string[], now = Date.now()) => change((n: number) => `Archived ${n === 1 ? '1 thing' : `${n} things`}`, async (w) => { let n = 0; for (const id of ids) { const t = await task(id); if (t.status !== 'open' || t.due || t.anchorDate || t.repeat) continue; await w.put('tasks', { ...t, status: 'dropped', updatedAt: now }); n++ } return n })

@@ -29,12 +29,12 @@ function Progress({ a }: { a: Assessment }) {
   return <div className="mt-2 flex items-center gap-2.5"><div aria-hidden="true" className="h-3 flex-1 overflow-hidden rounded-full bg-rest"><div className="h-full rounded-full bg-[#ee9db7]" style={{ width: `${(done / steps.length) * 100}%` }} /></div><span className="text-[15px] text-soft">{done} of {steps.length} steps</span></div>
 }
 
-function WorkCard({ a, big }: { a: Assessment; big?: boolean }) {
+function WorkCard({ a, big, plain }: { a: Assessment; big?: boolean; plain?: boolean }) {
   const { snap, today, open } = useBloom(), start = useStart(), step = nextStep(snap.tasks, a.id), note = lastNote(snap.tasks, a.id), course = courseOf(snap.courses, a.courseId)
   return (
     <li className="card">
       <button className="min-h-11 w-full rounded-xl text-left" onClick={() => open({ kind: 'assessment', id: a.id })}><span className={`block break-words ${big ? 'font-title text-[22px] leading-tight' : 'font-extrabold'}`}>{a.title}</span><span className="block text-[15px] text-soft">{[course, a.due ? dueText(a.due, today) : 'No date yet'].filter(Boolean).join(' · ')}</span></button>
-      {!big && <Progress a={a} />}
+      {(!big || plain) && <Progress a={a} />}
       {note && <p className="mt-2 rounded-2xl bg-rest px-3 py-2 break-words"><span className="block text-[15px] text-soft">Where you left off</span>{note.leftOff}</p>}
       <div className="mt-2.5 flex items-center justify-between gap-3">
         {step ? <><span className="min-w-0 break-words"><span className="block text-[15px] text-soft">Next, about {minutes(step.minutes)}</span>{step.step ?? step.title}</span><button className="btn btn-main flex-none" aria-label={`Start ${step.title}`} onClick={() => void start(step)}>Start</button></>
@@ -71,15 +71,15 @@ function Recover({ list }: { list: Assessment[] }) {
   )
 }
 
-export function StudyBlock({ variant }: { variant: BlockVariant }) {
+export function StudyBlock({ variant, plain = false }: { variant: BlockVariant; /** Inside the space, without the choice of view. */ plain?: boolean }) {
   const { snap, open } = useBloom(), list = openWork(snap)
   if (!list.length) return <section aria-label="Study"><h2 className="text-xl">Study</h2><div className="card mt-2"><p>No assignments yet. Add one, and Bloom helps you break it into steps.</p><button className="btn btn-main mt-3" onClick={() => open({ kind: 'assessment', id: null })}>Add an assignment</button></div></section>
   const one = variant === 'single'
   return (
     <section aria-label="Study">
-      <div className="flex items-center justify-between gap-2"><h2 className="text-xl">{one ? 'Just this next' : variant === 'recover' ? 'Catching up' : 'Study'}</h2>
-        {variant !== 'recover' && <label className="flex items-center gap-1.5 text-[15px] text-soft">Show<select aria-label="Show study as" className="min-h-11 rounded-xl bg-transparent font-extrabold text-ink" value={snap.prefs.studyView} onChange={(e) => run(act.setStudyView(e.target.value as typeof snap.prefs.studyView))}><option value="auto">as it fits</option><option value="cards">as cards</option><option value="single">one step</option><option value="timeline">a timeline</option></select></label>}</div>
-      {variant === 'timeline' ? <Timeline list={list} /> : variant === 'recover' ? <Recover list={list} /> : <ul className="mt-2 flex flex-col gap-2.5">{(one ? list.slice(0, 1) : list).map((a) => <WorkCard key={a.id} a={a} big={one} />)}</ul>}
+      <div className="flex items-center justify-between gap-2"><h2 className="text-xl">{plain ? 'Next deadline' : one ? 'Just this next' : variant === 'recover' ? 'Catching up' : 'Study'}</h2>
+        {variant !== 'recover' && !plain && <label className="flex items-center gap-1.5 text-[15px] text-soft">Show<select aria-label="Show study as" className="min-h-11 rounded-xl bg-transparent font-extrabold text-ink" value={snap.prefs.studyView} onChange={(e) => run(act.setStudyView(e.target.value as typeof snap.prefs.studyView))}><option value="auto">as it fits</option><option value="cards">as cards</option><option value="single">one step</option><option value="timeline">a timeline</option></select></label>}</div>
+      {variant === 'timeline' ? <Timeline list={list} /> : variant === 'recover' ? <Recover list={list} /> : <ul className="mt-2 flex flex-col gap-2.5">{(one ? list.slice(0, 1) : list).map((a) => <WorkCard key={a.id} a={a} big={one} plain={plain} />)}</ul>}
       {one && list.length > 1 && <details><Summary>{list.length - 1} more</Summary><ul className="mt-1 flex flex-col gap-2.5">{list.slice(1).map((a) => <WorkCard key={a.id} a={a} />)}</ul></details>}
     </section>
   )
@@ -92,11 +92,11 @@ export function StudySpace() {
   const row = (c: Course) => { const n = list.filter((a) => a.courseId === c.id).length; return <li key={c.id}><button className="flex min-h-12 w-full items-center justify-between gap-3 py-2 text-left" onClick={() => open({ kind: 'course', id: c.id })}><span className="min-w-0 break-words"><span className="block">{c.name}</span>{c.term && <span className="block text-[15px] text-soft">{c.term}</span>}</span><span className="flex-none text-[15px] text-soft">{n ? `${n} open` : ''}</span></button></li> }
   return (
     <>
-      <section aria-label="Assignments"><h3 className="text-xl">Assignments and exams</h3>
+      <section aria-label="Assignments"><h2 className="text-xl">Assignments and exams</h2>
         {list.length > 0 && <ul className="card mt-2 divide-y divide-hair py-1">{list.map((a) => <li key={a.id}><button className="flex min-h-12 w-full items-center justify-between gap-3 py-2 text-left" onClick={() => open({ kind: 'assessment', id: a.id })}><span className="min-w-0 break-words"><span className="block font-extrabold">{a.title}</span>{a.courseId && <span className="block text-[15px] text-soft">{courseOf(snap.courses, a.courseId)}</span>}</span><span className="flex-none text-[15px] text-soft">{a.due ? dueText(a.due, today) : ''}</span></button></li>)}</ul>}
         <button className="btn btn-soft mt-2" onClick={() => open({ kind: 'assessment', id: null })}>Add an assignment</button>
       </section>
-      <section aria-label="Modules"><h3 className="text-xl">Modules</h3>
+      <section aria-label="Modules"><h2 className="text-xl">Modules</h2>
         {now.length > 0 && <ul className="card mt-2 divide-y divide-hair py-1">{now.map(row)}</ul>}
         <button className="btn btn-soft mt-2" onClick={() => open({ kind: 'course', id: null })}>Add a module</button>
       </section>
