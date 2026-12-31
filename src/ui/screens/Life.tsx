@@ -1,6 +1,6 @@
 'use client'
 import { useState } from 'react'
-import { remove } from '../../core/actions.ts'
+import { remove, unarchive } from '../../core/actions.ts'
 import { dueText } from '../../core/day.ts'
 import type { ModuleDef } from '../../core/modules.ts'
 import type { Task } from '../../core/types.ts'
@@ -34,6 +34,7 @@ export function PageTile({ m, about, onClick }: { m: ModuleDef; about?: string; 
 export function Life() {
   const { snap, shape, today, part, open, go } = useBloom(), d = useDevice(), waiting = snap.tasks.filter((t) => t.status === 'open' && !t.areaId).length
   if (part === 'inbox') return <Inbox />
+  if (part === 'archive') return <Archive />
   const about = (m: ModuleDef) => {
     const here = snap.tasks.filter((t) => t.status === 'open' && t.areaId === m.id && !t.assessmentId), due = m.id === 'study' ? snap.assessments.filter((a) => a.status === 'open' && a.due).sort((a, b) => a.due!.localeCompare(b.due!))[0] : undefined
     return due ? dueText(due.due!, today) : here.length ? (here.length === 1 ? '1 task' : `${here.length} tasks`) : m.about
@@ -46,13 +47,14 @@ export function Life() {
       <section aria-labelledby="pages"><h2 id="pages" className="sr-only">Your spaces</h2><div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">{shape.pages.map((m) => <PageTile key={m.id} m={m} about={about(m)} onClick={() => open({ kind: 'page', id: m.id })} />)}</div></section>
       <button className="btn btn-soft" onClick={() => go('settings', 'spaces')}>Add or hide a space</button>
       <VoiceNotes />
+      {snap.tasks.some(shelved) && <a href="#life/archive" className="btn-text flex items-center self-center">Archive ({snap.tasks.filter(shelved).length})</a>}
     </>
   )
 }
 const kinds = { task: 'Task', thought: 'Thought', idea: 'Idea', worry: 'Worry', note: 'Note' }
 function Inbox() {
   const { snap, today, list } = useBloom(), [all, setAll] = useState(false), inbox = snap.tasks.filter((t) => t.status === 'open' && !t.areaId).sort((a, b) => b.createdAt - a.createdAt), some = all || inbox.length <= 12 ? inbox : inbox.slice(0, 10)
-  const side = (t: Task) => (list.all.includes(t) ? 'Today' : t.due ? dueText(t.due, today) : t.kind ? kinds[t.kind] : '')
+  const side = (t: Task) => (list.all.includes(t) ? 'Today' : t.withWho ? `With ${t.withWho}` : t.due ? dueText(t.due, today) : t.kind ? kinds[t.kind] : '')
   return (
     <>
       <TopBack title="Inbox" to="life" label="My Life" />
@@ -60,6 +62,18 @@ function Inbox() {
       <Capture label="Add a thought" placeholder="What’s on your mind?" button="Save" />
       {inbox.length ? <TaskList name="Inbox" list={some} side={side} /> : <p className="text-center">Empty. What you save with + lands here.</p>}
       {some.length < inbox.length && <button className="btn-text -ml-2.5 self-start" onClick={() => setAll(true)}>Show all {inbox.length}</button>}
+    </>
+  )
+}
+/** Steps of a dropped assignment stay with that assignment. */
+const shelved = (t: Task) => t.status === 'dropped' && !t.assessmentId
+function Archive() {
+  const { snap, open } = useBloom(), list = snap.tasks.filter(shelved).sort((a, b) => b.updatedAt - a.updatedAt)
+  return (
+    <>
+      <TopBack title="Archive" to="life" label="My Life" />
+      <p className="text-center text-[15px] text-soft">Out of the way, not gone. Search finds these too.</p>
+      {list.length ? <ul className="card divide-y divide-hair py-1">{list.map((t) => <li key={t.id} className="flex items-center justify-between gap-3 py-1"><button className="min-h-12 min-w-0 flex-1 text-left break-words" onClick={() => open({ kind: 'task', id: t.id })}>{t.title}</button><button className="btn btn-soft flex-none" aria-label={`Bring back ${t.title}`} onClick={() => run(unarchive(t.id))}>Bring back</button></li>)}</ul> : <p className="text-center">Nothing here.</p>}
     </>
   )
 }

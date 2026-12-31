@@ -7,10 +7,12 @@ import { MODULES, moduleById } from '../../core/modules.ts'
 import { MEDICAL, smaller, tinyStep } from '../../steps/tiny.ts'
 import { support } from '../../safety/index.ts'
 import { minutes, run, useBloom } from '../ctx.tsx'
-import { Capture, Choice, Dialog } from '../parts.tsx'
+import { Capture, Choice, Dialog, Fold } from '../parts.tsx'
 import { Icon, type IconName } from '../art.tsx'
 import { Sticker } from '../stickers.tsx'
 import { readySound } from '../chime.ts'
+import { AskHelp } from './Reset.tsx'
+import { shareWords } from '../files.ts'
 import { MoneySpace } from './Money.tsx'
 import { HealthSpace } from './Health.tsx'
 import { StudySpace } from './Study.tsx'
@@ -39,15 +41,17 @@ export function TaskSheet({ id }: { id: string }) {
   const then = (fn: () => Promise<unknown>) => async () => { if (await save() && await run(fn())) open(null) }
   const sizes = [5, 15, 30, 60]; if (!sizes.includes(t.minutes)) sizes.push(t.minutes)
   return (
-    <Dialog title={t.status === 'done' ? 'Finished' : 'This task'} onClose={() => void save().then(() => open(null))}>
+    <Dialog title={{ done: 'Finished', dropped: 'Archived', open: 'This task' }[t.status]} onClose={() => void save().then(() => open(null))}>
       {t.assessmentId && snap.assessments.some((a) => a.id === t.assessmentId) && <button className="btn-text -mt-3 -ml-2.5 self-start text-left" onClick={() => void save().then(() => open({ kind: 'assessment', id: t.assessmentId }))}>A step of {snap.assessments.find((a) => a.id === t.assessmentId)!.title}</button>}
       {t.leftOff && <p className="rounded-2xl bg-rest px-3 py-2 break-words"><span className="block text-[15px] text-soft">Where you left off</span>{t.leftOff}</p>}
+      {t.withWho && <div className="flex items-center justify-between gap-2 rounded-2xl bg-rest py-1 pr-1 pl-3"><p className="min-w-0 break-words">With {t.withWho}</p><button className="btn-text flex-none" onClick={() => run(act.takeOver(id))}>I’ll do it myself</button></div>}
       <label className="flex flex-col gap-1.5"><span className="font-title text-lg">What is it?</span><input className="field" value={title} maxLength={200} onChange={(e) => setTitle(e.target.value)} /></label>
       <div className="flex flex-wrap gap-2.5">
         {t.status === 'open' ? <>
           <button className="btn btn-go" onClick={() => { readySound(); void then(() => act.startNow(id))().then(() => go('now')) }}>Start</button>
           {list.all.includes(t) ? <button className="btn btn-soft" onClick={then(() => act.letWait(id))}>Not today</button> : <button className="btn btn-soft" onClick={then(() => act.addToday(id))}>Do it today</button>}
-          <button className="btn btn-soft" onClick={then(() => act.complete(id))}>Done</button></> : <button className="btn btn-soft" onClick={then(() => act.reopen(id))}>Open it again</button>}
+          <button className="btn btn-soft" onClick={then(() => act.complete(id))}>Done</button></> : <button className="btn btn-soft" onClick={then(() => (t.status === 'dropped' ? act.unarchive(id) : act.reopen(id)))}>{t.status === 'dropped' ? 'Bring it back' : 'Open it again'}</button>}
+        {t.status === 'open' && !t.assessmentId && <button className="btn btn-soft" onClick={then(() => act.archive(id))}>Archive</button>}
         <button className="btn btn-soft" onClick={() => void run(act.remove(id)).then((ok) => { if (ok) open(null) })}>Delete</button>
       </div>
       <label className="flex flex-col gap-1.5"><span className="font-title text-lg">Tiny steps</span><textarea className="field" rows={Math.min(6, Math.max(2, step.split('\n').length))} value={step} maxLength={8000} aria-describedby="steps-help" placeholder={'Put one cup in the sink\nRun the water'} onChange={(e) => setStep(e.target.value)} /><span id="steps-help" className="text-[15px] text-soft">One on each line. The first line is the next one.</span></label>
@@ -58,6 +62,7 @@ export function TaskSheet({ id }: { id: string }) {
       <label className="flex flex-col gap-1.5"><span className="font-title text-lg">Which space?</span><select className="field" value={t.areaId ?? ''} onChange={(e) => run(act.editTask(id, { areaId: e.target.value || null }))}><option value="">Inbox</option>{MODULES.filter((m) => m.kind === 'page').map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}</select></label>}
       {!t.assessmentId && <label className="flex flex-col gap-1.5"><span className="font-title text-lg">What kind of thing is it?</span><select className="field" value={t.kind ?? 'task'} onChange={(e) => run(act.editTask(id, { kind: e.target.value as TaskKind }))}>{kinds.map((k) => <option key={k.id} value={k.id}>{k.label}</option>)}</select></label>}
       <label className="flex flex-col gap-1.5"><span className="font-title text-lg">Notes</span><textarea className="field" rows={2} value={note} maxLength={NOTE_MAX} onChange={(e) => setNote(e.target.value)} /></label>
+      {t.status === 'open' && !t.withWho && <Fold title="Ask for help"><AskHelp t={t} hand={(who) => void then(() => act.handTo(id, who))()} /></Fold>}
     </Dialog>
   )
 }
@@ -99,7 +104,7 @@ export function StuckSheet() {
   const card = t && <div className="card"><p className="font-title text-[22px] break-words">{t.title}</p>{tiny!.step ? <p className="mt-1 break-words">First tiny step: {tiny!.step}</p> : <p className="mt-1">{tiny!.why === 'medical' ? MEDICAL : 'What is the very first thing your hands would do? Do only that.'}</p>}</div>
   const ask = `Hi! Would you keep me company for 25 minutes while I do something I’m putting off? A call or just messages is fine. You can do your own thing.`
   const back = <button className="btn-text -ml-2.5 self-start" onClick={() => { setWhy(null); setN(0); say('') }}>It’s something else</button>
-  const share = async () => { try { if (navigator.share) await navigator.share({ text: ask }); else { await navigator.clipboard.writeText(ask); say('Copied. Paste it to someone you like.') } } catch (e) { if ((e as Error).name !== 'AbortError') say('That did not work here. You can copy the words above by hand.') } }
+  const share = async () => say(await shareWords(ask))
   return (
     <Dialog title={why ? titles[why] : 'What would help?'} onClose={() => open(null)}>
       {!why ? <>

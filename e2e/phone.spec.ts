@@ -46,5 +46,5 @@ for (const s of sizes) for (const large of [false, true]) test(`nothing covers a
   for (const t of ['Today', 'Plan', 'My Life']) { await tab(t); await look(`${t.toLowerCase().replace(' ', '')}-tab`) }
   await page.getByRole('link', { name: /^Inbox/ }).click(); await look('inbox'); await page.goto('/#settings'); await look('settings')
   for (const g of ['look', 'today', 'timer', 'data']) { await page.goto(`/#settings/${g}`); await look(`settings-${g}`) }
-  await tab('Today'); await page.getByRole('button', { name: 'I’m stuck' }).click(); await look('stuck', 'dialog[open]'); await page.getByRole('button', { name: /Start fresh/ }).click(); await look('reset'); await page.getByRole('button', { name: 'Go through them one by one' }).click(); await look('reset-sort')
+  await tab('Today'); await page.getByRole('button', { name: 'I’m stuck' }).click(); await look('stuck', 'dialog[open]'); await page.getByRole('button', { name: /Start fresh/ }).click(); await look('reset'); await page.getByRole('button', { name: 'Go through them one by one' }).click(); await look('reset-one'); await page.getByRole('button', { name: /^Choose a new day/ }).click(); await look('reset-day'); await page.getByRole('button', { name: /^Ask for help/ }).click(); await look('reset-help')
 })

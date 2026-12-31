@@ -104,7 +104,7 @@ export function SearchSheet() {
   return (
     <Dialog title="Search" onClose={() => open(null)}>
       <input type="search" autoFocus aria-label="Find anything you saved" placeholder="Any word you remember" className="field" value={q} onChange={(e) => set(e.target.value)} />
-      <p role="status" className="text-soft">{!q.trim() ? 'Finished and let-go things are here too.' : list.length === 0 ? 'Nothing with those words.' : list.length === 1 ? '1 found' : `${list.length} found`}</p>
+      <p role="status" className="text-soft">{!q.trim() ? 'Finished and archived things are here too.' : list.length === 0 ? 'Nothing with those words.' : list.length === 1 ? '1 found' : `${list.length} found`}</p>
       {list.length > 0 && <ul className="card divide-y divide-hair py-1">{list.map((r) => <li key={r.kind + r.id + r.title}><button className="flex min-h-12 w-full items-center justify-between gap-3 py-2 text-left" onClick={() => open({ kind: r.kind, id: r.id })}><span className="min-w-0 break-words">{r.title}</span><span className="flex-none text-[15px] text-soft">{r.about}</span></button></li>)}</ul>}
     </Dialog>
   )
