@@ -33,9 +33,9 @@ export function PickSheet({ to }: { to: 'today' | 'now' | 'step' }) {
 
 export function TaskSheet({ id }: { id: string }) {
   const { snap, list, open, go } = useBloom(), t = snap.tasks.find((x) => x.id === id)
-  const [title, setTitle] = useState(t?.title ?? ''), [step, setStep] = useState(t?.step ?? ''), [note, setNote] = useState(t?.note ?? '')
+  const [title, setTitle] = useState(t?.title ?? ''), was = [t?.step, ...(t?.steps ?? [])].filter(Boolean).join('\n'), [step, setStep] = useState(was), [note, setNote] = useState(t?.note ?? '')
   if (!t) return null
-  const save = () => { const p: act.TaskEdit = {}; if (title.trim() && title !== t.title) p.title = title; if (step !== (t.step ?? '')) p.step = step; if (note !== t.note) p.note = note; return Object.keys(p).length ? run(act.editTask(id, p)) : Promise.resolve(true) }
+  const save = () => { const p: act.TaskEdit = {}; if (title.trim() && title !== t.title) p.title = title; if (step.trim() !== was) { const [first = '', ...rest] = step.split('\n').map((x) => x.trim()).filter(Boolean); p.step = first; p.steps = rest } if (note !== t.note) p.note = note; return Object.keys(p).length ? run(act.editTask(id, p)) : Promise.resolve(true) }
   const then = (fn: () => Promise<unknown>) => async () => { if (await save() && await run(fn())) open(null) }
   const sizes = [5, 15, 30, 60]; if (!sizes.includes(t.minutes)) sizes.push(t.minutes)
   return (
@@ -50,7 +50,7 @@ export function TaskSheet({ id }: { id: string }) {
           <button className="btn btn-soft" onClick={then(() => act.complete(id))}>Done</button></> : <button className="btn btn-soft" onClick={then(() => act.reopen(id))}>Open it again</button>}
         <button className="btn btn-soft" onClick={() => void run(act.remove(id)).then((ok) => { if (ok) open(null) })}>Delete</button>
       </div>
-      <label className="flex flex-col gap-1.5"><span className="font-title text-lg">First tiny step</span><input className="field" value={step} maxLength={200} placeholder="Put one cup in the sink" onChange={(e) => setStep(e.target.value)} /></label>
+      <label className="flex flex-col gap-1.5"><span className="font-title text-lg">Tiny steps</span><textarea className="field" rows={Math.min(6, Math.max(2, step.split('\n').length))} value={step} maxLength={8000} aria-describedby="steps-help" placeholder={'Put one cup in the sink\nRun the water'} onChange={(e) => setStep(e.target.value)} /><span id="steps-help" className="text-[15px] text-soft">One on each line. The first line is the next one.</span></label>
       {(t.did?.length ?? 0) > 0 && <p className="rounded-2xl bg-rest px-3 py-2 break-words"><span className="block text-[15px] text-soft">Tiny steps done</span>{t.did!.slice(-5).join(', ')}</p>}
       <Choice label="About how long?" value={t.minutes} options={sizes.sort((a, b) => a - b).map((v) => ({ value: v, label: minutes(v) }))} onPick={(v) => run(act.editTask(id, { minutes: v }))} />
       <label className="flex flex-col gap-1.5"><span className="font-title text-lg">Must it be done by a day?</span><input type="date" className="field" value={t.due ?? ''} onChange={(e) => run(act.editTask(id, { due: e.target.value || null }))} /></label>

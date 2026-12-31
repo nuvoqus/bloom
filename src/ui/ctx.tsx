@@ -9,7 +9,7 @@ import type { Shape } from '../core/shape.ts'
 import { DayFull } from '../core/actions.ts'
 import { say } from '../core/change.ts'
 
-export type Tab = 'today' | 'now' | 'plan' | 'life' | 'reset' | 'settings' | 'step' | 'began'
+export type Tab = 'today' | 'now' | 'plan' | 'life' | 'reset' | 'settings' | 'step' | 'began' | 'rest' | 'finish'
 export type Sheet = { kind: 'stuck' } | { kind: 'capture' } | { kind: 'adjust' } | { kind: 'pick'; for: 'today' | 'now' | 'step' } | { kind: 'task'; id: string } | { kind: 'page'; id: string } | { kind: 'assessment'; id: string | null; courseId?: string } | { kind: 'course'; id: string | null } | { kind: 'event'; id: string | null; date?: string; courseId?: string } | { kind: 'search' } | { kind: 'plan' } | { kind: 'spend'; id: string | null } | null
 export interface Ctx {
   snap: Snapshot; today: string; now: number; day: Day; shape: Shape; live: Session | undefined; list: TodayList; nowTask: Task | undefined
@@ -40,7 +40,7 @@ export function useNow(fast: boolean) {
   }, [fast])
   return now
 }
-const tabs: Tab[] = ['today', 'now', 'plan', 'life', 'reset', 'settings', 'step', 'began']
+const tabs: Tab[] = ['today', 'now', 'plan', 'life', 'reset', 'settings', 'step', 'began', 'rest', 'finish']
 /** Addresses from before 0.6 still open the right screen. */
 const old: Record<string, Tab> = { calendar: 'plan', vault: 'life' }
 let from: Tab = 'today'

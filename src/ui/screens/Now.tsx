@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 import * as act from '../../core/actions.ts'
 import { leftOf, TIMER_MAX } from '../../core/day.ts'
 import { shrink } from '../../steps/shrink.ts'
+import { progress } from '../../steps/tiny.ts'
 import { clock, run, useBloom } from '../ctx.tsx'
 import { lastNote } from '../../core/study.ts'
 import { readySound } from '../chime.ts'
@@ -10,19 +11,19 @@ import { Top } from '../Top.tsx'
 import { Music } from '../Music.tsx'
 import { Capture, Fold } from '../parts.tsx'
 import { Sticker } from '../stickers.tsx'
-import { LeaveNote } from './Study.tsx'
 
 export function Now() {
-  const { snap, now, live, nowTask: t, shape, open } = useBloom(), [said, say] = useState('')
+  const { snap, now, live, nowTask: t, shape, open, go } = useBloom(), [said, say] = useState('')
+  const end = (fn: () => Promise<unknown>) => { const id = live!.id; void run(fn()).then((ok) => { if (ok) go('finish', id) }) }
   const [timing, setTiming] = useState(false)
   if (!t) return (
     <>
-      <Top title="Now" /><LeaveNote />
+      <Top title="Now" />
       <div className="flex flex-col items-center gap-3 pt-3 text-center"><Sticker name="sun" size={116} className="decor" /><h2 className="text-2xl">What would you like to start?</h2><p className="text-soft">Pick one. Everything else can wait.</p><button className="btn btn-go" onClick={() => open({ kind: 'pick', for: 'now' })}>Pick one thing</button></div>
       {shape.music && <Music />}
     </>
   )
-  const min = t.minutes, left = live ? leftOf(live, now) : min * 60_000, over = !!live && left === 0, paused = !!live && live.leftMs !== null && !over
+  const steps = progress(t), resting = snap.prefs.rest, min = t.minutes, left = live ? leftOf(live, now) : min * 60_000, over = !!live && left === 0, paused = !!live && live.leftMs !== null && !over
   const before = t.leftOff || (t.assessmentId ? lastNote(snap.tasks, t.assessmentId)?.leftOff : '')
   const deg = live ? (left / (live.plannedMin * 60_000)) * 360 : 360, sec = Math.ceil(left / 1000)
   const smaller = () => {
@@ -32,10 +33,11 @@ export function Now() {
   }
   return (
     <>
-      <Top title="Now" /><LeaveNote />
+      <Top title="Now" />
       <div className="text-center">
-        <p className="text-soft">{t.step ? t.title : live ? 'Happening now' : 'Next up'}</p><h2 className="mt-1 text-[28px] break-words">{t.step ?? t.title}</h2>
+        <p className="break-words text-soft">{t.step ? t.title : live ? 'Happening now' : 'Next up'}{steps.listed && ` · step ${steps.done + 1} of ${steps.of}`}</p><h2 className="mt-1 text-[28px] break-words">{t.step ?? t.title}</h2>
         {!live && <div className="mt-1 flex flex-wrap justify-center"><button className="btn-text" onClick={smaller}>Make it smaller</button><button className="btn-text" onClick={() => open({ kind: 'pick', for: 'now' })}>Pick another</button></div>}
+        {live && steps.listed && <button className="btn-text" onClick={() => run(act.didStep(t.id, t.step!))}>That step’s done</button>}
         {before && <p className="mx-auto mt-2 max-w-md rounded-2xl bg-rest px-3 py-2 text-left break-words"><span className="block text-[15px] text-soft">Where you left off</span>{before}</p>}
         {said && <p role="status" className="text-soft">{said}</p>}
       </div>
@@ -43,14 +45,14 @@ export function Now() {
         <div className="flex size-[84%] flex-col items-center justify-center rounded-full bg-card px-3 text-center">
           <Sticker name="sun" size={44} className="decor short:hidden" />
           <p role="timer" aria-live="off" className="font-title text-4xl leading-tight tabular-nums">{Math.floor(sec / 60)}:{String(sec % 60).padStart(2, '0')}</p>
-          <p className="text-[15px] leading-tight text-soft" role="status">{over ? 'You started. That counts.' : paused ? 'Paused' : live ? `Ends at ${clock(live.endsAt)}` : 'then you can stop'}</p>
+          <p className="text-[15px] leading-tight text-soft" role="status">{over ? 'You started. That counts.' : paused ? (resting ? 'Resting' : 'Paused') : live ? `Ends at ${clock(live.endsAt)}` : 'then you can stop'}</p>
         </div>
       </div>
       {timing ? <TimeEditor key={live?.id ?? 'idle'} running={!!live} save={(n) => (live ? act.setTimeLeft(n) : act.setMinutes(t.id, n))} from={live ? Math.max(1, Math.ceil(left / 60_000)) : min} onClose={() => setTiming(false)} />
         : live ? (
           <div className="flex flex-col gap-1.5">
-            <div className="flex gap-2.5"><button className="btn btn-go min-h-14 flex-1 text-lg" onClick={() => run(act.complete(t.id))}>Done</button>{!over && <button className="btn btn-soft min-h-14 flex-1 text-lg" onClick={() => run(paused ? (readySound(), act.resumeTimer()) : act.pauseTimer())}>{paused ? 'Carry on' : 'Pause'}</button>}</div>
-            <div className="flex flex-wrap justify-center"><button className="btn-text" onClick={() => run(act.extendTimer(5))}>5 more</button><button className="btn-text" onClick={() => setTiming(true)}>Change the time</button><button className="btn-text" onClick={() => run(act.stopTimer())}>Stop here</button></div>
+            <div className="flex gap-2.5"><button className="btn btn-go min-h-14 flex-1 text-lg" onClick={() => end(() => act.complete(t.id))}>Done</button>{!over && <button className="btn btn-soft min-h-14 flex-1 text-lg" onClick={() => run(paused ? (readySound(), act.resumeTimer()) : act.pauseTimer())}>{paused ? 'Carry on' : 'Pause'}</button>}</div>
+            <div className="flex flex-wrap justify-between gap-x-1"><button className="btn-text px-0" onClick={() => run(act.extendTimer(5))}>5 more</button><button className="btn-text px-0" onClick={() => setTiming(true)}>Change the time</button><button className="btn-text px-0" onClick={() => end(() => act.stopTimer())}>Stop here</button><button className="btn-text px-0" onClick={() => go('rest')}>Break</button></div>
           </div>
         ) : (
           <div className="flex flex-col gap-3">
