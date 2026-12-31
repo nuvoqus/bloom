@@ -10,6 +10,11 @@ import { Icon, type IconName } from '../art.tsx'
 import { Top, TopBack } from '../Top.tsx'
 import { VoiceNotes } from '../Voice.tsx'
 import { Capture } from '../parts.tsx'
+import { isPage } from '../../core/modules.ts'
+import { isDo, kept, unsorted } from '../../core/guess.ts'
+import { over, pageOf } from '../../core/items.ts'
+import { Kept, KIND_NAMES, Sort } from './Sort.tsx'
+import { SpacePage } from './SpacePage.tsx'
 
 export function TaskRow({ t, side }: { t: Task; side?: string }) {
   const { open } = useBloom()
@@ -26,39 +31,44 @@ export function TaskList({ list, side, name }: { list: Task[]; side?: (t: Task) 
     </div>
   )
 }
-const icons: Record<string, IconName> = { home: 'home', me: 'heart', body: 'leaf', money: 'coin', meals: 'sprout', study: 'book', work: 'work', trips: 'palette', goals: 'star' }
+const icons: Record<string, IconName> = { home: 'home', me: 'heart', body: 'leaf', money: 'coin', meals: 'sprout', study: 'book', work: 'work', trips: 'palette', goals: 'star', research: 'search', garden: 'bulb', people: 'people', create: 'palette', dreams: 'moon', papers: 'box' }
 export function PageTile({ m, about, onClick }: { m: ModuleDef; about?: string; onClick: () => void }) {
   return <button onClick={onClick} className="flex min-h-[92px] flex-col items-start justify-center gap-0.5 rounded-[18px] px-3.5 py-2.5 text-left" style={{ background: `var(--${m.tint})` }}><Icon name={icons[m.id] ?? 'star'} size={24} /><span className="font-title text-[17px]">{m.name}</span>{about && <span className="text-[15px]">{about}</span>}</button>
 }
 /** Every part of life in one place: what is not sorted yet, then a space for each part. */
 export function Life() {
-  const { snap, shape, today, part, open, go } = useBloom(), d = useDevice(), waiting = snap.tasks.filter((t) => t.status === 'open' && !t.areaId).length
+  const { snap, shape, today, part, open, go } = useBloom(), d = useDevice(), waiting = unsorted(snap.tasks).length, loose = kept(snap.tasks).length, shelf = snap.tasks.filter(shelved).length
   if (part === 'inbox') return <Inbox />
   if (part === 'archive') return <Archive />
+  if (part === 'sort') return <Sort />
+  if (part === 'kept') return <Kept />
+  if (isPage(part)) return <SpacePage key={part} id={part} />
   const about = (m: ModuleDef) => {
-    const here = snap.tasks.filter((t) => t.status === 'open' && t.areaId === m.id && !t.assessmentId), due = m.id === 'study' ? snap.assessments.filter((a) => a.status === 'open' && a.due).sort((a, b) => a.due!.localeCompare(b.due!))[0] : undefined
-    return due ? dueText(due.due!, today) : here.length ? (here.length === 1 ? '1 task' : `${here.length} tasks`) : m.about
+    const here = snap.tasks.filter((t) => t.status === 'open' && t.areaId === m.id && !t.assessmentId && isDo(t)), going = snap.items.filter((i) => i.kind === 'project' && pageOf(i) === m.id && !over(i)).length, due = m.id === 'study' ? snap.assessments.filter((a) => a.status === 'open' && a.due).sort((a, b) => a.due!.localeCompare(b.due!))[0] : undefined
+    return due ? dueText(due.due!, today) : here.length ? (here.length === 1 ? '1 task' : `${here.length} tasks`) : going ? (going === 1 ? '1 project' : `${going} projects`) : m.about
   }
   return (
     <>
       <Top title="My Life" gear />
       {!d.knowsSettings && snap.tasks.some((t) => t.createdAt < MOVED) && <p className="flex items-center justify-between gap-2 rounded-[18px] bg-rest py-2 pr-2 pl-4"><span>“How Bloom fits you” is now Settings, the wheel at the top. Spaces and your Inbox live here.</span><button className="btn-text flex-none" onClick={() => setDevice({ knowsSettings: true })}>Got it</button></p>}
       <a href="#life/inbox" className="card flex min-h-14 items-center gap-3 py-2"><span className="text-accent"><Icon name="box" size={24} /></span><span className="min-w-0 flex-1 font-extrabold">Inbox</span><span className="text-[15px] text-soft">{waiting ? `${waiting} to sort, no rush` : 'Empty'}</span><Icon name="next" size={20} /></a>
-      <section aria-labelledby="pages"><h2 id="pages" className="sr-only">Your spaces</h2><div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">{shape.pages.map((m) => <PageTile key={m.id} m={m} about={about(m)} onClick={() => open({ kind: 'page', id: m.id })} />)}</div></section>
-      <button className="btn btn-soft" onClick={() => go('settings', 'spaces')}>Add or hide a space</button>
+      <section aria-labelledby="pages"><h2 id="pages" className="sr-only">Your spaces</h2><div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">{shape.pages.filter((m) => m.id !== 'journal').map((m) => <PageTile key={m.id} m={m} about={about(m)} onClick={() => open({ kind: 'page', id: m.id })} />)}</div></section>
+      <section aria-labelledby="more"><h2 id="more" className="text-xl">More for you</h2><ul className="card mt-2 divide-y divide-hair py-1">
+        <More icon="pencil" name="Journal" href="#life/journal" />{loose > 0 && <More icon="bulb" name="Thoughts and ideas" side={String(loose)} href="#life/kept" />}{shelf > 0 && <More icon="box" name="Archive" side={String(shelf)} href="#life/archive" />}</ul></section>
+      <button className="btn btn-soft" onClick={() => go('settings', 'spaces')}>Add a space</button>
       <VoiceNotes />
-      {snap.tasks.some(shelved) && <a href="#life/archive" className="btn-text flex items-center self-center">Archive ({snap.tasks.filter(shelved).length})</a>}
     </>
   )
 }
-const kinds = { task: 'Task', thought: 'Thought', idea: 'Idea', worry: 'Worry', note: 'Note' }
+const More = ({ icon, name, side, href }: { icon: IconName; name: string; side?: string; href: string }) => <li><a href={href} className="flex min-h-13 items-center gap-3 py-2"><span className="text-accent"><Icon name={icon} size={22} /></span><span className="min-w-0 flex-1">{name}</span>{side && <span className="text-[15px] text-soft">{side}</span>}<Icon name="next" size={18} /></a></li>
 function Inbox() {
-  const { snap, today, list } = useBloom(), [all, setAll] = useState(false), inbox = snap.tasks.filter((t) => t.status === 'open' && !t.areaId).sort((a, b) => b.createdAt - a.createdAt), some = all || inbox.length <= 12 ? inbox : inbox.slice(0, 10)
-  const side = (t: Task) => (list.all.includes(t) ? 'Today' : t.withWho ? `With ${t.withWho}` : t.due ? dueText(t.due, today) : t.kind ? kinds[t.kind] : '')
+  const { snap, today, list } = useBloom(), [all, setAll] = useState(false), inbox = unsorted(snap.tasks), some = all || inbox.length <= 12 ? inbox : inbox.slice(0, 10)
+  const side = (t: Task) => (list.all.includes(t) ? 'Today' : t.withWho ? `With ${t.withWho}` : t.due ? dueText(t.due, today) : t.kind ? KIND_NAMES[t.kind] : '')
   return (
     <>
       <TopBack title="Inbox" to="life" label="My Life" />
       <p className="text-center text-[15px] text-soft">Nothing here is urgent. Sort one, some or none.</p>
+      {inbox.length > 0 && <a href="#life/sort" className="btn btn-main flex items-center justify-center">Sort one at a time</a>}
       <Capture label="Add a thought" placeholder="What’s on your mind?" button="Save" />
       {inbox.length ? <TaskList name="Inbox" list={some} side={side} /> : <p className="text-center">Empty. What you save with + lands here.</p>}
       {some.length < inbox.length && <button className="btn-text -ml-2.5 self-start" onClick={() => setAll(true)}>Show all {inbox.length}</button>}

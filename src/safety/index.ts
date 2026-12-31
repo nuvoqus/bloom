@@ -29,15 +29,16 @@ const cleared = new Set<string>()
 const lines = (t: string) => t.split(/\n/).map((x) => x.trim()).filter(Boolean)
 export const allowText = (t: string) => { cleared.add(t); lines(t).forEach((x) => cleared.add(x)) }
 export const needsSupport = (t: string) => checkText(t) === 'crisis' && !cleared.has(t) && !(lines(t).every((x) => checkText(x) !== 'crisis' || cleared.has(x)) && lines(t).some((x) => cleared.has(x)))
-/** The storage layer asks before saving anything a person typed, so no screen can forget to. */
+/** own = the person's own writing, such as a journal: hard feelings belong there, so it offers to keep the words.
+ * The storage layer asks before saving anything a person typed, so no screen can forget to. */
 export class SupportNeeded extends Error { constructor(readonly text: string) { super('') } }
-let show: ((text: string, retry: () => void) => void) | null = null
+let show: ((text: string, retry: () => void, own: boolean) => void) | null = null
 export const onSupport = (fn: typeof show) => { show = fn }
-export async function vetted<T>(texts: (string | null | undefined)[], save: () => Promise<T>): Promise<T> {
+export async function vetted<T>(texts: (string | null | undefined)[], save: () => Promise<T>, own = false): Promise<T> {
   const text = texts.find((t) => t && needsSupport(t))
   if (!text) return save()
   return new Promise<T>((yes, no) => {
-    if (show) show(text, () => { allowText(text); vetted(texts, save).then(yes, no) }); else no(new SupportNeeded(text))
+    if (show) show(text, () => { allowText(text); vetted(texts, save, own).then(yes, no) }, own); else no(new SupportNeeded(text))
   })
 }
 /** The last line of defence: no step is ever offered for wording like this. */
@@ -51,5 +52,6 @@ export const support = {
   link: { label: 'Find a helpline in your country', url: 'https://findahelpline.com' },
   privacy: 'This app has not told anyone, and it keeps no record of this screen.',
   notCrisis: 'I meant something else',
+  keep: 'Keep what I wrote',
 }
 export const medicalNote = 'Changes to medicine are best made with a doctor or pharmacist, so there\u2019s no step here. You can write your own, such as \u201cCall the pharmacy\u201d.'

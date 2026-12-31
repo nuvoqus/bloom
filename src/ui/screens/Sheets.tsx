@@ -2,8 +2,10 @@
 import { useEffect, useState } from 'react'
 import type { Task, TaskKind } from '../../core/types.ts'
 import * as act from '../../core/actions.ts'
-import { NOTE_MAX, suggest } from '../../core/day.ts'
-import { MODULES, moduleById } from '../../core/modules.ts'
+import { asleep, NOTE_MAX, suggest } from '../../core/day.ts'
+import { fromYmd } from '../../core/dates.ts'
+import { circles } from '../../core/items.ts'
+import { MODULES } from '../../core/modules.ts'
 import { MEDICAL, smaller, tinyStep } from '../../steps/tiny.ts'
 import { support } from '../../safety/index.ts'
 import { minutes, run, useBloom } from '../ctx.tsx'
@@ -13,10 +15,8 @@ import { Sticker } from '../stickers.tsx'
 import { readySound } from '../chime.ts'
 import { AskHelp } from './Reset.tsx'
 import { shareWords } from '../files.ts'
-import { MoneySpace } from './Money.tsx'
-import { HealthSpace } from './Health.tsx'
-import { StudySpace } from './Study.tsx'
-import { PageTile, TaskList } from './Life.tsx'
+import { nameOf } from './Space.tsx'
+import { PageTile } from './Life.tsx'
 
 export function PickSheet({ to }: { to: 'today' | 'now' | 'step' }) {
   const { snap, today, now, list: l, open, go } = useBloom(), [all, setAll] = useState(false)
@@ -34,7 +34,7 @@ export function PickSheet({ to }: { to: 'today' | 'now' | 'step' }) {
 }
 
 export function TaskSheet({ id }: { id: string }) {
-  const { snap, list, open, go } = useBloom(), t = snap.tasks.find((x) => x.id === id)
+  const { snap, shape, list, open, go } = useBloom(), t = snap.tasks.find((x) => x.id === id)
   const [title, setTitle] = useState(t?.title ?? ''), was = [t?.step, ...(t?.steps ?? [])].filter(Boolean).join('\n'), [step, setStep] = useState(was), [note, setNote] = useState(t?.note ?? '')
   if (!t) return null
   const save = () => { const p: act.TaskEdit = {}; if (title.trim() && title !== t.title) p.title = title; if (step.trim() !== was) { const [first = '', ...rest] = step.split('\n').map((x) => x.trim()).filter(Boolean); p.step = first; p.steps = rest } if (note !== t.note) p.note = note; return Object.keys(p).length ? run(act.editTask(id, p)) : Promise.resolve(true) }
@@ -43,6 +43,7 @@ export function TaskSheet({ id }: { id: string }) {
   return (
     <Dialog title={{ done: 'Finished', dropped: 'Archived', open: 'This task' }[t.status]} onClose={() => void save().then(() => open(null))}>
       {t.assessmentId && snap.assessments.some((a) => a.id === t.assessmentId) && <button className="btn-text -mt-3 -ml-2.5 self-start text-left" onClick={() => void save().then(() => open({ kind: 'assessment', id: t.assessmentId }))}>A step of {snap.assessments.find((a) => a.id === t.assessmentId)!.title}</button>}
+      {t.itemId && snap.items.some((i) => i.id === t.itemId) && <button className="btn-text -mt-3 -ml-2.5 self-start text-left" onClick={() => void save().then(() => open({ kind: 'item', id: t.itemId! }))}>Part of {nameOf(snap.items.find((i) => i.id === t.itemId)!)}</button>}
       {t.leftOff && <p className="rounded-2xl bg-rest px-3 py-2 break-words"><span className="block text-[15px] text-soft">Where you left off</span>{t.leftOff}</p>}
       {t.withWho && <div className="flex items-center justify-between gap-2 rounded-2xl bg-rest py-1 pr-1 pl-3"><p className="min-w-0 break-words">With {t.withWho}</p><button className="btn-text flex-none" onClick={() => run(act.takeOver(id))}>I’ll do it myself</button></div>}
       <label className="flex flex-col gap-1.5"><span className="font-title text-lg">What is it?</span><input className="field" value={title} maxLength={200} onChange={(e) => setTitle(e.target.value)} /></label>
@@ -59,30 +60,32 @@ export function TaskSheet({ id }: { id: string }) {
       <Choice label="About how long?" value={t.minutes} options={sizes.sort((a, b) => a - b).map((v) => ({ value: v, label: minutes(v) }))} onPick={(v) => run(act.editTask(id, { minutes: v }))} />
       <label className="flex flex-col gap-1.5"><span className="font-title text-lg">Must it be done by a day?</span><input type="date" className="field" value={t.due ?? ''} onChange={(e) => run(act.editTask(id, { due: e.target.value || null }))} /></label>
       {t.assessmentId ? <label className="flex flex-col gap-1.5"><span className="font-title text-lg">Hoping to do it on</span><input type="date" className="field" value={t.aim ?? ''} onChange={(e) => run(act.editTask(id, { aim: e.target.value || null }))} /></label> :
-      <label className="flex flex-col gap-1.5"><span className="font-title text-lg">Which space?</span><select className="field" value={t.areaId ?? ''} onChange={(e) => run(act.editTask(id, { areaId: e.target.value || null }))}><option value="">Inbox</option>{MODULES.filter((m) => m.kind === 'page').map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}</select></label>}
+      <label className="flex flex-col gap-1.5"><span className="font-title text-lg">Which space?</span><select className="field" value={t.areaId ?? ''} onChange={(e) => run(act.editTask(id, { areaId: e.target.value || null }))}><option value="">Inbox</option>{[...shape.pages, ...shape.waiting].map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}</select></label>}
       {!t.assessmentId && <label className="flex flex-col gap-1.5"><span className="font-title text-lg">What kind of thing is it?</span><select className="field" value={t.kind ?? 'task'} onChange={(e) => run(act.editTask(id, { kind: e.target.value as TaskKind }))}>{kinds.map((k) => <option key={k.id} value={k.id}>{k.label}</option>)}</select></label>}
+      <TaskMore t={t} />
       <label className="flex flex-col gap-1.5"><span className="font-title text-lg">Notes</span><textarea className="field" rows={2} value={note} maxLength={NOTE_MAX} onChange={(e) => setNote(e.target.value)} /></label>
       {t.status === 'open' && !t.withWho && <Fold title="Ask for help"><AskHelp t={t} hand={(who) => void then(() => act.handTo(id, who))()} /></Fold>}
     </Dialog>
   )
 }
 
-export function PageSheet({ id }: { id: string }) {
-  const { snap, shape, open } = useBloom(), m = moduleById(id)!, all = snap.tasks.filter((t) => t.areaId === id && !t.assessmentId), here = all.filter((t) => t.status === 'open').sort((a, b) => a.minutes - b.minutes || a.createdAt - b.createdAt)
-  const done = all.filter((t) => t.status === 'done').sort((a, b) => (b.completedAt ?? 0) - (a.completedAt ?? 0)).slice(0, 20)
+const dayName = (d: string) => fromYmd(d).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' })
+const REPEATS = [['', 'No'], ['day', 'Every day'], ['week', 'Every week'], ['fortnight', 'Every two weeks'], ['month', 'Every month'], ['quarter', 'Every three months'], ['year', 'Every year']] as const
+/** Repeats, waiting and what matters: there when wanted, folded away until then. */
+function TaskMore({ t }: { t: Task }) {
+  const { snap, today, open } = useBloom(), others = snap.tasks.filter((x) => x.id !== t.id && x.status === 'open' && !circles(snap.tasks, t.id, x.id)).sort((a, b) => a.title.localeCompare(b.title)), wait = snap.tasks.find((x) => x.id === t.after && x.status === 'open'), edit = (p: act.TaskEdit) => run(act.editTask(t.id, p))
+  const said = [t.repeat && REPEATS.find((r) => r[0] === t.repeat)![1].toLowerCase(), asleep(t, today) && `resting until ${dayName(t.wakes!)}`, wait && `after ${wait.title}`, t.star && 'matters more'].filter(Boolean).join(', ')
+  if (t.status !== 'open') return null
   return (
-    <Dialog title={m.name} lead={<Sticker name={m.sticker} size={56} />} onClose={() => open(null)}>
-      {id === 'study' && <StudySpace />}
-      {id === 'body' && <HealthSpace />}
-      {id === 'money' && <MoneySpace />}
-      {id === 'money' && <h3 className="text-xl">Money tasks</h3>}
-      {id === 'body' && <h3 className="text-xl">Health tasks</h3>}
-      {id === 'study' && <h3 className="text-xl">Other study tasks</h3>}
-      <Capture label={`Add to ${m.name}`} placeholder={`Add to ${m.name}`} button="Add" more={{ areaId: id }} />
-      {here.length ? <TaskList name={`${m.name} tasks`} list={here} /> : <p className="text-soft">{m.about}. Nothing here yet.</p>}
-      {done.length > 0 && <details><summary className="btn-text -ml-2.5 inline-flex cursor-pointer items-center">Finished lately</summary><TaskList name="finished tasks" list={done} /></details>}
-      {!here.length && !shape.busy.includes(id) && <button className="btn-text -ml-2.5 self-start" onClick={() => run(act.setModule(id, false)).then(() => open(null))}>Hide this space</button>}
-    </Dialog>
+    <details><summary className="btn-text -ml-2.5 inline-flex cursor-pointer items-center text-left">{said ? `Repeat and wait: ${said}` : 'Repeat, wait, or mark it'}</summary>
+      <div className="mt-1 flex flex-col gap-4">
+        <label className="flex flex-col gap-1.5"><span className="font-title text-lg">Does it repeat?</span><select className="field" value={t.repeat ?? ''} onChange={(e) => edit({ repeat: (e.target.value || null) as Task['repeat'] })}>{REPEATS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></label>
+        {t.repeat && <p className="-mt-2 text-[15px] text-soft">When you finish it, the next one is made for you. <button className="min-h-11 font-extrabold text-ink underline underline-offset-4" onClick={() => run(act.skipOnce(t.id)).then(() => open(null))}>Skip this time</button></p>}
+        <label className="flex flex-col gap-1.5"><span className="font-title text-lg">Let it rest until</span><input type="date" className="field" min={today} max={t.due ?? undefined} value={t.wakes ?? ''} onChange={(e) => edit({ wakes: e.target.value || null })} /></label>
+        <label className="flex flex-col gap-1.5"><span className="font-title text-lg">Does it wait for something else?</span><select className="field" value={wait?.id ?? ''} onChange={(e) => edit({ after: e.target.value || null })}><option value="">No</option>{others.map((x) => <option key={x.id} value={x.id}>{x.title}</option>)}</select></label>
+        <label className="flex min-h-11 items-center gap-3"><input type="checkbox" className="h-6 w-6 flex-none accent-[var(--accent)]" checked={t.star} onChange={(e) => edit({ star: e.target.checked })} />This one matters more to me</label>
+      </div>
+    </details>
   )
 }
 
@@ -147,15 +150,17 @@ export function CaptureSheet() {
   )
 }
 
-export function SupportSheet({ onClose, onOther }: { onClose: () => void; onOther: () => void }) {
+export function SupportSheet({ onClose, onOther, own }: { onClose: () => void; onOther: () => void; own: boolean }) {
   return (
     <Dialog title={support.title} onClose={onClose}>
       {support.body.map((p) => <p key={p}>{p}</p>)}
-      <a className="btn btn-main" href={support.link.url} target="_blank" rel="noreferrer">{support.link.label}</a><p className="text-soft">{support.privacy}</p><button className="btn btn-soft" onClick={onOther}>{support.notCrisis}</button>
+      <a className="btn btn-main" href={support.link.url} target="_blank" rel="noreferrer">{support.link.label}</a><p className="text-soft">{support.privacy}</p><button className="btn btn-soft" onClick={onOther}>{own ? support.keep : support.notCrisis}</button>
     </Dialog>
   )
 }
 
+/** Few enough to choose from on a first day. The rest wait in Settings. */
+const FIRST = ['study', 'work', 'money', 'body', 'meals', 'people', 'goals', 'create']
 export function Welcome() {
   const [busy, setBusy] = useState(false), done = (id: string | null) => { setBusy(true); void run(act.finishWelcome(id)).then(() => setBusy(false)) }
   useEffect(() => { void navigator.storage?.persist?.() }, [])
@@ -164,7 +169,7 @@ export function Welcome() {
       <Sticker name="flower" size={130} tilt={-4} className="self-center" /><h1 className="text-center text-[34px]">Hello. I’m Bloom.</h1><p className="text-center text-soft">Grow at your own pace.</p>
       <p className="text-center">A small planner for your whole life. It starts with two spaces, Home and Me, and grows when you need more.</p>
       <h2 className="text-xl">What else is on your mind these days?</h2>
-      <div className="grid grid-cols-2 gap-2.5">{MODULES.filter((m) => m.kind === 'page' && m.starts === 'tucked').map((m) => <PageTile key={m.id} m={m} onClick={() => done(m.id)} />)}</div>
+      <div className="grid grid-cols-2 gap-2.5">{MODULES.filter((m) => FIRST.includes(m.id)).map((m) => <PageTile key={m.id} m={m} onClick={() => done(m.id)} />)}</div>
       <button className="btn btn-soft" onClick={() => done(null)}>Not sure yet</button><p className="text-center text-[15px] text-soft">You can add or hide spaces later. What you write stays on this device.</p>
     </main>
   )

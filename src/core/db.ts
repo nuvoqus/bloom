@@ -1,5 +1,5 @@
 import Dexie, { type EntityTable } from 'dexie'
-import type { Account, Bill, Entry, Pot, Wish, Assessment, AudioRow, Basic, CheckIn, Dose, LabResult, Med, Question, Course, Day, EventRow, HistoryRow, ModuleRow, OfferRow, Prefs, Session, Snapshot, Task, VoiceRow } from './types.ts'
+import type { Card, Draft, FileRow, Item, Tick, Account, Bill, Entry, Pot, Wish, Assessment, AudioRow, Basic, CheckIn, Dose, LabResult, Med, Question, Course, Day, EventRow, HistoryRow, ModuleRow, OfferRow, Prefs, Session, Snapshot, Task, VoiceRow } from './types.ts'
 import { ymd } from './dates.ts'
 import { freshMoney } from './money.ts'
 import { FIRST_SYMPTOMS } from './health.ts'
@@ -20,6 +20,12 @@ export class BloomDB extends Dexie {
   events!: EntityTable<EventRow, 'id'>
   voice!: EntityTable<VoiceRow, 'id'>
   audio!: EntityTable<AudioRow, 'id'>
+  items!: EntityTable<Item, 'id'>
+  cards!: EntityTable<Card, 'id'>
+  ticks!: EntityTable<Tick, 'id'>
+  drafts!: EntityTable<Draft, 'id'>
+  files!: EntityTable<FileRow, 'id'>
+  blobs!: EntityTable<AudioRow, 'id'>
   accounts!: EntityTable<Account, 'id'>
   entries!: EntityTable<Entry, 'id'>
   bills!: EntityTable<Bill, 'id'>
@@ -47,6 +53,9 @@ export class BloomDB extends Dexie {
     this.version(4).stores({ checkins: 'id', meds: 'id', doses: 'id, date', results: 'id', questions: 'id' })
     // Version 5 adds money.
     this.version(5).stores({ accounts: 'id', entries: 'id, accountId, date, pairId', bills: 'id', pots: 'id', wishes: 'id' })
+    // Version 6 adds the life spaces, and lets a task belong to an item, repeat, sleep, wait and matter.
+    this.version(6).stores({ tasks: 'id, status, anchorDate, areaId, assessmentId, itemId', items: 'id, kind', cards: 'id, due', ticks: 'id, itemId', drafts: 'id, itemId', files: 'id, itemId', blobs: 'id' })
+      .upgrade((tx) => tx.table('tasks').toCollection().modify((t: Task) => { t.itemId ??= null; t.repeat ??= null; t.wakes ??= null; t.after ??= null; t.star ??= false }))
   }
 }
 export const db = new BloomDB()
@@ -71,6 +80,7 @@ export async function load(): Promise<Snapshot> {
     courses: await db.courses.toArray(), assessments: await db.assessments.toArray(), events: await db.events.toArray(), voice: (await db.voice.toArray()).sort((a, b) => b.at - a.at),
     checkins: await db.checkins.toArray(), meds: await db.meds.toArray(), doses: await db.doses.toArray(), results: await db.results.toArray(), questions: await db.questions.toArray(),
     accounts: await db.accounts.toArray(), entries: await db.entries.toArray(), bills: await db.bills.toArray(), pots: await db.pots.toArray(), wishes: await db.wishes.toArray(),
+    items: await db.items.toArray(), cards: await db.cards.toArray(), ticks: await db.ticks.toArray(), drafts: await db.drafts.toArray(), files: await db.files.toArray(),
     history: await db.history.orderBy('at').reverse().limit(30).toArray(),
   }))
 }

@@ -19,7 +19,7 @@ const list = (v: unknown): Raw[] => (Array.isArray(v) ? v.filter(isObj).slice(0,
 export async function exportAll(): Promise<string> {
   // Recordings stay on the device: they would make the file huge. Their words are in it once saved.
   const { voice: _, ...rest } = await load()
-  return JSON.stringify({ app: 'bloom', version: 4, exportedAt: new Date().toISOString(), ...rest }, null, 2)
+  return JSON.stringify({ app: 'bloom', version: 6, exportedAt: new Date().toISOString(), ...rest }, null, 2)
 }
 
 function readTask(r: Raw, now: number): Task | null {
@@ -31,6 +31,7 @@ function readTask(r: Raw, now: number): Task | null {
     anchoredAt: num(r.anchoredAt, now), createdAt: num(r.createdAt, now), updatedAt: Math.min(now, num(r.updatedAt, 1)), completedAt: typeof r.completedAt === 'number' ? r.completedAt : null,
     assessmentId: text(r.assessmentId, 120) || null, aim: isYmd(r.aim) ? r.aim : null, leftOff: text(r.leftOff, 500), leftAt: typeof r.leftAt === 'number' ? r.leftAt : null,
     ...(r.kind === undefined ? {} : { kind: (['task', 'thought', 'idea', 'worry', 'note'] as const).find((k) => k === r.kind) ?? null }), ...(r.did === undefined ? {} : { did: texts(100, 200)(r.did) as string[] }), ...(r.steps === undefined ? {} : { steps: texts(40, 200)(r.steps) as string[] }), ...(typeof r.usual === 'number' && Number.isFinite(r.usual) ? { usual: timerLength(r.usual) } : {}), ...(text(r.withWho, 60).trim() ? { withWho: text(r.withWho, 60).trim() } : {}),
+    itemId: text(r.itemId, 120) || null, repeat: (['day', 'week', 'fortnight', 'month', 'quarter', 'year'] as const).find((x) => x === r.repeat) ?? null, wakes: isYmd(r.wakes) && !(isYmd(r.due) && r.wakes > r.due) ? r.wakes : null, after: text(r.after, 120) || null, star: r.star === true, ...(r.sorted === true && { sorted: true }),
   }
 }
 /** Finished timers only. A timer that was running when the backup was made belongs to that device. */
@@ -77,7 +78,7 @@ function readPrefs(r: Raw): Partial<Prefs> {
 export async function importAll(json: string, now = Date.now()): Promise<number> {
   let file: unknown; try { file = JSON.parse(json) } catch { file = null }
   if (!isObj(file) || (file.app !== 'bloom' && file.app !== 'twynd' && file.app !== 'firststep')) throw new Error('This is not a Bloom or FirstStep backup file.')
-  if (typeof file.version !== 'number' || file.version > 4) throw new Error('This backup comes from a newer version.')
+  if (typeof file.version !== 'number' || file.version > 6) throw new Error('This backup comes from a newer version.')
   const own = file.app !== 'firststep', f = file
   const tasks = list(f.tasks).filter((r) => own || r.status === 'open').map((r) => readTask(own ? r : fromFirstStep(r), now)).filter((t): t is Task => t !== null)
   return change((n: number) => (n === 1 ? 'Brought in 1 thing' : `Brought in ${n} things`), async (w) => {
@@ -96,7 +97,7 @@ export async function importAll(json: string, now = Date.now()): Promise<number>
     if (own) {
       for (const s of list(f.sessions).map(readSession)) if (s && !(await db.sessions.get(s.id)) && (await db.tasks.get(s.taskId))) await w.put('sessions', s)
       for (const r of list(f.basics)) { const id = text(r.id, 120), words = text(r.text, 80).trim(); if (id && words && !(await db.basics.get(id))) await w.put('basics', { id, text: words, order: num(r.order, now) }) }
-      for (const r of list(f.modules)) { const id = text(r.id, 20); if (moduleById(id) && !(await db.modules.get(id)) && (r.size === 'simple' || r.size === 'tucked')) await w.put('modules', { id, size: r.size, changedAt: num(r.changedAt, now) }) }
+      for (const r of list(f.modules)) { const id = text(r.id, 20); if (moduleById(id) && !(await db.modules.get(id)) && (r.size === 'simple' || r.size === 'tucked')) await w.put('modules', { id, size: r.size, changedAt: num(r.changedAt, now), ...(text(r.name, 30).trim() && { name: text(r.name, 30).trim() }) }) }
     }
     const p = { ...freshPrefs(), ...(await db.prefs.get('prefs')) }, look = own && isObj(f.prefs) && !p.welcomed ? readPrefs(f.prefs) : {}
     if (!p.welcomed) await w.put('prefs', { ...p, ...look, welcomed: true })

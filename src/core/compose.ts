@@ -5,7 +5,7 @@ import { addDays, DAY } from './dates.ts'
 import { coming } from './study.ts'
 import { dosesOn } from './health.ts'
 import { safe } from './money.ts'
-import { doable, freeNow, upNext } from './day.ts'
+import { asleep, doable, freeNow, upNext } from './day.ts'
 
 export interface BlockDef { id: BlockId; name: string; about: string; variants: BlockVariant[]; canPin: boolean }
 /** The only things Today can be made of. */
@@ -22,6 +22,7 @@ export const BLOCKS: BlockDef[] = [
   { id: 'ideas', name: 'Latest thoughts', about: 'What you saved last', variants: ['list'], canPin: true },
   { id: 'small', name: 'Small jobs', about: 'Fifteen minutes or less, or whatever fits your free time', variants: ['list'], canPin: true },
   { id: 'triage', name: 'Does this still matter?', about: 'Sort a long list, one thing at a time', variants: ['list'], canPin: true },
+  { id: 'garden', name: 'Habit garden', about: 'A tap each time. Gaps cost nothing', variants: ['list'], canPin: true },
   { id: 'lately', name: 'Finished lately', about: 'Things you did this week', variants: ['list'], canPin: true },
 ]
 export const blockById = (id: string) => BLOCKS.find((b) => b.id === id)
@@ -46,12 +47,12 @@ export const dueSoon = (tasks: Task[], today: string) =>
 /** Open things nobody has looked at for a week, longest wait first. Due things and today's Anchors are already on screen. */
 export const toSort = (tasks: Task[], today: string, now: number) => {
   const due = dueSoon(tasks, today)
-  return tasks.filter((t) => t.status === 'open' && doable(t) && !t.assessmentId && t.anchorDate !== today && !due.includes(t) && (now - t.updatedAt >= 7 * DAY || t.updatedAt === t.createdAt)).sort((a, b) => a.updatedAt - b.updatedAt || a.createdAt - b.createdAt)
+  return tasks.filter((t) => t.status === 'open' && doable(t) && !asleep(t, today) && !t.assessmentId && t.anchorDate !== today && !due.includes(t) && (now - t.updatedAt >= 7 * DAY || t.updatedAt === t.createdAt)).sort((a, b) => a.updatedAt - b.updatedAt || a.createdAt - b.createdAt)
 }
 /** Short things, or what fits the free time the person gave. */
 export const fits = (tasks: Task[], today: string, free: number | null) => {
   const due = dueSoon(tasks, today)
-  return upNext(tasks).filter((t) => t.status === 'open' && doable(t) && t.minutes <= (free ?? 15) && t.anchorDate !== today && !due.includes(t)).sort((a, b) => a.minutes - b.minutes || a.createdAt - b.createdAt)
+  return upNext(tasks).filter((t) => t.status === 'open' && doable(t) && !asleep(t, today) && t.minutes <= (free ?? 15) && t.anchorDate !== today && !due.includes(t)).sort((a, b) => a.minutes - b.minutes || a.createdAt - b.createdAt)
 }
 
 /** Drops anything that is not an approved block or variant, so a saved or imported layout can never break the screen. */
@@ -88,8 +89,9 @@ export function compose(s: Snapshot, day: Day, today: string, tools: { budget: b
   if (!tools.body) blocks = blocks.filter((b) => b.id !== 'checkin')
   const cash = !!tools.money && safe(s, today) !== null
   if (!cash) blocks = blocks.filter((b) => b.id !== 'money')
+  const grows = s.items.some((i) => i.kind === 'habit' && i.state === 'on')
   // Pins come first, in the order they were pinned, and stay whatever the day is like.
-  const pins = p.pins.map(blockById).filter((b) => b?.canPin && (b.id !== 'money' || cash)).map((b): Block => ({ id: b!.id, variant: variantOf(b!.id) }))
+  const pins = p.pins.map(blockById).filter((b) => b?.canPin && (b.id !== 'money' || cash) && (b.id !== 'garden' || grows)).map((b): Block => ({ id: b!.id, variant: variantOf(b!.id) }))
   blocks = [...pins, ...blocks.filter((b) => !pins.some((x) => x.id === b.id))]
   // Three promises hold in every layout: today's Anchors are here, and so are waiting medicines and anything due.
   if (!blocks.some((b) => b.id === 'anchors')) blocks.push({ id: 'anchors', variant: view('cards') })

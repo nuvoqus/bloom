@@ -51,19 +51,23 @@ export const liveSession = (sessions: Session[]) => sessions.find((s) => s.outco
 /** Always worked out from the finish time, so locking the phone or reloading cannot make it wrong. */
 export const leftOf = (s: Session, now: number) => Math.max(0, s.leftMs ?? s.endsAt - now)
 
+/** Put away until a day that has not come. A due task is never asleep once it is close, because it wakes first. */
+export const asleep = (t: Task, today: string) => t.wakes !== null && t.wakes > today
+
 /** Leaves out steps whose turn has not come: only the first open step of each assignment counts. */
 export const upNext = (tasks: Task[]) => {
   const first = new Map<string, Task>()
   for (const t of tasks) if (t.assessmentId && t.status === 'open') { const had = first.get(t.assessmentId); if (!had || t.createdAt < had.createdAt) first.set(t.assessmentId, t) }
-  return tasks.filter((t) => !t.assessmentId || t.status !== 'open' || first.get(t.assessmentId) === t)
+  const open = new Set(tasks.filter((t) => t.status === 'open').map((t) => t.id))
+  return tasks.filter((t) => t.status !== 'open' || !t.after || !open.has(t.after)).filter((t) => !t.assessmentId || t.status !== 'open' || first.get(t.assessmentId) === t)
 }
 
 /** What to offer when choosing: short things first, then the ones that have waited longest. Never blames. */
 export function suggest(tasks: Task[], today: string, now: number): { task: Task; reason: string }[] {
-  const open = upNext(tasks).filter((t) => t.status === 'open' && doable(t) && (t.anchorDate === null || t.anchorDate < today))
+  const open = upNext(tasks).filter((t) => t.status === 'open' && doable(t) && !asleep(t, today) && (t.anchorDate === null || t.anchorDate < today))
   const soon = (t: Task) => (t.due && t.due <= addDays(today, 2) ? 0 : t.aim && t.aim <= today ? 1 : 2)
-  return open.sort((a, b) => soon(a) - soon(b) || Number(!a.step) - Number(!b.step) || a.minutes - b.minutes || a.createdAt - b.createdAt)
-    .map((task) => ({ task, reason: soon(task) === 0 ? dueText(task.due!, today) : soon(task) === 1 ? 'The next step of an assignment' : task.step ? 'It has a small first step ready' : task.minutes <= 10 ? 'It is short' : now - task.createdAt > 7 * 86_400_000 ? 'It has been on your mind for a while' : `About ${task.minutes} minutes` }))
+  return open.sort((a, b) => soon(a) - soon(b) || Number(!a.star) - Number(!b.star) || Number(!a.step) - Number(!b.step) || a.minutes - b.minutes || a.createdAt - b.createdAt)
+    .map((task) => ({ task, reason: soon(task) === 0 ? dueText(task.due!, today) : soon(task) === 1 ? 'The next step of an assignment' : task.star ? 'You said it matters' : task.step ? 'It has a small first step ready' : task.minutes <= 10 ? 'It is short' : now - task.createdAt > 7 * 86_400_000 ? 'It has been on your mind for a while' : `About ${task.minutes} minutes` }))
 }
 
 export interface TodayList { /** The one thing to do next. */ next: Task | null; /** Every open task of today, in a steady order, for showing another. */ all: Task[]; /** What else fits a day like this one. */ rest: Task[]; /** Beyond that: only if there's time. */ later: Task[]; done: Task[] }

@@ -1,5 +1,7 @@
 // What a saved row may hold, for every table added since version 4. A backup is read through these checks, so a broken or hostile file cannot put anything else in the planner.
 import { isHm, isYmd } from './dates.ts'
+import { firstState, kindById } from './kinds.ts'
+import { moduleById } from './modules.ts'
 import { CURRENCIES, freshMoney, LIMIT } from './money.ts'
 import type { MoneyPrefs } from './types.ts'
 
@@ -44,6 +46,10 @@ export const SHAPES = {
   bills: { id: need(120), name: need(120), kind: one(['bill', 'subscription', 'income'], undefined), amount: above, currency: cur, accountId: idOrNull, every: one(['once', 'week', 'month', 'quarter', 'year'], undefined), next: dayOrNull, day: whole(1, 31, 1), category: words(40), seenOn: dayOnly, ended: flag },
   pots: { id: need(120), name: need(80), fun: flag, target: aboveOrNull, by: dayOrNull, put: amount, currency: cur, apart: flag, ended: flag },
   wishes: { id: need(120), name: need(120), price: above, currency: cur, why: words(500), mood: three, until: dayOrNull, state: one(['want', 'bought', 'gone'], undefined) },
+  items: { id: need(120), kind: (v: unknown) => (typeof v === 'string' && kindById(v) ? v : undefined), page: (v: unknown) => (typeof v === 'string' && moduleById(v)?.kind === 'page' ? v : null), title: words(500), body: words(400_000), date: dayOrNull, state: words(20), fields: (v: unknown) => Object.fromEntries(Object.entries(isObj(v) ? v : {}).filter((e): e is [string, string] => typeof e[1] === 'string' && e[0].length <= 20 && e[1] !== '').map(([k, x]) => [k, x.slice(0, 50_000)]).slice(0, 40)), tags: texts(30, 40), links: texts(500, 120), courseId: idOrNull },
+  cards: { id: need(120), topic: words(80), front: need(1000), back: need(2000), due: dayOnly, gap: whole(0, 180), seen: whole(0, 1e6), itemId: idOrNull },
+  ticks: { id: need(200), itemId: need(120), date: dayOnly },
+  drafts: { id: need(120), itemId: need(120), body: words(400_000), words: whole(0, 1e6) },
 } satisfies Record<string, Shape>
 export type ShapedTable = keyof typeof SHAPES
 export const SHAPED = Object.keys(SHAPES) as ShapedTable[]
@@ -52,6 +58,7 @@ export const SHAPED = Object.keys(SHAPES) as ShapedTable[]
 export function readRow(table: ShapedTable, raw: Record<string, unknown>, now: number): ({ id: string; updatedAt: number } & Record<string, unknown>) | null {
   const out: Record<string, unknown> = {}
   for (const [k, check] of Object.entries(SHAPES[table] as Shape)) { const v = check(raw[k]); if (v === undefined) return null; out[k] = v }
+  if (table === 'items') { const k = kindById(out.kind as string)!; out.fields = Object.fromEntries(Object.entries(out.fields as Record<string, string>).filter(([f]) => k.fields.some((x) => x.id === f))); if (!k.states?.some(([s]) => s === out.state)) out.state = firstState(k.id); if (!out.title && !out.body) return null }
   const time = (v: unknown, or: number) => (typeof v === 'number' && Number.isFinite(v) ? Math.min(now, Math.max(0, v)) : or)
   return { ...out, createdAt: time(raw.createdAt, now), updatedAt: time(raw.updatedAt, 1) } as unknown as { id: string; updatedAt: number }
 }
