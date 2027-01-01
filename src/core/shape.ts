@@ -39,7 +39,7 @@ const counting = (s: Snapshot) => s.accounts.some((a) => !a.closed) || s.bills.s
 /** Thoughts kept in a space hold it open too. */
 const holds = (tasks: Task[], id: string) => tasks.some((t) => t.areaId === id && t.status === 'open')
 /** Whatever a space holds keeps it in place, so nothing is ever tucked away with things inside. */
-const keeps = (s: Snapshot, id: string) => s.items.some((i) => pageOf(i) === id && !kindById(i.kind)!.screen) || (id === 'study' && s.cards.length > 0)
+const keeps = (s: Snapshot, id: string) => s.items.some((i) => pageOf(i) === id && (!kindById(i.kind)!.screen || kindById(i.kind)!.screen === 'meals')) || (id === 'study' && s.cards.length > 0)
 
 export function patterns(s: Snapshot, now: number): Offer[] {
   const out: Offer[] = [], today = ymd(now)

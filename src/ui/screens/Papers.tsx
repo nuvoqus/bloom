@@ -58,7 +58,7 @@ export function Papers() {
   return (
     <>
       <TopBack title="Research papers" to="life" label="My Life" />
-      <BooksOrPapers at="papers" />
+      <BooksOrPapers at="read-papers" />
       {!now.length && !next.length && !read.length && !adding && <p className="text-center">A paper is easier in small passes: skim it, read it, and dig in only if it matters. Each pass counts.</p>}
       {now.length > 0 && <section aria-labelledby="papers-now"><h2 id="papers-now" className="text-xl">Reading now</h2><ul className="mt-2 flex flex-col gap-3">{now.map((i, n) => <NowCard key={i.id} i={i} first={!n} />)}</ul></section>}
       {adding ? <NewPaper onDone={() => setAdding(false)} /> : <button className={`btn ${now.length ? 'btn-soft' : 'btn-main'}`} onClick={() => setAdding(true)}>Add a paper</button>}

@@ -11,6 +11,7 @@ import { TOOK_MAX, tookMinutes } from './honest.ts'
 import { type DoneStep, doneSteps, keepSubs, leftSteps, LEVELS, putDone, putLeft, putSubs, STEPS_MAX, SUBS_MAX, subsOf, undone, within } from './steps.ts'
 import { validProud } from './jar.ts'
 import { asCertificate, HOURS_MAX, PARTS_MAX, type Row, settle, trackOf } from './learn.ts'
+import { sameThing, shoppingIn } from './meals.ts'
 import { inOrder, keepOrder, moved, validOrder } from './order.ts'
 import { CHAPTERS_MAX, chaptersOf, COVER_MAX, type GENRES, validGoals } from './books.ts'
 import { areaOfTask, areasOf, grewBy, pageFor, validWheel, type Area } from './wheel.ts'
@@ -768,7 +769,28 @@ export const setBookGoals = (year: string, g: Partial<Record<'all' | (typeof GEN
   const p = await prefs(), out: Record<string, number> = { ...p.books }; for (const [k, n] of Object.entries(g)) { const key = k === 'all' ? year : `${year}/${k}`; if (n) out[key] = Math.round(n); else delete out[key] }
   await w.put('prefs', { ...p, books: validGoals(out) })
 })
-/** The steps of a routine, or a shopping list, as tasks. Ones still open under the same name are not added twice. */
+// ---- shopping and the week's meals
+/** Puts things on the list. One that was bought before comes back with its history; one already there is left alone. */
+async function listUp(w: Writer, names: string[], now: number): Promise<number> {
+  const had = await db.items.where('kind').equals('buy').toArray(); let n = 0
+  for (const title of names.map((x) => tidy(x, 120)).filter(Boolean)) {
+    const old = had.find((x) => sameThing(x.title, title)); if (old?.state === 'need') continue
+    const i: Item = old ? { ...old, state: 'need', createdAt: now + n, updatedAt: now } : made('buy', { title }, now + n); await w.put('items', i); if (old) old.state = 'need'; else had.push(i); n++
+  }
+  if (n) await openPage(w, 'meals', now); return n
+}
+const sayListed = (n: number) => (n === 0 ? 'Already on your shopping list' : n === 1 ? '1 thing on your shopping list' : `${n} things on your shopping list`)
+export const addBuys = (names: string[], now = Date.now()) => vetted(names, () => change(sayListed, (w) => listUp(w, names, now)))
+/** Into the basket, or back on the list. */
+export const tickBuy = (id: string, now = Date.now()) => change(null, async (w) => { const i = await item(id); await w.put('items', { ...i, state: i.state === 'got' ? 'need' : 'got', updatedAt: now }) })
+/** Everything in the basket is home. It is remembered, so it can go back on the list with one tap. */
+export const doneShopping = (now = Date.now()) => change((n: number) => (n === 1 ? '1 thing bought' : `${n} things bought`), async (w) => { const l = (await db.items.where('kind').equals('buy').toArray()).filter((i) => i.state === 'got'); for (const i of l) await w.put('items', { ...i, state: 'home', fields: { ...i.fields, times: String(Number(i.fields.times ?? 0) + 1) }, updatedAt: now }); return l.length })
+/** Tasks that were things to buy. The tasks go to the Archive, the things on the list. */
+export const tasksToShopping = (ids: string[], now = Date.now()) => change(sayListed, async (w) => { const items = await db.items.toArray(), s = await live(); let n = 0; for (const id of ids) { const t = await task(id), l = shoppingIn(t, items); if (!l || s?.taskId === id) continue; n += await listUp(w, l, now + n); await setAside(w, t, { status: 'dropped' }, now) } return n })
+export const planMeal = (date: string, title: string, meal: string | null, now = Date.now()) => vetted([title], () => change('Planned', async (w) => { if (!tidy(title)) return; await w.put('items', made('plate', { title, date, fields: meal ? { meal } : {} }, now)); await openPage(w, 'meals', now) }))
+/** A chore that comes round by itself. One already on the list under that name starts to repeat. */
+export const addChore = (title: string, repeat: NonNullable<Task['repeat']>, now = Date.now()) => vetted([title], () => change('It comes round by itself now', async (w) => { const name = tidy(title); if (!name) return; await openPage(w, 'home', now); const had = (await db.tasks.where('status').equals('open').toArray()).find((t) => t.areaId === 'home' && sameThing(t.title, name)); await w.put('tasks', had ? { ...had, repeat, updatedAt: now } : { ...blankTask(name, 'home', '', now), itemId: null, sorted: true, repeat }) }))
+/** The steps of a routine as tasks. Ones still open under the same name are not added twice. */
 export const linesToTasks = (itemId: string, lines: string[], now = Date.now()) => change((n: number) => (n === 0 ? 'Already on your list' : n === 1 ? 'Added 1 task' : `Added ${n} tasks`), async (w) => {
   const i = await item(itemId), page = pageOf(i), had = new Set((await db.tasks.where('itemId').equals(itemId).toArray()).filter((t) => t.status === 'open').map((t) => t.title)), fresh = [...new Set(lines.map((l) => tidy(l)).filter(Boolean))].filter((l) => !had.has(l)).slice(0, 50)
   for (const [n, title] of fresh.entries()) await w.put('tasks', { id: uid(), title, step: null, note: '', areaId: page, status: 'open', minutes: 5, due: null, anchorDate: null, anchoredAt: now + n, createdAt: now + n, updatedAt: now + n, completedAt: null, assessmentId: null, aim: null, leftOff: '', leftAt: null, itemId, repeat: null, wakes: null, after: null, star: false })
