@@ -1,4 +1,5 @@
 // The wheel of life: a few parts of a life on one board, each with a 1 to 10 that fills from what the person logs. Pure.
+import { sayParts } from './under.ts'
 import { linesOf } from './become.ts'
 import { readingDays, reads } from './books.ts'
 import { addDays, ymd } from './dates.ts'
@@ -67,7 +68,7 @@ export function scores(s: Logs, areas: Area[], from: string, to: string): { by: 
   for (const t of s.tasks) {
     const day = t.status === 'done' && t.completedAt ? ymd(t.completedAt) : null, done = day !== null && within(day), worked = t.took && done ? tookMinutes(t, s.sessions) : realMinutes(s.sessions.filter((x) => x.taskId === t.id && x.endedAt !== null && within(ymd(x.endedAt))), t.id)
     const moves = movesOf(t).filter((m) => within(m.date)); if (!moves.length && !worked) continue
-    const a = areaOfTask(t, areas, items); if (a) for (const m of moves) put(a, { key: `${t.id}/${m.date}`, date: m.date, text: m.finished ? t.title : `${m.steps.join(', ')} (${t.title})`, points: 1 }); else if (moves.length && (!t.kind || t.kind === 'task')) loose.push(t)
+    const a = areaOfTask(t, areas, items); if (a) for (const m of moves) put(a, { key: `${t.id}/${m.date}`, date: m.date, text: m.finished ? t.title : `${sayParts(m.steps)} (${t.title})`, points: 1 }); else if (moves.length && (!t.kind || t.kind === 'task')) loose.push(t)
     if (a) time.set(a.id, time.get(a.id)! + worked)
   }
   for (const t of s.ticks) { const i = items.get(t.itemId); if (i && within(t.date) && (i.kind === 'become' || (i.kind === 'habit' && doneOn(i, s.ticks, t.date)))) put(areaOf(i, areas, s.items), { key: t.id, date: t.date, text: i.kind === 'become' ? i.fields.day || i.title : i.title, points: 1 }) }

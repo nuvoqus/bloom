@@ -14,6 +14,8 @@ import { dueText } from '../../core/day.ts'
 import { calls, countWords, lately, linked, over, pageOf, ticked, toMarkdown } from '../../core/items.ts'
 import { kindById, type FieldDef, type KindDef } from '../../core/kinds.ts'
 import type { Item } from '../../core/types.ts'
+import { daysOf, readMoment } from '../../core/people.ts'
+import { AsEvent, PersonDays } from './People.tsx'
 import { needsSupport } from '../../safety/index.ts'
 import { run, useBloom } from '../ctx.tsx'
 import { handOver } from '../files.ts'
@@ -28,9 +30,9 @@ export const nameOf = (i: Item) => i.title || i.body.slice(0, 60) || 'Untitled'
 /** A web address that is safe to open. Anything else stays plain text. */
 const web = (v: string) => { try { const u = new URL(/^[a-z]+:/i.test(v) ? v : `https://${v}`); return /^https?:$/.test(u.protocol) ? u.href : null } catch { return null } }
 
-function side(i: Item, today: string): string {
+function side(i: Item, today: string, items: Item[]): string {
+  if (i.kind === 'person') { const d = daysOf(i, items, today)[0]; return d?.next ? `${d.what}, ${d.next === today ? 'today' : shortDay(d.next)}` : '' }
   const k = kindById(i.kind)!, when = calls(i, today), w = k.date?.when
-  if (when && w === 'birthday') return when === today ? 'Today' : shortDay(when)
   if (when && w === 'expires') return when < today ? `Ran out ${shortDay(when)}` : `Until ${shortDay(when)}`
   if (when && w === 'by') return dueText(when, today)
   return stateName(i) ?? (i.date ? shortDay(i.date) : i.fields.year ?? '')
@@ -40,7 +42,7 @@ export function SpaceRow({ i }: { i: Item }) {
   return (
     <li className="flex items-center gap-2">
       {habit && <button aria-label={`${nameOf(i)} today`} aria-pressed={on} onClick={() => run(countOf(i) ? act.addCount(i.id, 1) : act.tick(i.id))} className={`grid h-11 w-11 flex-none place-items-center rounded-full ${on ? '' : 'border-2 border-dashed border-line'}`}>{on && <Sticker name="flower" size={42} className="pop" />}</button>}
-      <button className="flex min-h-12 min-w-0 flex-1 items-center justify-between gap-3 py-2 text-left" onClick={() => open({ kind: 'item', id: i.id })}><span className="min-w-0 break-words">{nameOf(i)}</span><span className="max-w-[45%] flex-none text-right text-[15px] text-soft">{habit && n ? `${n} ${n === 1 ? 'time' : 'times'} lately` : side(i, today)}</span></button>
+      <button className="flex min-h-12 min-w-0 flex-1 items-center justify-between gap-3 py-2 text-left" onClick={() => open({ kind: 'item', id: i.id })}><span className="min-w-0 break-words">{nameOf(i)}</span><span className="max-w-[45%] flex-none text-right text-[15px] text-soft">{habit && n ? `${n} ${n === 1 ? 'time' : 'times'} lately` : side(i, today, snap.items)}</span></button>
     </li>
   )
 }
@@ -48,9 +50,9 @@ export function SpaceRow({ i }: { i: Item }) {
 /** Everything of one kind, with room to add more. Finished and resting things fold away. */
 export function Shelf({ k, page, open: lone }: { k: KindDef; page: string; open: boolean }) {
   const { snap, today, open } = useBloom(), [text, set] = useState(''), [q, find] = useState(''), [most, more] = useState(12)
-  const all = snap.items.filter((i) => i.kind === k.id && pageOf(i) === page), dated = k.date && k.date.when !== 'plain'
+  const all = snap.items.filter((i) => i.kind === k.id && pageOf(i) === page), dated = k.date && k.date.when !== 'plain', soon = (i: Item) => (i.kind === 'person' ? daysOf(i, snap.items, today)[0]?.next : calls(i, today)) ?? '9999'
   const hits = all.filter((i) => { const s = `${i.title} ${i.fields.authors ?? ''} ${i.tags.join(' ')} ${stateName(i) ?? ''}`.toLowerCase(); return q.toLowerCase().split(/\s+/).every((w) => s.includes(w)) })
-    .sort((a, b) => (dated ? (calls(a, today) ?? '9999').localeCompare(calls(b, today) ?? '9999') : (b.date ?? '').localeCompare(a.date ?? '')) || b.updatedAt - a.updatedAt)
+    .sort((a, b) => (dated ? soon(a).localeCompare(soon(b)) : (b.date ?? '').localeCompare(a.date ?? '')) || b.updatedAt - a.updatedAt)
   const now = hits.filter((i) => !over(i)), past = hits.filter(over)
   const add = async () => { const title = text.trim(); if (!title) return; let got: Item | null = null; if (await run(act.newItem(k.id, { title, ...(k.date?.when === 'plain' && k.id !== 'degree' && { date: today }) }, null, undefined, page).then((i) => { got = i })) && got) { set(''); open({ kind: 'item', id: (got as Item).id }) } }
   const list = (l: Item[]) => <ul className="divide-y divide-hair">{l.slice(0, most).map((i) => <SpaceRow key={i.id} i={i} />)}</ul>
@@ -92,7 +94,7 @@ function Files({ i }: { i: Item }) {
 
 function Links({ i }: { i: Item }) {
   const { snap, open } = useBloom(), near = linked(i, snap.items), [q, find] = useState(''), w = q.toLowerCase().trim()
-  const list = w ? snap.items.filter((x) => x.id !== i.id && !near.includes(x) && `${nameOf(x)} ${x.fields.authors ?? ''}`.toLowerCase().includes(w)).slice(0, 6) : []
+  const list = w ? snap.items.filter((x) => x.id !== i.id && x.kind !== 'moment' && !near.includes(x) && `${nameOf(x)} ${x.fields.authors ?? ''}`.toLowerCase().includes(w)).slice(0, 6) : []
   return (
     <section aria-label="Linked to"><h3 className="text-lg">Linked to</h3>
       {near.length > 0 && <ul className="card mt-1.5 divide-y divide-hair py-1">{near.map((x) => <li key={x.id} className="flex items-center justify-between gap-2"><button className="min-h-12 min-w-0 flex-1 py-1 text-left break-words" onClick={() => open({ kind: 'item', id: x.id })}>{nameOf(x)}<span className="block text-[15px] text-soft">{kindById(x.kind)!.one}</span></button><button className="btn-text flex-none" aria-label={`Unlink ${nameOf(x)}`} onClick={() => run(act.linkItems(i.id, x.id, false))}>Unlink</button></li>)}</ul>}
@@ -169,7 +171,10 @@ function OneField({ f, value, set, save }: { f: FieldDef; value: string; set: (v
 
 /** Any one thing from a life space. It saves while you write, and nothing but a name is ever needed. */
 export function ItemSheet({ id }: { id: string }) {
-  const i = useBloom().snap.items.find((x) => x.id === id)
+  // An event is shown with its person.
+  const all = useBloom().snap.items, at = all.find((x) => x.id === id), who = useRef<string | undefined>(undefined)
+  if (at?.kind === 'moment') who.current = at.fields.who
+  const i = all.find((x) => x.id === who.current) ?? at
   return i ? (i.kind === 'book' ? <BookSheet key={i.id} i={i} /> : <Open key={i.id} i={i} />) : null
 }
 function Open({ i }: { i: Item }) {
@@ -195,8 +200,10 @@ function Open({ i }: { i: Item }) {
       <Field label={k.name}><textarea rows={1} className="field [field-sizing:content] resize-none" maxLength={500} value={f.title} onChange={(e) => set({ title: e.target.value.replace(/\n/g, ' ') })} /></Field>
       {k.states && <Choice label="Where it is" value={i.state} options={k.states.map(([value, label]) => ({ value, label }))} onPick={(state) => run(act.editItem(i.id, { state }))} />}
       {i.kind === 'paper' && <Passes i={i} fields={f.fields} set={(p) => set({ fields: { ...form.current.fields, ...p } })} flush={() => void flush()} />}
+      {i.kind === 'person' && <AsEvent i={i} title={f.title} first={flush} then={(to) => { if (to !== i.id) open({ kind: 'item', id: to }); else { const title = readMoment(form.current.title)?.name; if (title) { form.current = { ...form.current, title }; setF(form.current) } } }} />}
       <Extras i={i} body={f.body} fields={f.fields} />
-      {k.date && <Field label={k.date.label}><input type="date" className="field" value={i.date ?? ''} onChange={(e) => { if (!e.target.value || /^\d{4}/.test(e.target.value)) void run(act.editItem(i.id, { date: e.target.value || null })) }} /></Field>}
+      {i.kind === 'person' && <PersonDays i={i} />}
+      {k.date && i.kind !== 'person' && <Field label={k.date.label}><input type="date" className="field" value={i.date ?? ''} onChange={(e) => { if (!e.target.value || /^\d{4}/.test(e.target.value)) void run(act.editItem(i.id, { date: e.target.value || null })) }} /></Field>}
       {k.body && <Field label={k.body}><textarea className="field max-h-[60vh] [field-sizing:content]" rows={i.kind === 'chapter' || i.kind === 'entry' ? 8 : 4} maxLength={400_000} value={f.body} onChange={(e) => set({ body: e.target.value })} /></Field>}
       {i.kind === 'chapter' && <Writing i={i} body={f.body} />}
       {(i.kind === 'lecture' || i.kind === 'note' || i.kind === 'chapter') && f.body.length > 300 && <OnePart text={f.body} />}

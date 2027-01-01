@@ -13,19 +13,23 @@ export const over = (i: Item) => !!kindById(i.kind)?.over?.includes(i.state)
 export function birthdayFrom(date: string, today: string): string {
   const on = (y: number) => { const s = `${y}-${date.slice(5)}`; return date.slice(5) === '02-29' && fromYmd(s).getMonth() !== 1 ? `${y}-02-28` : s }, y = Number(today.slice(0, 4)); return on(y) >= today ? on(y) : on(y + 1)
 }
+/** Comes back every year: birthdays, and events that say so. */
+export const yearly = (i: Item) => i.kind === 'moment' ? i.fields.every === 'year' : kindById(i.kind)?.date?.when === 'birthday'
 /** The day an item asks for attention on or after today, or its passed deadline. null = it never does. */
 export function calls(i: Item, today: string): string | null {
   const w = kindById(i.kind)?.date?.when; if (!i.date || !w || w === 'plain' || over(i)) return null
+  // A first wedding day next year is not already an anniversary this year.
+  if (w === 'moment') return yearly(i) ? birthdayFrom(i.date, i.date > today ? i.date : today) : i.date >= today ? i.date : null
   return w === 'birthday' ? birthdayFrom(i.date, today) : i.date
 }
-const LEAD = { by: 7, day: 1, expires: 30, birthday: 3 } as const
-/** Items Today must show: deadlines a week ahead or passed, meetings today or tomorrow, papers running out within a month, birthdays within three days. */
+const LEAD = { by: 7, day: 1, expires: 30, birthday: 3, moment: 7 } as const
+/** Items Today must show: deadlines a week ahead or passed, meetings today or tomorrow, papers running out within a month, birthdays within three days, other events of people within a week. */
 export const itemsSoon = (items: Item[], today: string) => items.flatMap((item) => {
   const d = calls(item, today), w = kindById(item.kind)?.date?.when; if (!d || !w || w === 'plain') return []
   const n = daysBetween(today, d); if (n > LEAD[w] || (w === 'day' && n < 0) || n < -60) return []
   return [{ item, date: d }]
 }).sort((a, b) => a.date.localeCompare(b.date))
-export const itemsOnDay = (items: Item[], date: string) => items.filter((i) => { const w = kindById(i.kind)?.date?.when; return i.date && w && w !== 'plain' && !over(i) && (w === 'birthday' ? birthdayFrom(i.date, date) === date : i.date === date) })
+export const itemsOnDay = (items: Item[], date: string) => items.filter((i) => { const w = kindById(i.kind)?.date?.when; return i.date && w && w !== 'plain' && !over(i) && (w === 'birthday' || w === 'moment' ? calls(i, date) === date : i.date === date) })
 
 /** Everything joined to an item, in either direction. */
 export const linked = (i: Item, all: Item[]) => all.filter((x) => x.id !== i.id && (i.links.includes(x.id) || x.links.includes(i.id)))
@@ -64,7 +68,7 @@ export function circles(tasks: Task[], id: string, after: string): boolean { con
 /** One item as plain Markdown, readable without Bloom. */
 export function toMarkdown(i: Item, all: Item[]): string {
   const k = kindById(i.kind)!, near = linked(i, all), state = k.states?.find(([s]) => s === i.state)?.[1]
-  return [`# ${i.title || k.one}`, [k.one, state, i.date && `${k.date?.label}: ${i.date}`, i.tags.map((t) => `#${t.replace(/ /g, '-')}`).join(' ')].filter(Boolean).join(' · '), i.body, ...k.fields.filter((f) => !f.quiet && i.fields[f.id]).map((f) => `## ${f.label}\n\n${i.fields[f.id]}`), near.length ? `## Linked to\n\n${near.map((x) => `- ${x.title || x.body.slice(0, 60)} (${kindById(x.kind)!.one})`).join('\n')}` : ''].filter(Boolean).join('\n\n') + '\n'
+  return [`# ${i.title || k.one}`, [k.one, state, i.date && `${k.date?.label}: ${i.date}`, i.tags.map((t) => `#${t.replace(/ /g, '-')}`).join(' ')].filter(Boolean).join(' · '), i.body, i.kind === 'person' ? all.filter((x) => x.kind === 'moment' && x.fields.who === i.id).map((x) => `- ${x.title}: ${x.date}${yearly(x) ? ', every year' : ''}`).join('\n') : '', ...k.fields.filter((f) => !f.quiet && i.fields[f.id]).map((f) => `## ${f.label}\n\n${i.fields[f.id]}`), near.length ? `## Linked to\n\n${near.map((x) => `- ${x.title || x.body.slice(0, 60)} (${kindById(x.kind)!.one})`).join('\n')}` : ''].filter(Boolean).join('\n\n') + '\n'
 }
 /** A table a spreadsheet can open. Cells that a spreadsheet would run as a formula are made plain text. */
 export const toCsv = (rows: string[][]) => '\ufeff' + rows.map((r) => r.map((c) => `"${(/^[=+\-@\t\r]/.test(c) ? `'${c}` : c).replace(/"/g, '""')}"`).join(',')).join('\r\n')

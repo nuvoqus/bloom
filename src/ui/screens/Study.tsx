@@ -122,7 +122,7 @@ export function NewAssessmentSheet({ courseId = null }: { courseId?: string | nu
         <Field label="What is it?"><input className="field" value={title} maxLength={200} required placeholder="Research methods essay" onChange={(e) => setTitle(e.target.value)} /></Field>
         <Choice label="What kind?" value={kind} options={kinds} onPick={setKind} />
         <Field label={kind === 'exam' ? 'When is it?' : 'When is it due?'}><input type="date" className="field" value={due} onChange={(e) => setDue(e.target.value)} /></Field>
-        <Field label="Which course?"><select className="field" value={course} onChange={(e) => setCourse(e.target.value)}><option value="">None for now</option>{courses.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}<option value="new">A new module</option></select></Field>
+        <Field label="Which course?"><select className="field" value={course} onChange={(e) => setCourse(e.target.value)}><option value="">None for now</option>{courses.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}<option value="new">A new course</option></select></Field>
         {course === 'new' && <Field label="Name of the course"><input className="field" value={fresh} maxLength={120} required onChange={(e) => setFresh(e.target.value)} /></Field>}
         <button className="btn btn-main">Add it</button><p className="text-[15px] text-soft">Only the name is needed. Everything else can wait.</p>
       </form>

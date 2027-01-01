@@ -6,7 +6,7 @@ import { change, type Writer } from './change.ts'
 import { addDays, dayWords, daysBetween, fromYmd, nextRepeat, ymd } from './dates.ts'
 import { cleanTags, countWords, circles, nextGap, pageOf, readCards, type Recall } from './items.ts'
 import { COUNT_MAX } from './habits.ts'
-import { TOOK_MAX } from './honest.ts'
+import { TOOK_MAX, tookMinutes } from './honest.ts'
 import { type DoneStep, doneSteps, keepSubs, leftSteps, LEVELS, putDone, putLeft, putSubs, STEPS_MAX, SUBS_MAX, subsOf, undone, within } from './steps.ts'
 import { validProud } from './jar.ts'
 import { HOURS_MAX, PARTS_MAX, type Row, settle } from './learn.ts'
@@ -15,6 +15,8 @@ import { CHAPTERS_MAX, chaptersOf, COVER_MAX, type GENRES, validGoals } from './
 import { validWheel } from './wheel.ts'
 import { validBlocksOfDay } from './blocks.ts'
 import { firstState, kindById } from './kinds.ts'
+import { isBirthday, MOMENTS, readMoment } from './people.ts'
+import { canGoUnder, canHold, putUnder } from './under.ts'
 import { MANUAL, manualId } from './joys.ts'
 import { sameSource, type Source } from './cite.ts'
 import { AWAY, backAgain, carryOn, countedTo, ranMs, type Ask } from './still.ts'
@@ -286,6 +288,19 @@ export const didStep = (id: string, step: string, now = Date.now()) => vetted([s
 }))
 /** Changes the steps of a task in one go. `at` and the words must still match, so a late tap never hits the wrong one. */
 const onSteps = async (w: Writer, id: string, now: number, fn: (left: string[], done: DoneStep[]) => void) => { const t = await task(id), left = leftSteps(t), done = doneSteps(t); fn(left, done); await w.put('tasks', { ...t, ...putLeft(left), ...putDone(done), updatedAt: now }) }
+/** Tasks that were on their own become subtasks of another. Their days, timers and notes come along, and nothing is counted twice. */
+export const bringUnder = (id: string, ids: string[], now = Date.now()) => change((n: number) => (n ? `Put ${n === 1 ? 'it' : `${n} tasks`} underneath` : null), async (w) => {
+  const to = await task(id), running = (await live())?.taskId ?? null, kids = (await Promise.all(ids.map((x) => db.tasks.get(x)))).filter((k): k is Task => !!k && canGoUnder(k, to, running)); if (!canHold(to)) return 0
+  const { task: next, moved } = putUnder(to, kids, NOTE_MAX), gone = new Set(moved), all = await db.sessions.toArray(), mine = kids.filter((k) => gone.has(k.id)); if (!moved.length) return 0
+  // A time in the person's own words already holds the clocks before it, so the sum is written down the same way.
+  const took = to.took || mine.some((k) => k.took) ? { min: Math.min(TOOK_MAX, [to, ...mine].reduce((n, t) => n + tookMinutes(t, all), 0)), at: now } : undefined
+  await w.put('tasks', { ...next, ...(took && { took }), updatedAt: now })
+  for (const s of all) if (gone.has(s.taskId)) await w.put('sessions', { ...s, taskId: id })
+  for (const d of await db.days.toArray()) if (d.plan?.some((x) => gone.has(x))) await w.put('days', { ...d, plan: d.plan.filter((x) => !gone.has(x)), dealt: (d.dealt ?? []).filter((x) => !gone.has(x)) })
+  for (const t of await db.tasks.toArray()) if (t.after && gone.has(t.after) && !gone.has(t.id)) await w.put('tasks', { ...(t.id === id ? { ...next, ...(took && { took }) } : t), after: null, updatedAt: now })
+  const p = await prefs(); if (p.nowTaskId && gone.has(p.nowTaskId)) await w.put('prefs', { ...p, nowTaskId: null })
+  for (const x of moved) await w.remove('tasks', x); return moved.length
+})
 /** Adds one step, or one for each line. */
 export const plusSteps = (id: string, text: string, now = Date.now()) => vetted([text], () => change(null, async (w) => onSteps(w, id, now, (left) => { left.push(...text.split('\n').map((x) => tidy(x.replace(/^\s*(?:[-*•]|\d+[.)])\s+/, ''))).filter(Boolean).slice(0, Math.max(0, STEPS_MAX - left.length))) })))
 /** A step done, on today or a day gone by. The task stays as it is. */
@@ -564,6 +579,7 @@ export const editItem = (id: string, p: ItemEdit, now = Date.now()) => vetted(ty
 export const removeItem = (id: string, now = Date.now()) => change('Deleted', async (w) => {
   await w.remove('items', id)
   for (const name of ['ticks', 'drafts'] as const) for (const r of await db[name].where('itemId').equals(id).toArray()) await w.remove(name, r.id)
+  for (const m of await db.items.where('kind').equals('moment').toArray()) if (m.fields.who === id) await w.remove('items', m.id)
   for (const f of await db.files.where('itemId').equals(id).toArray()) { await w.remove('files', f.id); await w.remove('blobs', f.id) }
   for (const t of await db.tasks.where('itemId').equals(id).toArray()) await w.put('tasks', { ...t, itemId: null, updatedAt: now })
   for (const c of await db.cards.filter((x) => x.itemId === id).toArray()) await w.put('cards', { ...c, itemId: null, updatedAt: now })
@@ -573,6 +589,29 @@ export const linkItems = (a: string, b: string, on: boolean, now = Date.now()) =
   const x = await item(a), y = await item(b); if (a === b) return
   if (on) { if (!x.links.includes(b) && !y.links.includes(a)) await w.put('items', { ...x, links: [...x.links, b], updatedAt: now }) }
   else { if (x.links.includes(b)) await w.put('items', { ...x, links: x.links.filter((l) => l !== b), updatedAt: now }); if (y.links.includes(a)) await w.put('items', { ...y, links: y.links.filter((l) => l !== a), updatedAt: now }) }
+})
+// ---- the people in someone's life, and their days
+const person = async (name: string) => (await db.items.where('kind').equals('person').toArray()).find((p) => p.title.trim().toLowerCase() === name.trim().toLowerCase())
+/** Puts a day where it belongs: a birthday on the person while they have none, anything else as an event of its own. */
+async function putDay(w: Writer, p: Item, d: { what: string; date: string; year: boolean }, had: Item | null, now: number): Promise<void> {
+  const what = tidy(d.what, 80); if (!what || !shaped({ date: d.date }).date) throw new Error('An event needs a name and a day.')
+  if (isBirthday(what) && !p.date) { await w.put('items', { ...p, date: d.date, updatedAt: now }); if (had) await w.remove('items', had.id); return }
+  const e = { title: what, date: d.date, fields: { who: p.id, ...(d.year && { every: 'year' }) } }; await w.put('items', had ? { ...had, ...e, updatedAt: now } : made('moment', e, now))
+}
+export interface DayEdit { /** Someone by id, or by a name that may be new. */ who: { id: string } | { name: string }; /** The event being changed. null = the birthday, missing = a new one. */ row?: string | null; what: string; date: string; year: boolean }
+export const saveDay = (d: DayEdit, now = Date.now()) => vetted([d.what, 'name' in d.who ? d.who.name : ''], () => change(d.row === undefined ? 'Event added' : 'Changed', async (w) => {
+  let p = 'id' in d.who ? await item(d.who.id) : (await person(d.who.name)) ?? made('person', { title: d.who.name }, now); if (!p.title) throw new Error('Who is it for?')
+  if (d.row === null) { p = { ...p, date: null, updatedAt: now }; await w.put('items', p) } else if ('name' in d.who) await w.put('items', p)
+  await openPage(w, 'people', now); await putDay(w, p, d, d.row ? await item(d.row) : null, now); return p.id
+}))
+/** null = the birthday. */
+export const removeDay = (who: string, row: string | null, now = Date.now()) => change('Event deleted', async (w) => { if (row) await w.remove('items', row); else await w.put('items', { ...(await item(who)), date: null, updatedAt: now }) })
+/** "Ama’s graduation", written as a person, becomes Ama with a graduation. Goes to an Ama who is already there when this one holds nothing else. Gives back the person. */
+export const splitPerson = (id: string, date: string, now = Date.now()) => change('Now an event', async (w) => {
+  const p = await item(id), m = readMoment(p.title); if (!m) return id
+  const other = await person(m.name), bare = !p.body && !Object.values(p.fields).some((v) => v && v !== 'No') && !p.tags.length && !p.links.length && !(await db.ticks.where('itemId').equals(id).count()) && !(await db.tasks.where('itemId').equals(id).count()) && !(await db.items.where('kind').equals('moment').toArray()).some((x) => x.fields.who === id)
+  const to: Item = other && bare ? other : { ...p, title: m.name, date: null, updatedAt: now }; await w.put('items', to); if (to.id !== id) await w.remove('items', id)
+  await putDay(w, to, { what: m.what, date, year: MOMENTS.find((x) => x.what === m.what)?.year ?? false }, null, now); return to.id
 })
 // ---- the shape of a day, and setting up
 export const setBlocks = (blocks: DayBlock[]) => vetted(blocks.map((b) => b.name), () => change(null, async (w) => w.put('prefs', { ...(await prefs()), blocks: validBlocksOfDay(blocks) })))
