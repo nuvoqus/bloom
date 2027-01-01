@@ -162,3 +162,11 @@
 .movable [data-move] { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; touch-action: manipulation; position: relative }
 @media (prefers-reduced-motion: no-preference) { .movable[data-arranging] [data-move]:not([data-held]) { transition: transform .18s ease-out } }
 .movable [data-held] { z-index: 20; transition: none; box-shadow: 0 12px 28px rgb(60 30 70 / .28); cursor: grabbing }
+
+/* The jar: what is new drops in, and a shake shakes it. */
+.jar { overflow: visible }
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-hold='true']) .jar-falls { animation: jar-falls .75s cubic-bezier(.35, 0, .55, 1) backwards } :root:not([data-hold='true']) .jar-shakes { animation: jar-shakes .6s ease-in-out; transform-origin: 50% 90% }
+}
+@keyframes jar-falls { from { transform: translateY(-290px); opacity: 0 } 20% { opacity: 1 } 72% { transform: translateY(0) } 84% { transform: translateY(-9px) } to { transform: translateY(0) } }
+@keyframes jar-shakes { 20% { transform: rotate(-7deg) } 40% { transform: rotate(6deg) } 60% { transform: rotate(-4deg) } 80% { transform: rotate(3deg) } }

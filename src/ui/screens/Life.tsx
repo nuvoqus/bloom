@@ -20,6 +20,7 @@ import { over, pageOf } from '../../core/items.ts'
 import { Kept, KIND_NAMES, Sort } from './Sort.tsx'
 import { HabitGarden } from './Habits.tsx'
 import { Papers } from './Papers.tsx'
+import { Jar, JarCard } from './Jar.tsx'
 import { Reading } from './Reading.tsx'
 import { Greenhouse, Joys, Manual } from './Tools.tsx'
 import { Year, YearCard } from './Year.tsx'
@@ -67,6 +68,7 @@ export function Life() {
   if (part === 'habits') return <HabitGarden />
   if (part === 'reading' || part === 'new-book') return <Reading />
   if (part === 'papers') return <Papers />
+  if (part === 'jar' || part?.startsWith('jar-')) return <Jar part={part} />
   if (part === 'joys') return <Joys />
   if (part === 'year') return <Year />
   if (part === 'ideas') return <Greenhouse />
@@ -82,6 +84,7 @@ export function Life() {
       <Top title="My Life" gear />
       {!d.knowsSettings && snap.tasks.some((t) => t.createdAt < MOVED) && <p className="flex items-center justify-between gap-2 rounded-[18px] bg-rest py-2 pr-2 pl-4"><span>“How Bloom fits you” is now Settings, the wheel at the top. Spaces and your Inbox live here.</span><button className="btn-text flex-none" onClick={() => setDevice({ knowsSettings: true })}>Got it</button></p>}
       <YearCard />
+      <JarCard />
       <a href="#life/inbox" className="card flex min-h-14 items-center gap-3 py-2"><span className="text-accent"><Icon name="box" size={24} /></span><span className="min-w-0 flex-1 font-extrabold">Inbox</span><span className="text-[15px] text-soft">{waiting ? `${waiting} to sort, no rush` : 'Empty'}</span><Icon name="next" size={20} /></a>
       <Tiles list={tiles} />
       <section aria-labelledby="more"><h2 id="more" className="text-xl">More for you</h2><ul className="card mt-2 divide-y divide-hair py-1">

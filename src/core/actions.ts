@@ -7,6 +7,7 @@ import { cleanTags, countWords, circles, nextGap, pageOf, readCards, type Recall
 import { COUNT_MAX } from './habits.ts'
 import { TOOK_MAX } from './honest.ts'
 import { type DoneStep, doneSteps, keepSubs, leftSteps, LEVELS, putDone, putLeft, putSubs, STEPS_MAX, SUBS_MAX, subsOf, undone, within } from './steps.ts'
+import { validProud } from './jar.ts'
 import { keepOrder, validOrder } from './order.ts'
 import { CHAPTERS_MAX, chaptersOf, COVER_MAX, type GENRES, validGoals } from './books.ts'
 import { validWheel } from './wheel.ts'
@@ -647,6 +648,8 @@ export const paperRead = (id: string, date = ymd(), now = Date.now()) => change(
 export const makeBook = (id: string, now = Date.now()) => change('Moved to your books', async (w) => { const i = await item(id); if (i.kind === 'reading') await w.put('items', { ...i, kind: 'book', updatedAt: now }) })
 /** The boxes in My Life, in the person's own order. null goes back to the usual one. */
 export const orderTiles = (ids: string[] | null) => change(ids ? 'Moved' : 'Back to the usual order', async (w) => { const p = await prefs(), { tiles: was, ...rest } = p; await w.put('prefs', ids ? { ...p, tiles: validOrder(keepOrder(ids, was)) } : rest) })
+/** One line for a month's jar. Empty takes it away. */
+export const setProud = (month: string, text: string) => vetted([text], () => change(text.trim() ? 'Kept in the jar' : 'Taken out', async (w) => { const p = await prefs(), { [month]: _, ...rest } = p.proud ?? {}; await w.put('prefs', { ...p, proud: validProud(text.trim() ? { ...rest, [month]: text.trim() } : rest) }) }))
 /** Goals for a year: for all books, for each kind, or for none. Each stands alone. */
 export const setBookGoals = (year: string, g: Partial<Record<'all' | (typeof GENRES)[number], number | null>>) => change(Object.values(g).some(Boolean) ? 'Goal saved' : 'Goal taken away', async (w) => {
   const p = await prefs(), out: Record<string, number> = { ...p.books }; for (const [k, n] of Object.entries(g)) { const key = k === 'all' ? year : `${year}/${k}`; if (n) out[key] = Math.round(n); else delete out[key] }

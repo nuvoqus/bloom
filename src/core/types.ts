@@ -252,6 +252,8 @@ export interface Prefs {
   books?: Record<string, number>
   /** The person's own order of the boxes in My Life. Ones it doesn't name come after. */
   tiles?: string[]
+  /** One line for a month's jar, by month (2027-01): what the person is proud of. */
+  proud?: Record<string, string>
   /** What to set up before starting, in the person's words. Missing = Bloom's own four. */
   setup?: string[]
   letters: 'clear' | 'airy' | 'story'
