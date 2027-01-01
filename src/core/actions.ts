@@ -1,12 +1,12 @@
 import { grownFrom, linesOf, onlyWho } from './become.ts'
-import type { AreaSet, DayBlock, Role, Card, How, Item, AnchorView, Assessment, Attention, CheckIn, HealthPrefs, LabResult, Med, Question, Course, EventRow, StillPrefs, StudyView, Block, BlockId, Day, Energy, Intent, Prefs, Session, Task, TaskKind, VoiceRow } from './types.ts'
+import type { AreaSet, DayBlock, Role, Card, How, Item, AnchorView, Assessment, Attention, CheckIn, HealthPrefs, LabResult, Med, Question, Course, EventRow, StillPrefs, StudyView, Block, BlockId, Day, Energy, Intent, Prefs, Session, Sub, Task, TaskKind, VoiceRow } from './types.ts'
 import { db, freshPrefs } from './db.ts'
 import { change, type Writer } from './change.ts'
 import { addDays, dayWords, daysBetween, fromYmd, nextRepeat, ymd } from './dates.ts'
 import { cleanTags, countWords, circles, nextGap, pageOf, readCards, type Recall } from './items.ts'
 import { COUNT_MAX } from './habits.ts'
 import { TOOK_MAX } from './honest.ts'
-import { type DoneStep, doneSteps, leftSteps, putDone, putLeft, STEPS_MAX } from './steps.ts'
+import { type DoneStep, doneSteps, keepSubs, leftSteps, LEVELS, putDone, putLeft, putSubs, STEPS_MAX, SUBS_MAX, subsOf, undone, within } from './steps.ts'
 import { CHAPTERS_MAX, chaptersOf, COVER_MAX, validGoals } from './books.ts'
 import { validWheel } from './wheel.ts'
 import { validBlocksOfDay } from './blocks.ts'
@@ -83,7 +83,7 @@ export async function editTask(id: string, p: TaskEdit, now = Date.now()) {
   if (p.note !== undefined) next.note = p.note.trim().slice(0, NOTE_MAX)
   if (p.minutes !== undefined) next.minutes = Math.min(TIMER_MAX, Math.max(1, Math.round(p.minutes) || 15))
   await vetted([next.title, next.step, next.note, ...(next.steps ?? [])], () => change('Changed', async (w) => {
-    const t = { ...(await task(id)), ...next, updatedAt: now }
+    const had = await task(id), t = { ...had, ...next, ...keepSubs(had, { ...had, ...next }), updatedAt: now }
     if (t.wakes && t.due && t.wakes > t.due) t.wakes = t.due
     if (next.after && circles(await db.tasks.toArray(), id, next.after)) throw new Error('circle')
     await w.put('tasks', t); if (p.areaId) await openPage(w, p.areaId, now)
@@ -114,7 +114,7 @@ function again(t: Task, now: number, did = ymd(now)): Task {
   return { ...rest, id: uid(), status: 'open', due: t.due ? day : null, wakes: wakes > today ? wakes : null, anchorDate: null, aim: null, leftOff: '', leftAt: null, completedAt: null, after: null, copyId: null, ...fresh(t), createdAt: now, updatedAt: now }
 }
 /** A repeating task starts its list of tiny steps from the top each time. */
-const fresh = (t: Task) => { const all = [...(t.did ?? []), ...(t.step ? [t.step] : []), ...(t.steps ?? [])]; return { step: all[0] ?? null, steps: all.slice(1), did: [], didOn: [] } }
+const fresh = (t: Task) => { const all = [...(t.did ?? []), ...(t.step ? [t.step] : []), ...(t.steps ?? [])]; return { step: all[0] ?? null, steps: all.slice(1), did: [], didOn: [], ...(t.subs && { subs: t.subs.map((x) => ({ of: x.of, list: undone(x.list) })) }) } }
 /** Every way of finishing a task comes through here, so a repeating one always gets its next copy, and only one. Answers with when it comes back. */
 async function finish(w: Writer, id: string, now: number, did = ymd(now)): Promise<string | null> {
   const t = await task(id), next = t.repeat && t.status === 'open' ? again(t, now, did) : null, when = doneAt(did, now)
@@ -290,7 +290,18 @@ export const tickStep = (id: string, at: number, text: string, date = ymd(), now
 export const untickStep = (id: string, at: number, text: string, now = Date.now()) => change(null, async (w) => onSteps(w, id, now, (left, done) => { if (done[at]?.text === text) { done.splice(at, 1); left.unshift(text) } }))
 export const dateStep = (id: string, at: number, text: string, date: string, now = Date.now()) => change(`Done ${dayWords(asDone(date, now), ymd(now))}.`, async (w) => onSteps(w, id, now, (_, done) => { if (done[at]?.text === text) done[at] = { text, on: asDone(date, now) } }))
 /** New words, or none to take it away. */
-export const writeStep = (id: string, done: boolean, at: number, text: string, to: string, now = Date.now()) => vetted([to], () => change(tidy(to) ? null : 'Step deleted', async (w) => onSteps(w, id, now, (left, did) => { const x = tidy(to); if (done ? did[at]?.text !== text : left[at] !== text) return; if (done) did.splice(at, 1, ...(x ? [{ ...did[at]!, text: x }] : [])); else left.splice(at, 1, ...(x ? [x] : [])) })))
+export const writeStep = (id: string, done: boolean, at: number, text: string, to: string, now = Date.now()) => vetted([to], () => change(tidy(to) ? null : 'Step deleted', async (w) => {
+  const x = tidy(to), t = await task(id), left = leftSteps(t), did = doneSteps(t); if (done ? did[at]?.text !== text : left[at] !== text) return; if (done) did.splice(at, 1, ...(x ? [{ ...did[at]!, text: x }] : [])); else left.splice(at, 1, ...(x ? [x] : []))
+  // What is under it follows the new words, or goes with it, unless another step has the same words.
+  const list = subsOf(t, text), twin = [...left, ...did.map((s) => s.text)].includes(text), moved = list.length && !twin && x !== text ? { ...t, ...putSubs(t, text, []) } : t
+  await w.put('tasks', { ...moved, ...(moved !== t && x && putSubs(moved, x, [...subsOf(moved, x), ...list])), ...putLeft(left), ...putDone(did), updatedAt: now })
+}))
+/** To-dos under a step. `path` leads to the one that holds them; the words must still match, as with steps. */
+const onSubs = async (w: Writer, id: string, step: string, path: number[], now: number, fn: (l: Sub[]) => Sub[]) => { const t = await task(id); if (![...leftSteps(t), ...(t.did ?? [])].includes(step)) return; await w.put('tasks', { ...t, ...putSubs(t, step, within(subsOf(t, step), path, fn)), updatedAt: now }) }
+export const addSub = (id: string, step: string, path: number[], text: string, now = Date.now()) => vetted([text], () => change(null, async (w) => { if (path.length < LEVELS) await onSubs(w, id, step, path, now, (l) => [...l, ...text.split('\n').map((x) => tidy(x.replace(/^\s*(?:[-*•]|\d+[.)])\s+/, ''))).filter(Boolean).slice(0, Math.max(0, SUBS_MAX - l.length)).map((x): Sub => ({ text: x }))]) }))
+/** Done on a day, or with null not done after all. */
+export const tickSub = (id: string, step: string, path: number[], at: number, text: string, date: string | null = ymd(), now = Date.now()) => change(date ? `Logged as done ${dayWords(asDone(date, now), ymd(now))}` : null, async (w) => onSubs(w, id, step, path, now, (l) => l.map((x, n) => { if (n !== at || x.text !== text) return x; const { on: _, ...rest } = x; return date ? { ...rest, on: asDone(date, now) } : rest })))
+export const writeSub = (id: string, step: string, path: number[], at: number, text: string, to: string, now = Date.now()) => vetted([to], () => change(tidy(to) ? null : 'Deleted', async (w) => onSubs(w, id, step, path, now, (l) => l.flatMap((x, n) => (n !== at || x.text !== text ? [x] : tidy(to) ? [{ ...x, text: tidy(to) }] : [])))))
 export const stepFirst = (id: string, at: number, text: string, now = Date.now()) => change(null, async (w) => onSteps(w, id, now, (left) => { if (left[at] === text) left.unshift(...left.splice(at, 1)) }))
 /** Which task Today and Now put first. */
 export const showFirst = (id: string) => change(null, async (w) => { await task(id); await w.put('prefs', { ...(await prefs()), nowTaskId: id }) })

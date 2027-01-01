@@ -45,6 +45,8 @@ export interface Task {
   did?: string[]
   /** The day of each of those, in the same order, or ''. Shorter or missing = the oldest have no day. */
   didOn?: string[]
+  /** Smaller to-dos under a step, found by the words of that step. */
+  subs?: { of: string; list: Sub[] }[]
   /** The tiny steps after `step`, in order. */
   steps?: string[]
   /** How long it really took so far, in the person's own word, and when they said so. Clocks started later are added. */
@@ -75,6 +77,8 @@ export interface DayBlock { id: string; name: string; start: string; min: number
 export type Role = 'dream' | 'deadline' | 'upkeep'
 export type Repeat = 'day' | 'week' | 'fortnight' | 'month' | 'quarter' | 'year'
 /** Anything a life space holds: a paper, a person, a dream, a journal entry. What it may contain is in kinds.ts. */
+/** A to-do under a subtask. `on` is the day it was done. It may hold one more level. */
+export interface Sub { text: string; on?: string; subs?: Sub[] }
 export interface Item { id: string; kind: string; /** The space it lives in, when that is not its kind's own. */ page?: string | null; title: string; body: string; date: string | null; state: string; fields: Record<string, string>; tags: string[]; links: string[]; courseId: string | null; createdAt: number; updatedAt: number }
 /** A question to practise. gap = days until it comes back. */
 export interface Card { id: string; topic: string; front: string; back: string; due: string; gap: number; seen: number; itemId: string | null; createdAt: number; updatedAt: number }
