@@ -2,6 +2,8 @@
 import { PartChoice } from './Part.tsx'
 import { Certify } from './Learn.tsx'
 import { looksLikeOne } from '../../core/learn.ts'
+import { isPlan } from '../../core/plans.ts'
+import { PlanSheet } from './Plans.tsx'
 import { useEffect, useRef, useState } from 'react'
 import type { Task, TaskKind } from '../../core/types.ts'
 import * as act from '../../core/actions.ts'
@@ -43,7 +45,8 @@ export function PickSheet({ to }: { to: 'today' | 'now' | 'step' }) {
 
 /** A task, or only a thought: each has its own sheet. */
 export function TaskSheet({ id }: { id: string }) {
-  const { snap } = useBloom(), idea = snap.thoughts?.find((x) => x.id === id)
+  const { snap, live } = useBloom(), idea = snap.thoughts?.find((x) => x.id === id), t = snap.tasks.find((x) => x.id === id)
+  if (t && isPlan(t) && live?.taskId !== id) return <PlanSheet key="plan" t={t} />
   return idea ? <ThoughtSheet key="thought" t={idea} /> : <OneTask key="task" id={id} />
 }
 function OneTask({ id }: { id: string }) {
@@ -74,6 +77,7 @@ function OneTask({ id }: { id: string }) {
         {t.status === 'open' && !t.assessmentId && <button className="btn btn-soft" onClick={then(() => act.archive(id))}>Archive</button>}
         {snap.tasks.some((x) => canHold(x) && canGoUnder(t, x, live?.taskId ?? null)) && <button className="btn btn-soft" onClick={() => void save().then((ok) => { if (ok) open({ kind: 'under', id }) })}>Put under another task</button>}
         {(looksLikeOne(t) || (t.areaId === 'study' && t.status === 'open' && !t.assessmentId && !t.repeat)) && <Certify t={t} soft first={save} />}
+        {t.status === 'open' && !t.assessmentId && !t.repeat && <button className="btn btn-soft" onClick={() => void save().then((ok) => { if (ok) void run(act.setPlan(id, true, t.due)) })}>It’s a plan, not a task</button>}
         {t.status === 'open' && !t.assessmentId && <button className="btn btn-soft" onClick={then(() => act.toThought(id))}>It’s only a thought</button>}
         <button className="btn btn-soft" onClick={() => void run(act.remove(id)).then((ok) => { if (ok) open(null) })}>Delete</button>
       </div>
@@ -189,14 +193,14 @@ function ThoughtSheet({ t }: { t: Task }) {
 }
 /** One box from anywhere. Nothing to choose before saving. */
 export function CaptureSheet() {
-  const { open, today } = useBloom(), [kind, setKind] = useState<TaskKind | null>(null), [did, setDid] = useState<string | null>(null)
+  const { open, today } = useBloom(), [kind, setKind] = useState<TaskKind | 'plan' | null>(null), [did, setDid] = useState<string | null>(null)
   return (
     <Dialog title="What’s on your mind?" onClose={() => open(null)}>
-      <Capture big label="What’s on your mind?" placeholder="A task, a worry, an idea, anything" button={did ? 'Log it as done' : 'Save'} more={did ? { doneOn: did } : { kind, ...(kind && kind !== 'task' && { sorted: true }) }} onSaved={() => open(null)} />
-      <p className="-mt-1 text-center text-[15px] text-soft">{did ? `It counts as done ${dayWords(did, today)}.` : kind && kind !== 'task' ? 'It goes in your brain dump. Nothing to do about it.' : 'That’s all it needs. It lands in your Inbox.'}</p>
+      <Capture big label="What’s on your mind?" placeholder="A task, a worry, an idea, anything" button={did ? 'Log it as done' : 'Save'} more={did ? { doneOn: did } : kind === 'plan' ? { plan: true } : { kind, ...(kind && kind !== 'task' && { sorted: true }) }} onSaved={(id) => open(kind === 'plan' && !did ? { kind: 'task', id } : null)} />
+      <p className="-mt-1 text-center text-[15px] text-soft">{did ? `It counts as done ${dayWords(did, today)}.` : kind === 'plan' ? 'Next you can give it a day, or leave it for someday.' : kind && kind !== 'task' ? 'It goes in your brain dump. Nothing to do about it.' : 'That’s all it needs. It lands in your Inbox.'}</p>
       <button type="button" aria-pressed={did !== null} className={`btn self-center ${did ? 'btn-on' : 'btn-soft'}`} onClick={() => setDid(did ? null : today)}>I already did this</button>
       {did && <DayBack label="When did you do it?" value={did} onPick={setDid} />}
-      <div hidden={did !== null} className="border-t border-hair pt-3"><p id="kind" className="mb-2 text-[15px] text-soft">Or say what it is first, if you already know</p><div role="group" aria-labelledby="kind" className="flex flex-wrap gap-2">{kinds.map((k) => <button key={k.id} type="button" aria-pressed={kind === k.id} className={`btn min-h-11 px-3.5 ${kind === k.id ? 'btn-on' : 'border border-hair bg-card'}`} onClick={() => setKind(kind === k.id ? null : k.id)}>{k.label}</button>)}</div></div>
+      <div hidden={did !== null} className="border-t border-hair pt-3"><p id="kind" className="mb-2 text-[15px] text-soft">Or say what it is first, if you already know</p><div role="group" aria-labelledby="kind" className="flex flex-wrap gap-2">{[kinds[0]!, { id: 'plan' as const, label: 'Plan' }, ...kinds.slice(1)].map((k) => <button key={k.id} type="button" aria-pressed={kind === k.id} className={`btn min-h-11 px-3.5 ${kind === k.id ? 'btn-on' : 'border border-hair bg-card'}`} onClick={() => setKind(kind === k.id ? null : k.id)}>{k.label}</button>)}</div></div>
     </Dialog>
   )
 }

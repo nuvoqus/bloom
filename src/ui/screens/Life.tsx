@@ -17,6 +17,7 @@ import { VoiceNotes } from '../Voice.tsx'
 import { Capture } from '../parts.tsx'
 import { isPage } from '../../core/modules.ts'
 import { dumped, inboxOf, isDo, isTask, kept } from '../../core/guess.ts'
+import { isPlan, planDay } from '../../core/plans.ts'
 import { toBuy } from '../../core/meals.ts'
 import { over, pageOf } from '../../core/items.ts'
 import { Kept, KIND_NAMES, Sort } from './Sort.tsx'
@@ -31,8 +32,8 @@ import { PartMark, PartName, PartPage } from './Part.tsx'
 import { Board } from './Wheel.tsx'
 
 export function TaskRow({ t, side, move }: { t: Task; side?: string; move?: string }) {
-  const { open } = useBloom(), { done, of } = progress(t)
-  return <li data-move={move}><button className="flex min-h-12 w-full items-center justify-between gap-3 py-2 text-left" onClick={() => open({ kind: 'task', id: t.id })}><PartMark t={t} /><span className="min-w-0 flex-1 break-words">{t.title}<PartName t={t} />{of > 0 && <span className="block text-[15px] text-soft">{done} of {of} subtasks done</span>}</span><span className="flex-none text-[15px] text-soft">{side ?? minutes(t.minutes)}</span></button></li>
+  const { open, today } = useBloom(), { done, of } = progress(t)
+  return <li data-move={move}><button className="flex min-h-12 w-full items-center justify-between gap-3 py-2 text-left" onClick={() => open({ kind: 'task', id: t.id })}><PartMark t={t} /><span className="min-w-0 flex-1 break-words">{t.title}<PartName t={t} />{of > 0 && <span className="block text-[15px] text-soft">{done} of {of} subtasks done</span>}</span><span className="flex-none text-[15px] text-soft">{side ?? (isPlan(t) ? planDay(t, today) : minutes(t.minutes))}</span></button></li>
 }
 /** A list of tasks. Edit puts a Delete beside each one. With `order` they can be dragged into the person's own order. */
 export function TaskList({ list, side, name, order }: { list: Task[]; side?: (t: Task) => string; name: string; order?: boolean }) {

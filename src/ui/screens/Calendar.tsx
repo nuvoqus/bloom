@@ -1,4 +1,5 @@
 'use client'
+import { planDay } from '../../core/plans.ts'
 import { PartMark, PartName } from './Part.tsx'
 import { sayParts } from '../../core/under.ts'
 import { yearly } from '../../core/items.ts'
@@ -35,7 +36,7 @@ export function ItemRow({ i, side }: { i: Item; side?: string }) {
   return <li><button className="flex min-h-12 w-full items-center gap-3 py-2 text-left" onClick={() => open(target(i))}><span aria-hidden="true" className="h-3.5 w-3.5 flex-none rounded-full" style={{ background: color[i.kind] }} />{'task' in i && <PartMark t={i.task} />}<span className="min-w-0 flex-1 break-words">{i.title}{'task' in i && <PartName t={i.task} />}</span><span className="max-w-[48%] flex-none text-right text-[15px] text-soft">{side ?? says(i)}</span></button></li>
 }
 /** The words beside something in Coming up: always names the day. */
-export const when = (i: Item, today: string) => (i.kind === 'event' ? `${i.date === today ? 'Today' : 'Tomorrow'}${i.event.start ? `, ${at(i.event.start)}` : ''}` : i.kind === 'item' && kindById(i.item.kind)!.date?.when !== 'by' ? (kindById(i.item.kind)!.date?.when === 'expires' ? dueText(i.date, today).replace('Was due', 'Ran out').replace('Due', 'Runs out') : dueText(i.date, today).replace(/^Due (today|tomorrow)$/, (_, d: string) => `${d[0]!.toUpperCase()}${d.slice(1)}`).replace('Due ', '')) : i.kind === 'work' && i.work.kind === 'exam' ? dueText(i.date, today).replace('Was due', 'Was').replace('Due today', 'Exam today').replace('Due tomorrow', 'Exam tomorrow').replace('Due', 'Exam on') : dueText(i.date, today))
+export const when = (i: Item, today: string) => (i.kind === 'aim' ? planDay(i.task, today) : i.kind === 'event' ? `${i.date === today ? 'Today' : 'Tomorrow'}${i.event.start ? `, ${at(i.event.start)}` : ''}` : i.kind === 'item' && kindById(i.item.kind)!.date?.when !== 'by' ? (kindById(i.item.kind)!.date?.when === 'expires' ? dueText(i.date, today).replace('Was due', 'Ran out').replace('Due', 'Runs out') : dueText(i.date, today).replace(/^Due (today|tomorrow)$/, (_, d: string) => `${d[0]!.toUpperCase()}${d.slice(1)}`).replace('Due ', '')) : i.kind === 'work' && i.work.kind === 'exam' ? dueText(i.date, today).replace('Was due', 'Was').replace('Due today', 'Exam today').replace('Due tomorrow', 'Exam tomorrow').replace('Due', 'Exam on') : dueText(i.date, today))
 
 /** Twelve months, with only what has a real date: deadlines, one-off events, birthdays, papers running out. */
 function Year({ y, pick }: { y: number; pick: (d: string) => void }) {

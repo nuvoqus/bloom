@@ -87,7 +87,7 @@ const show = (b: Block) => { const View = views[b.id]; return <div key={b.id} da
 
 /** The first look of the day: how the person is, and what cannot be missed. No list to choose from yet. */
 function FirstOpen() {
-  const { snap, today, now, awayDays, open } = useBloom(), all = coming(snap, today), must = all.filter((i) => i.date <= today), soon = all.length - must.length
+  const { snap, today, now, awayDays, open } = useBloom(), all = coming(snap, today), must = all.filter((i) => i.date <= today && i.kind !== 'aim'), soon = all.filter((i) => i.date > today).length
   return (
     <>
       <Top title={awayDays >= 3 ? 'Good to see you' : hello(now)} sub={longDay(today)} />
@@ -106,7 +106,7 @@ function FirstOpen() {
 /** Something booked or due, with its time or what it is. */
 function MustRow({ i }: { i: Item }) {
   const { today, open } = useBloom()
-  return <li><button className="flex min-h-13 w-full items-center gap-3 py-1.5 text-left" onClick={() => open(target(i))}><span className="text-accent"><Icon name={i.kind === 'bill' ? 'coin' : i.kind === 'work' ? 'book' : 'clock'} size={24} /></span><span className="min-w-0 flex-1 break-words">{i.title}</span><span className="max-w-[48%] flex-none text-right text-[15px] text-soft">{when(i, today).replace(/^Today, /, '')}</span></button></li>
+  return <li><button className="flex min-h-13 w-full items-center gap-3 py-1.5 text-left" onClick={() => open(target(i))}><span className="text-accent"><Icon name={i.kind === 'bill' ? 'coin' : i.kind === 'work' ? 'book' : i.kind === 'aim' ? 'star' : 'clock'} size={24} /></span><span className="min-w-0 flex-1 break-words">{i.title}</span><span className="max-w-[48%] flex-none text-right text-[15px] text-soft">{when(i, today).replace(/^Today, /, '')}</span></button></li>
 }
 function WeatherRow() {
   const { day } = useBloom()
@@ -242,7 +242,7 @@ function NextUp({ variant }: { variant: BlockVariant }) {
       )}
       {t && variant !== 'single' && !day.survival && snap.prefs.targets !== false && <Targets />}
       {t && moving && inLine.length > 1 && <section aria-label="Order of today"><h3 className="mt-5 text-lg">Today, in your order</h3><Arranger what="task" list={inLine.map((x) => ({ id: x.id, name: x.title }))} save={(ids) => act.orderToday([...(running ? [t.id] : []), ...ids])} done={() => setMoving(false)} /></section>}
-      {!(moving && inLine.length > 1) && <>{rest.length + must.length > 0 && <><h3 className="mt-5 text-lg">{t ? 'Also today' : 'Can’t be missed today'}</h3>
+      {!(moving && inLine.length > 1) && <>{rest.length + must.length > 0 && <><h3 className="mt-5 text-lg">{t ? 'Also today' : must.every((i) => i.kind === 'aim') ? 'Planned for today' : 'Can’t be missed today'}</h3>
         {notes.length > 0 && <ul {...a.bind} className="movable mt-2 grid grid-cols-2 gap-3 sm:grid-cols-3">{sorted.map((x, n) => <Note key={x.id} move={own.has(x.id) ? x.id : undefined} t={x} n={n} side={variant === 'clock' && times.has(x.id) ? times.get(x.id)! : x.due && x.due <= today ? dueText(x.due, today) : minutes(x.minutes)} />)}</ul>}
         {fixed.length > 0 && <ul className="card mt-2.5 divide-y divide-hair py-1">{fixed.map((i) => <MustRow key={`${i.kind}${i.id}`} i={i} />)}</ul>}</>}
       {later.length > 0 && <Fold plain title={`If there’s time (${later.length})`}><ul className="card divide-y divide-hair py-1">{later.map((x) => <Row key={x.id} t={x} side={minutes(x.minutes)} />)}</ul></Fold>}</>}

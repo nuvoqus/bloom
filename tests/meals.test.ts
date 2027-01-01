@@ -27,4 +27,5 @@ describe('the shopping list', () => {
 })
 it('a chore comes round and says when it was last done', async () => {
   const old = await add('water the plants', { areaId: 'home' }); await act.addChore('Water the plants', 'week'); expect((await load()).tasks.map((t) => t.id)).toEqual([old.id]); await db.tasks.clear(); await act.addChore('Water the plants', 'week'); const t = (await load()).tasks[0]!; expect(t).toMatchObject({ areaId: 'home', repeat: 'week', itemId: null }); await act.complete(t.id); const s = (await load()).tasks, next = s.find((x) => x.status === 'open')!; expect(next.wakes).toBe(addDays(today, 7)); expect(ymd(lastDone(next, s)!)).toBe(today)
+  await act.editTask(next.id, { title: 'Water the ferns' }); const file = await exportAll(); await db.delete(); await db.open(); await init(); await importAll(file); const b = (await load()).tasks; expect(ymd(lastDone(b.find((x) => x.id === next.id)!, b)!)).toBe(today)
 })
