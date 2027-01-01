@@ -3,20 +3,22 @@
 import { addDays, ymd } from './dates.ts'
 import { countOf, guess } from './habits.ts'
 import { realMinutes, tookMinutes } from './honest.ts'
+import { learntAll } from './learn.ts'
 import { sayPass } from './papers.ts'
 import { movesOf } from './steps.ts'
 import type { Snapshot } from './types.ts'
 import { type Area, scores } from './wheel.ts'
 
-export type DropKind = 'task' | 'step' | 'water' | 'habit' | 'chapter' | 'book' | 'paper' | 'goal' | 'become'
-export interface Drop { key: string; date: string; kind: DropKind; /** A habit brings its own picture. */ face?: string; text: string; open: { kind: 'task' | 'item' | 'goal'; id: string } }
+export type DropKind = 'task' | 'step' | 'water' | 'habit' | 'chapter' | 'book' | 'paper' | 'module' | 'course' | 'goal' | 'become'
+export interface Drop { key: string; date: string; kind: DropKind; /** A habit brings its own picture. */ face?: string; text: string; open: { kind: 'task' | 'item' | 'goal' | 'course'; id: string } }
 export const LOOKS: Record<DropKind, { face: string; one: string; many: string }> = {
   task: { face: '⭐', one: 'thing finished', many: 'things finished' }, step: { face: '🌸', one: 'small step', many: 'small steps' }, habit: { face: '🍃', one: 'habit day', many: 'habit days' }, water: { face: '💧', one: 'day of enough water', many: 'days of enough water' },
+  module: { face: '🧩', one: 'module', many: 'modules' }, course: { face: '🎓', one: 'course finished', many: 'courses finished' },
   chapter: { face: '🔖', one: 'day with a book', many: 'days with a book' }, book: { face: '📕', one: 'book finished', many: 'books finished' }, paper: { face: '📄', one: 'day with a paper', many: 'days with a paper' }, goal: { face: '🌻', one: 'goal or wish come true', many: 'goals and wishes come true' }, become: { face: '✨', one: 'day of becoming', many: 'days of becoming' },
 }
-type Logs = Pick<Snapshot, 'items' | 'tasks' | 'ticks' | 'sessions'>
+type Logs = Pick<Snapshot, 'items' | 'tasks' | 'ticks' | 'sessions'> & Partial<Pick<Snapshot, 'courses'>>
 /** Everything that was ever put in a jar, oldest first. */
-export function dropsOf(s: Pick<Snapshot, 'items' | 'tasks' | 'ticks'>): Drop[] {
+export function dropsOf(s: Pick<Snapshot, 'items' | 'tasks' | 'ticks'> & Partial<Pick<Snapshot, 'courses'>>): Drop[] {
   const out: (Drop & { at: number })[] = [], items = new Map(s.items.map((i) => [i.id, i]))
   for (const t of s.tasks) for (const m of movesOf(t)) {
     const open = { kind: 'task' as const, id: t.id }; m.steps.forEach((text, n) => out.push({ key: `${t.id}/${m.date}/${n}`, date: m.date, kind: 'step', text, open, at: 0 })); if (m.finished) out.push({ key: t.id, date: m.date, kind: 'task', text: t.title, open, at: t.completedAt ?? 0 })
@@ -28,6 +30,7 @@ export function dropsOf(s: Pick<Snapshot, 'items' | 'tasks' | 'ticks'>): Drop[] 
     else if (i.kind === 'book') put('chapter', `${i.title}, to chapter ${t.n ?? 1}`)
     else if (i.kind === 'paper') put('paper', sayPass(i.title, t.n ?? null))
   }
+  for (const l of learntAll(s.courses ?? [])) out.push({ key: l.key, date: l.date, kind: l.whole ? 'course' : 'module', text: l.text, open: { kind: 'course', id: l.course.id }, at: l.course.updatedAt })
   for (const i of s.items) {
     if (i.kind === 'book' && i.state === 'done' && i.fields.ended) out.push({ key: `${i.id}/end`, date: i.fields.ended, kind: 'book', text: `Finished ${i.title}`, open: { kind: 'item', id: i.id }, at: i.updatedAt })
     if ((i.kind === 'goal' || i.kind === 'dream') && i.state === 'done') out.push({ key: i.id, date: i.fields.reached ?? ymd(i.updatedAt), kind: 'goal', text: i.title, open: { kind: i.kind === 'goal' ? 'goal' : 'item', id: i.id }, at: i.updatedAt })
@@ -50,7 +53,7 @@ export function monthFacts(s: Logs, areas: Area[], month: string): { minutes: nu
 // ---- firsts. They are never listed ahead of time, so there is nothing to miss.
 export interface First { id: string; date: string; face: string; text: string }
 export const AWAY = 7
-const ONCE: [DropKind, string][] = [['task', 'Your first finished thing'], ['step', 'Your first small step'], ['habit', 'Your first habit day'], ['water', 'Your first day of enough water'], ['chapter', 'Your first day with a book'], ['book', 'Your first finished book'], ['paper', 'Your first research paper'], ['goal', 'Your first goal or wish come true'], ['become', 'Your first day of becoming']]
+const ONCE: [DropKind, string][] = [['task', 'Your first finished thing'], ['step', 'Your first small step'], ['habit', 'Your first habit day'], ['water', 'Your first day of enough water'], ['chapter', 'Your first day with a book'], ['book', 'Your first finished book'], ['paper', 'Your first research paper'], ['module', 'Your first module'], ['course', 'Your first finished course'], ['goal', 'Your first goal or wish come true'], ['become', 'Your first day of becoming']]
 /** `all` must be oldest first. Coming back after a quiet week is there too, and it says nothing about how long that was. */
 export function firsts(all: Drop[]): First[] {
   const out: First[] = ONCE.flatMap(([kind, text]) => { const d = all.find((x) => x.kind === kind); return d ? [{ id: kind, date: d.date, face: LOOKS[kind].face, text }] : [] })

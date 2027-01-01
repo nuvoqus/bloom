@@ -25,7 +25,7 @@ function Glass({ drops, lid = false, falls, className = '' }: { drops: Drop[]; l
     </svg>
   )
 }
-export function useDrops() { const { snap } = useBloom(), { items, tasks, ticks } = snap; return useMemo(() => dropsOf({ items, tasks, ticks }), [items, tasks, ticks]) }
+export function useDrops() { const { snap } = useBloom(), { items, tasks, ticks, courses } = snap; return useMemo(() => dropsOf({ items, tasks, ticks, courses }), [items, tasks, ticks, courses]) }
 /** What came in since this was first on the screen, so that it can be seen to fall. */
 function useNew(drops: Drop[]) { const [here] = useState(() => new Set(drops.map((d) => d.key))); return useMemo(() => new Set(drops.filter((d) => !here.has(d.key)).map((d) => d.key)), [drops, here]) }
 /** The small jar beside what is done today. */

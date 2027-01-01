@@ -86,7 +86,7 @@ export function find(s: Snapshot, words: string) {
   if (!q.length) return []
   return [
     ...s.assessments.filter((a) => hit(a.title, a.brief, ...a.rubric.map((r) => r.text))).map((a) => ({ kind: 'assessment' as const, id: a.id, title: a.title, about: a.status === 'done' ? 'Handed in' : a.status === 'dropped' ? 'Let go' : 'Assignment' })),
-    ...s.courses.filter((c) => hit(c.name, c.term, c.teacher)).map((c) => ({ kind: 'course' as const, id: c.id, title: c.name, about: 'Module' })),
+    ...s.courses.filter((c) => hit(c.name, c.term, c.teacher, c.group ?? '', ...(c.parts ?? []).map((p) => p.name))).map((c) => ({ kind: 'course' as const, id: c.id, title: c.name, about: 'Course' })),
     ...s.events.filter((e) => hit(e.title, e.note)).map((e) => ({ kind: 'event' as const, id: e.id, title: e.title, about: 'Calendar' })),
     ...s.items.filter((i) => hit(i.title, i.body, ...Object.entries(i.fields).flatMap(([k, v]) => (k === 'cover' ? [] : [v])), ...i.tags)).sort((a, b) => b.updatedAt - a.updatedAt).slice(0, 40).map((i) => ({ kind: 'item' as const, id: i.id, title: i.title || i.body.slice(0, 60), about: kindById(i.kind)!.one })),
     ...s.meds.filter((m) => hit(m.name, m.note)).map((m) => ({ kind: 'page' as const, id: 'body', title: m.name, about: 'Medicine' })),

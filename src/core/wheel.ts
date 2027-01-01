@@ -5,6 +5,7 @@ import { addDays, ymd } from './dates.ts'
 import { hintFor } from './guess.ts'
 import { doneOn, guess, onlyFace } from './habits.ts'
 import { realMinutes, tookMinutes } from './honest.ts'
+import { learntAll } from './learn.ts'
 import { linked, pageOf } from './items.ts'
 import { movesOf } from './steps.ts'
 import type { AreaSet, Item, Snapshot, Task } from './types.ts'
@@ -59,7 +60,7 @@ export const HALF_HOUR = 30, MILESTONE = 5
 export interface Filled { key: string; date: string; text: string; points: number }
 export interface Score { score: number; points: number; /** Points to the next number, or 0 at ten. */ next: number; filled: Filled[] }
 export const scoreFor = (points: number) => { let score = 1; while (score < 10 && points >= (score * (score + 1)) / 2) score++; return score }
-type Logs = Pick<Snapshot, 'items' | 'tasks' | 'ticks' | 'sessions'>
+type Logs = Pick<Snapshot, 'items' | 'tasks' | 'ticks' | 'sessions'> & Partial<Pick<Snapshot, 'courses'>>
 /** What filled each slice between two days, both included. */
 export function scores(s: Logs, areas: Area[], from: string, to: string): { by: Map<string, Score>; /** Finished things that plainly belong nowhere yet. */ loose: Task[] } {
   const filled = new Map(areas.map((a) => [a.id, [] as Filled[]])), time = new Map(areas.map((a) => [a.id, 0])), within = (d: string) => d >= from && d <= to, items = new Map(s.items.map((i) => [i.id, i])), put = (a: Area | null, f: Filled) => { if (a) filled.get(a.id)!.push(f) }, loose: Task[] = []
@@ -73,6 +74,7 @@ export function scores(s: Logs, areas: Area[], from: string, to: string): { by: 
   // A day of reading is one point, however many books, and only when the reading habit has not given that day its point already.
   const reader = s.items.filter(reads), home = (b?: Item) => (b?.fields.area ? areaOf(b, areas) : null) ?? (reader[0] && areaOf(reader[0], areas, s.items)) ?? areas.find((a) => a.id === 'growth') ?? null
   for (const [date, titles] of readingDays(s)) if (within(date) && !reader.some((h) => doneOn(h, s.ticks, date))) put(home(s.items.find((i) => (i.kind === 'book' || i.kind === 'paper') && i.title === titles[0])), { key: `read/${date}`, date, text: `Read ${titles.join(', ')}`, points: 1 })
+  for (const l of learntAll(s.courses ?? [])) if (within(l.date)) put(areas.find((a) => a.pages.includes('study')) ?? null, { key: l.key, date: l.date, text: l.text, points: 1 })
   for (const i of s.items) if (i.kind === 'book' && i.state === 'done' && i.fields.ended && within(i.fields.ended)) put(home(i), { key: i.id, date: i.fields.ended, text: `Finished ${i.title}`, points: 1 })
   for (const i of s.items) if ((i.kind === 'goal' || i.kind === 'dream') && i.state === 'done') { const d = i.fields.reached ?? ymd(i.updatedAt); if (within(d)) put(areaOf(i, areas, s.items), { key: i.id, date: d, text: i.title, points: MILESTONE }) }
   return { loose, by: new Map(areas.map((a) => {
