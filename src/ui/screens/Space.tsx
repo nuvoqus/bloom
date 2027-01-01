@@ -1,4 +1,5 @@
 'use client'
+import { BookSheet } from './Reading.tsx'
 import { areaOf, areasOf } from '../../core/wheel.ts'
 import { isImage } from '../../core/become.ts'
 import { useEffect, useRef, useState } from 'react'
@@ -149,6 +150,7 @@ function Extras({ i, body, fields }: { i: Item; body: string; fields: Record<str
   if (i.kind === 'habit' && countOf(i)) return <><Counter i={i} /><PhoneAlarms i={i} /></>
   if (i.kind === 'habit') return <div className="card flex items-center gap-3"><button aria-label="I did it today" aria-pressed={on} onClick={() => run(act.tick(i.id))} className={`grid h-14 w-14 flex-none place-items-center rounded-full ${on ? '' : 'border-2 border-dashed border-line'}`}>{on && <Sticker name="flower" size={54} className="pop" />}</button><p>{on ? 'Done today.' : 'Tap when you’ve done it.'}<span className="block text-[15px] text-soft">{n ? `${n} ${n === 1 ? 'time' : 'times'} in the last four weeks. A gap takes nothing away.` : 'Any day is a good day to start.'}</span></p></div>
   if (i.kind === 'dream') { const line = linked(i, snap.items).find((x) => x.kind === 'become'); return line ? <button className="btn btn-soft self-start" onClick={() => open({ kind: 'become', id: line.id })}>Open who I’m becoming</button> : <button className="btn btn-main self-start" onClick={() => open({ kind: 'becoming', from: i.id })}>Who would I be there?</button> }
+  if (i.kind === 'reading') return <button className="btn btn-soft self-start" onClick={() => run(act.makeBook(i.id))}>It’s a book: log chapters</button>
   if (i.kind === 'become') return <button className="btn btn-soft self-start" onClick={() => open({ kind: 'become', id: i.id })}>See what shows it</button>
   if (i.kind === 'person') { const last = snap.ticks.filter((t) => t.itemId === i.id).map((t) => t.date).sort().at(-1); return <div className="flex flex-wrap items-center gap-3"><button className={`btn ${on ? 'btn-on' : 'btn-soft'}`} aria-pressed={on} onClick={() => run(act.tick(i.id))}>We were in touch today</button>{last && <span className="text-soft">Last: {last === today ? 'today' : shortDay(last)}</span>}</div> }
   if ((i.kind === 'routine' || i.kind === 'meal' || i.kind === 'trip') && list.length) return <button className="btn btn-main self-start" onClick={() => run(act.linesToTasks(i.id, list))}>{i.kind === 'meal' ? 'Put the shopping on my list' : i.kind === 'trip' ? 'Put the packing on my list' : 'Put these steps on my list'}</button>
@@ -167,7 +169,7 @@ function OneField({ f, value, set, save }: { f: FieldDef; value: string; set: (v
 /** Any one thing from a life space. It saves while you write, and nothing but a name is ever needed. */
 export function ItemSheet({ id }: { id: string }) {
   const i = useBloom().snap.items.find((x) => x.id === id)
-  return i ? <Open key={i.id} i={i} /> : null
+  return i ? (i.kind === 'book' ? <BookSheet key={i.id} i={i} /> : <Open key={i.id} i={i} />) : null
 }
 function Open({ i }: { i: Item }) {
   const { snap, open } = useBloom(), k = kindById(i.kind)!, [f, setF] = useState({ title: i.title, body: i.body, fields: i.fields, tags: i.tags.join(', ') }), form = useRef(f), dirty = useRef(false), timer = useRef<ReturnType<typeof setTimeout>>(undefined)

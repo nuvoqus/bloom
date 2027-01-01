@@ -6,6 +6,7 @@ import { fromYmd } from '../../core/dates.ts'
 import { isDo } from '../../core/guess.ts'
 import { calls, pageOf } from '../../core/items.ts'
 import { kindById, kindsOn, type KindDef } from '../../core/kinds.ts'
+import { Icon } from '../art.tsx'
 import { run, useBloom } from '../ctx.tsx'
 import { Capture } from '../parts.tsx'
 import { TopBack } from '../Top.tsx'
@@ -44,7 +45,7 @@ export function SpacePage({ id }: { id: string }) {
       {id === 'goals' && part === 'next' && <YearCard />}
       {part === 'next' && <Next id={id} name={m.name} />}
       {part === 'projects' && <>{id === 'study' && <StudySpace />}{projects.map((k, n) => <Shelf key={k.id} k={k} page={id} open={n === 0 && id !== 'study'} />)}</>}
-      {part === 'notes' && <><Thoughts id={id} />{first === 'own' && projects.map((k) => <Shelf key={k.id} k={k} page={id} open={false} />)}{notes.map((k, n) => <Shelf key={k.id} k={k} page={id} open={n === 0} />)}{id === 'research' && <ResearchTools />}{id === 'study' && <CardsFold />}</>}
+      {part === 'notes' && <>{id === 'garden' && <a href="#life/reading" className="card flex min-h-14 items-center gap-3 py-2"><span className="text-accent"><Icon name="book" size={24} /></span><span className="min-w-0 flex-1 font-extrabold">Books<span className="block text-[15px] font-normal text-soft">Log the chapter you stop at</span></span><Icon name="next" size={20} /></a>}<Thoughts id={id} />{first === 'own' && projects.map((k) => <Shelf key={k.id} k={k} page={id} open={false} />)}{notes.map((k, n) => <Shelf key={k.id} k={k} page={id} open={n === 0} />)}{id === 'research' && <ResearchTools />}{id === 'study' && <CardsFold />}</>}
     </>
   )
 }

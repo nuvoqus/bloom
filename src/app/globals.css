@@ -117,6 +117,11 @@
   .flip { position: relative; perspective: 600px; } .flip .face { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; padding: 5px; border-radius: 16px; text-align: center; font-size: 13px; line-height: 1.15; backface-visibility: hidden; transition: transform .5s cubic-bezier(.3, 1.2, .5, 1); }
   .flip .back { transform: rotateY(180deg); font-weight: 700; } .flip.on .face { transform: rotateY(-180deg); } .flip.on .back { transform: none; } .flip.won .back { box-shadow: inset 0 0 0 3px var(--accent); }
   :root[data-size='large'] .flip .face { font-size: 14px; } @media (max-width: 359px) { .flip .face { font-size: 12px; padding: 3px; } } @media (min-width: 640px) { .flip .face { font-size: 16px; padding: 10px; } }
+  /* A cover starts see-through and its colours rise from the bottom as the book is read. */
+  .rising { clip-path: inset(calc(100% - var(--up)) 0 0 0); transition: clip-path 1.4s cubic-bezier(.3, .9, .3, 1); animation: fill 1.4s cubic-bezier(.3, .9, .3, 1); }
+  .level { bottom: var(--up); transition: bottom 1.4s cubic-bezier(.3, .9, .3, 1); animation: level 1.4s cubic-bezier(.3, .9, .3, 1); }
+  :root:is([data-calm='true'], [data-hold='true']) :is(.rising, .level) { transition: none; animation: none; }
+  .plank { background: linear-gradient(#dcb48c, #cf9f74); color: #3b2418; box-shadow: 0 8px 12px -8px rgb(67 38 74 / .45); }
   .pop-in { animation: pop-in .28s ease-out; }
   .shelf { display: flex; gap: 12px; overflow-x: auto; scroll-snap-type: x proximity; scrollbar-width: none; padding-block: 4px; }
   .shelf > * { scroll-snap-align: start; scroll-margin-left: 16px; }
@@ -125,6 +130,7 @@
 @keyframes pop-in { from { translate: 0 10px; opacity: 0; } }
 @keyframes stab { 0% { transform: translateY(-120px) rotate(-14deg); opacity: 0; } 60% { opacity: 1; } 78% { transform: translateY(3px) scaleY(.8); } }
 @keyframes pin { from { translate: 0 -30px; rotate: 9deg; scale: .7; opacity: 0; } } @keyframes petal { from { transform: scale(0); } } @keyframes fade { from { opacity: 0; } } @keyframes slow { to { transform: scale(1.1); } } @keyframes sway { from { transform: rotate(-2deg); } to { transform: rotate(2.500deg); } }
+@keyframes fill { from { clip-path: inset(100% 0 0 0); } } @keyframes level { from { bottom: 0; } }
 @keyframes rise { from { scale: 1 0; } } @keyframes grow-in { from { scale: 0 1; } }
 /* ---- the sky */
 .sky { position: fixed; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; background: linear-gradient(var(--sky1), var(--sky2) 52%, var(--sky3)); }
