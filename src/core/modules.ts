@@ -17,7 +17,7 @@ export const MODULES: ModuleDef[] = [
   { id: 'goals', name: 'Goals', kind: 'page', sticker: 'star', tint: 'butter', about: 'Bigger dreams and projects', starts: 'tucked' },
   { id: 'people', name: 'People', kind: 'page', sticker: 'heart', tint: 'peach', about: 'Birthdays and small things to remember', starts: 'tucked' },
   { id: 'create', name: 'Creative', kind: 'page', sticker: 'star', tint: 'pink', about: 'Hobbies, making, ideas at rest', starts: 'tucked' },
-  { id: 'dreams', name: 'Dreams', kind: 'page', sticker: 'cloud', tint: 'lilac', about: 'Vision board, bucket list, values', starts: 'tucked' },
+  { id: 'dreams', name: 'Dreams', kind: 'page', sticker: 'cloud', tint: 'lilac', about: 'Becoming board, pictures, bucket list, values', starts: 'tucked' },
   { id: 'journal', name: 'Journal', kind: 'page', sticker: 'book', tint: 'butter', about: 'Diary, good things, memories', starts: 'tucked' },
   { id: 'papers', name: 'Papers', kind: 'page', sticker: 'case', tint: 'peach', about: 'Important records and when they run out', starts: 'tucked' },
   { id: 'budget', name: 'Time bar', kind: 'tool', sticker: 'sun', tint: 'butter', about: 'Planned minutes on Today', starts: 'open' },

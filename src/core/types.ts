@@ -238,6 +238,8 @@ export interface Prefs {
   /** The coloured parts of a day, and whether weekends have them. */
   blocks?: DayBlock[]
   weekends?: boolean
+  /** The parts of life on the board: renamed, left out or added, and the three that feed the rest. Missing = the usual eight. */
+  wheel?: AreaSet[]
   /** What to set up before starting, in the person's words. Missing = Bloom's own four. */
   setup?: string[]
   letters: 'clear' | 'airy' | 'story'
@@ -249,6 +251,7 @@ export interface Prefs {
   backupOn: string | null
 }
 
+export interface AreaSet { id: string; name?: string; off?: boolean; /** One of the three that feed the rest. */ focus?: boolean }
 /** One line of what changed in the layout and why. */
 export interface HistoryRow { id: string; at: number; text: string }
 

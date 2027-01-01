@@ -16,6 +16,7 @@ import { MoneySpace } from './Money.tsx'
 import { ResearchTools } from './Research.tsx'
 import { Shelf, SpaceRow } from './Space.tsx'
 import { YearCard } from './Year.tsx'
+import { Board } from './Wheel.tsx'
 import { Vision } from './Vision.tsx'
 import { StudyBlock, StudySpace } from './Study.tsx'
 
@@ -33,7 +34,7 @@ function shelvesOf(page: string): { projects: KindDef[]; notes: KindDef[] } {
 
 export function SpacePage({ id }: { id: string }) {
   const { shape } = useBloom(), m = [...shape.pages, ...shape.waiting].find((x) => x.id === id)!, first: Part = id === 'body' || id === 'money' ? 'own' : 'next', [part, setPart] = useState<Part>(first)
-  if (PLAIN.includes(id)) return <><TopBack title={m.name} to="life" label="My Life" />{id === 'dreams' && <Vision />}{kindsOn(id).map((k, n) => <Shelf key={k.id} k={k} page={id} open={n === 0} />)}{(id !== 'journal' || shape.busy.includes(id)) && <Tasks id={id} name={m.name} quiet />}</>
+  if (PLAIN.includes(id)) return <><TopBack title={m.name} to="life" label="My Life" />{id === 'dreams' && <><Board /><section aria-labelledby="wishes"><h2 id="wishes" className="mb-2 text-xl">Pictures and wishes</h2><Vision /></section></>}{kindsOn(id).map((k, n) => <Shelf key={k.id} k={k} page={id} open={n === 0} />)}{(id !== 'journal' || shape.busy.includes(id)) && <Tasks id={id} name={m.name} quiet />}</>
   const { projects, notes } = shelvesOf(id), tabs: [Part, string][] = [...(first === 'own' ? [['own', id === 'money' ? 'Money' : 'Check in'] as [Part, string]] : []), ['next', 'Next'], ...(first === 'own' ? [] : [['projects', 'Projects'] as [Part, string]]), ['notes', first === 'own' ? 'More' : 'Notes']]
   return (
     <>

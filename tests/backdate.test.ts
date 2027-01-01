@@ -22,7 +22,7 @@ it('finishes an open task on a day gone by, frees its room today, and can move i
 })
 it('a repeating task comes back counted from the day it was done', async () => {
   const [t] = await act.capture('Water the plants'); await act.editTask(t!.id, { repeat: 'week' }); await act.complete(t!.id); const copy = async () => (await load()).tasks.find((x) => x.status === 'open')!; expect((await copy()).wakes).toBe(addDays(today, 7))
-  await act.doneOn(t!.id, addDays(today, -3)); expect((await copy()).wakes).toBe(addDays(today, 4)); await act.editTask((await copy()).id, { note: 'mine' }, now + 99); await act.doneOn(t!.id, yesterday); expect((await copy()).wakes).toBe(addDays(today, 4))
+  await act.doneOn(t!.id, addDays(today, -3)); expect((await copy()).wakes).toBe(addDays(today, 4)); await act.editTask((await copy()).id, { note: 'mine' }, Date.now() + 5000); await act.doneOn(t!.id, yesterday); expect((await copy()).wakes).toBe(addDays(today, 4))
   const [d] = await act.capture('Stretch'); await act.editTask(d!.id, { repeat: 'day' }); await act.doneOn(d!.id, yesterday); const next = (await load()).tasks.find((x) => x.status === 'open' && x.title === 'Stretch')!; expect(next.wakes).toBeNull(); expect(getNotice()!.text).toBe('Done yesterday. It comes back today.')
 })
 it('is kept in a backup, and teaches nothing about the time of day', async () => {

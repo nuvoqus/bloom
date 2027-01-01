@@ -11,6 +11,7 @@ import { Icon } from '../art.tsx'
 import { minutes, run, useBloom } from '../ctx.tsx'
 import { Capture, Dialog } from '../parts.tsx'
 import { CloudPet } from '../Sky.tsx'
+import { lineFor } from '../../core/become.ts'
 import { HabitDots } from './Habits.tsx'
 import { YearBuds } from './Year.tsx'
 import { Sticker } from '../stickers.tsx'
@@ -33,7 +34,7 @@ const Big = ({ children }: { children: ReactNode }) => <span className="font-tit
 export function Glance() {
   const { snap, today, now, list: l, go, open, shape } = useBloom(), left = l.all.reduce((n, t) => n + t.minutes, 0), week = weekOf(snap.tasks, now), did = week.reduce((a, b) => a + b, 0), top = Math.max(1, ...week)
   const at = new Date(now), hm = `${String(at.getHours()).padStart(2, '0')}:${String(at.getMinutes()).padStart(2, '0')}`, next = itemsOn(snap, today).filter((i) => i.kind === 'event' && i.event.start && i.event.start > hm).sort((a, b) => (a.kind === 'event' && b.kind === 'event' ? a.event.start!.localeCompare(b.event.start!) : 0))[0]
-  const habits = snap.items.filter((i) => i.kind === 'habit' && i.state === 'on'), cash = shape.pages.some((p) => p.id === 'money') && !snap.prefs.money.hide ? safe(snap, today) : null, doses = dosesOn(snap, today)
+  const who = lineFor(snap.items, today), habits = snap.items.filter((i) => i.kind === 'habit' && i.state === 'on'), cash = shape.pages.some((p) => p.id === 'money') && !snap.prefs.money.hide ? safe(snap, today) : null, doses = dosesOn(snap, today)
   const tiles = [
     left > 0 && <Tile key="left" name="Planned for today" tint="lilac" onClick={() => open({ kind: 'adjust' })}><Big>{minutes(left)}</Big><span aria-hidden="true" className="flex h-2.5 gap-1">{l.all.slice(0, 8).map((t) => <i key={t.id} className="grow-in rounded-full bg-accent opacity-60" style={{ flexGrow: t.minutes }} />)}</span></Tile>,
     next?.kind === 'event' && <Tile key="next" name={`Next, at ${next.event.start}`} tint="sky" onClick={() => go('plan')}><span className="line-clamp-2 leading-tight font-extrabold break-words">{next.title}</span></Tile>,
@@ -41,7 +42,7 @@ export function Glance() {
     doses.length > 0 && <Tile key="meds" name="Medicine" tint="pink" onClick={() => go('life', 'body')}><Big>{doses.every((d) => d.taken) ? 'All ticked' : `${doses.filter((d) => !d.taken).length} waiting`}</Big></Tile>,
     cash && <Tile key="cash" name="Good to spend" tint="butter" onClick={() => go('life', 'money')}><Big>{show(Math.max(0, cash.amount), snap.prefs.money.currency)}</Big></Tile>,
     did > 0 && <Tile key="week" name="Done in 7 days" tint="peach" onClick={() => go('settings', 'help')}><span className="flex items-end justify-between gap-2"><Big>{did}</Big><span aria-hidden="true" className="flex h-9 items-end gap-1">{week.map((n, i) => <i key={i} className="rise w-2 rounded-full bg-accent" style={{ height: `${Math.max(14, (n / top) * 100)}%`, opacity: n ? .75 : .2, animationDelay: `${i * 50}ms` }} />)}</span></span></Tile>,
-    <Tile key="year" name="My year" tint="lilac" onClick={() => go('life', 'year')}><YearBuds /></Tile>,
+    <Tile key="year" name="My year" tint="lilac" onClick={() => go('life', 'year')}>{who ? <span className="line-clamp-4 text-[15px] leading-tight break-words">Becoming someone who <b className="font-extrabold">{who.title}</b></span> : <YearBuds />}</Tile>,
   ].filter(Boolean)
   return tiles.length ? <section aria-label="At a glance"><ul className="shelf -mx-5 px-5 lg:mx-0 lg:flex-wrap lg:px-0">{tiles}</ul></section> : null
 }

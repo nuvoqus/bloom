@@ -1,4 +1,6 @@
 'use client'
+import { areaOf, areasOf } from '../../core/wheel.ts'
+import { isImage } from '../../core/become.ts'
 import { useEffect, useRef, useState } from 'react'
 import { countOf } from '../../core/habits.ts'
 import { Counter, HabitSetup, PhoneAlarms } from './Habits.tsx'
@@ -62,13 +64,17 @@ export function Shelf({ k, page, open: lone }: { k: KindDef; page: string; open:
   )
 }
 /** Shows a picture kept on this device. */
-export function Picture({ id, name, mime, className }: { id: string; name: string; mime: string; className: string }) {
+export function usePicture(id: string | undefined, mime = '') {
   const [url, set] = useState<string | null>(null)
-  useEffect(() => { let made: string | null = null, gone = false; void db.blobs.get(id).then((b) => { if (b && !gone) { made = URL.createObjectURL(new Blob([b.data], { type: mime })); set(made) } }); return () => { gone = true; if (made) URL.revokeObjectURL(made) } }, [id, mime])
+  useEffect(() => { let made: string | null = null, gone = false; if (!id) { set(null); return } void db.blobs.get(id).then((b) => { if (b && !gone) { made = URL.createObjectURL(new Blob([b.data], { type: mime })); set(made) } }); return () => { gone = true; if (made) URL.revokeObjectURL(made) } }, [id, mime])
+  return url
+}
+export function Picture({ id, name, mime, className }: { id: string; name: string; mime: string; className: string }) {
+  const url = usePicture(id, mime)
   // eslint-disable-next-line @next/next/no-img-element
   return url ? <img src={url} alt={name} className={className} /> : <span className={`${className} block bg-rest`} />
 }
-export const isPicture = (mime: string) => /^image\/(png|jpe?g|gif|webp|avif|heic)$/.test(mime)
+export const isPicture = isImage
 function Files({ i }: { i: Item }) {
   const { snap } = useBloom(), mine = snap.files.filter((f) => f.itemId === i.id), [said, say] = useState('')
   const add = async (list: FileList | null) => { say(''); for (const f of list ?? []) { if (f.size > act.FILE_MAX) { say(`${f.name} is larger than 15 MB, so it was not added.`); continue } await run(f.arrayBuffer().then((data) => act.addFile(i.id, { name: f.name, mime: f.type || 'application/octet-stream', data }))) } }
@@ -131,11 +137,19 @@ function OnePart({ text }: { text: string }) {
   )
 }
 
+/** Which slice of the wheel it belongs to. */
+export function PartOfLife({ value, onPick, none = true }: { value: string; onPick: (v: string) => void; none?: boolean }) {
+  const areas = areasOf(useBloom().snap.prefs.wheel)
+  return <Field label="Part of my life"><select className="field" value={areas.some((a) => a.id === value) ? value : ''} onChange={(e) => onPick(e.target.value)}>{(none || !value) && <option value="">None</option>}{areas.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</select></Field>
+}
+
 const lines = (t: string) => t.split('\n').map((x) => x.replace(/^\s*(?:[-*•]|\d+[.)])\s+/, '').trim()).filter(Boolean)
 function Extras({ i, body, fields }: { i: Item; body: string; fields: Record<string, string> }) {
-  const { snap, today } = useBloom(), on = ticked(snap, i.id, today), n = lately(snap, i.id, today), list = lines(i.kind === 'meal' ? fields.buy ?? '' : i.kind === 'trip' ? fields.pack ?? '' : body)
+  const { snap, today, open } = useBloom(), on = ticked(snap, i.id, today), n = lately(snap, i.id, today), list = lines(i.kind === 'meal' ? fields.buy ?? '' : i.kind === 'trip' ? fields.pack ?? '' : body)
   if (i.kind === 'habit' && countOf(i)) return <><Counter i={i} /><PhoneAlarms i={i} /></>
   if (i.kind === 'habit') return <div className="card flex items-center gap-3"><button aria-label="I did it today" aria-pressed={on} onClick={() => run(act.tick(i.id))} className={`grid h-14 w-14 flex-none place-items-center rounded-full ${on ? '' : 'border-2 border-dashed border-line'}`}>{on && <Sticker name="flower" size={54} className="pop" />}</button><p>{on ? 'Done today.' : 'Tap when you’ve done it.'}<span className="block text-[15px] text-soft">{n ? `${n} ${n === 1 ? 'time' : 'times'} in the last four weeks. A gap takes nothing away.` : 'Any day is a good day to start.'}</span></p></div>
+  if (i.kind === 'dream') { const line = linked(i, snap.items).find((x) => x.kind === 'become'); return line ? <button className="btn btn-soft self-start" onClick={() => open({ kind: 'become', id: line.id })}>Open who I’m becoming</button> : <button className="btn btn-main self-start" onClick={() => open({ kind: 'becoming', from: i.id })}>Who would I be there?</button> }
+  if (i.kind === 'become') return <button className="btn btn-soft self-start" onClick={() => open({ kind: 'become', id: i.id })}>See what shows it</button>
   if (i.kind === 'person') { const last = snap.ticks.filter((t) => t.itemId === i.id).map((t) => t.date).sort().at(-1); return <div className="flex flex-wrap items-center gap-3"><button className={`btn ${on ? 'btn-on' : 'btn-soft'}`} aria-pressed={on} onClick={() => run(act.tick(i.id))}>We were in touch today</button>{last && <span className="text-soft">Last: {last === today ? 'today' : shortDay(last)}</span>}</div> }
   if ((i.kind === 'routine' || i.kind === 'meal' || i.kind === 'trip') && list.length) return <button className="btn btn-main self-start" onClick={() => run(act.linesToTasks(i.id, list))}>{i.kind === 'meal' ? 'Put the shopping on my list' : i.kind === 'trip' ? 'Put the packing on my list' : 'Put these steps on my list'}</button>
   return null
@@ -183,6 +197,7 @@ function Open({ i }: { i: Item }) {
       {i.kind === 'chapter' && <Writing i={i} body={f.body} />}
       {(i.kind === 'lecture' || i.kind === 'note' || i.kind === 'chapter') && f.body.length > 300 && <OnePart text={f.body} />}
       {i.kind === 'habit' && <HabitSetup title={f.title} fields={f.fields} set={(p) => set({ fields: { ...form.current.fields, ...p } })} />}
+      {['dream', 'goal', 'habit', 'become'].includes(i.kind) && <PartOfLife value={f.fields.area ?? areaOf(i, areasOf(snap.prefs.wheel), snap.items)?.id ?? ''} onPick={(v) => { set({ fields: { ...form.current.fields, area: v } }); void flush() }} />}
       {first.shown.map(field)}
       {first.folded.length > 0 && <details><Summary>{i.kind === 'paper' ? 'Details and appraisal' : 'More details'}</Summary><div className="mt-1 flex flex-col gap-4">{first.folded.map(field)}</div></details>}
       {i.kind === 'paper' && <Reference i={{ ...i, title: f.title, fields: f.fields }} />}

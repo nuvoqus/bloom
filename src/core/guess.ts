@@ -16,6 +16,8 @@ const HINTS: Record<string, string> = {
   garden: 'podcast|article|book|video|documentary|learn',
   me: 'hair|nails|rest|shower|skincare',
 }
+/** The space a title plainly names, by Bloom’s own word list. */
+export const hintFor = (title: string): string | null => Object.entries(HINTS).find(([, list]) => new RegExp(`\\b(?:${list})\\b`, 'i').test(title))?.[0] ?? null
 const DO = /^(?:(?:i )?(?:need|have|must|should|remember|want) (?:to )?)?(?:call|ring|email|buy|pay|book|send|clean|wash|finish|write|read|fix|return|order|ask|submit|get|pick|make|renew|print|reply|apply|cancel|collect|check|take|go|plan|text|message|schedule|do|study|start|find|bring|tidy|prepare|review|sign|post|cook|practise|practice|arrange|update|visit|pack|sort|look)\b/i
 const WORRY = /\b(?:worr(?:y|ied|ying)|afraid|scared|anxious|nervous|what if|dreading)\b/i, IDEA = /\b(?:idea|imagine|what about|maybe (?:i|we) could|could (?:make|build|start)|one day)\b/i
 const wordsOf = (t: string) => new Set(t.toLowerCase().match(/[\p{L}]{4,}/gu) ?? [])

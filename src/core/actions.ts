@@ -1,10 +1,12 @@
-import type { DayBlock, Role, Card, How, Item, AnchorView, Assessment, Attention, CheckIn, HealthPrefs, LabResult, Med, Question, Course, EventRow, StillPrefs, StudyView, Block, BlockId, Day, Energy, Intent, Prefs, Session, Task, TaskKind, VoiceRow } from './types.ts'
+import { grownFrom, linesOf, onlyWho } from './become.ts'
+import type { AreaSet, DayBlock, Role, Card, How, Item, AnchorView, Assessment, Attention, CheckIn, HealthPrefs, LabResult, Med, Question, Course, EventRow, StillPrefs, StudyView, Block, BlockId, Day, Energy, Intent, Prefs, Session, Task, TaskKind, VoiceRow } from './types.ts'
 import { db, freshPrefs } from './db.ts'
 import { change, type Writer } from './change.ts'
 import { addDays, dayWords, daysBetween, fromYmd, nextRepeat, ymd } from './dates.ts'
 import { cleanTags, countWords, circles, nextGap, pageOf, readCards, type Recall } from './items.ts'
 import { COUNT_MAX } from './habits.ts'
 import { TOOK_MAX } from './honest.ts'
+import { validWheel } from './wheel.ts'
 import { validBlocksOfDay } from './blocks.ts'
 import { firstState, kindById } from './kinds.ts'
 import { MANUAL, manualId } from './joys.ts'
@@ -486,8 +488,10 @@ export async function newItem(kind: string, p: ItemEdit, linkTo: string | null =
   if (linkTo) i.links = [linkTo]
   return vetted(typed(p), () => change(`${k.one} saved`, async (w) => { await w.put('items', i); if (!k.screen) await openPage(w, pageOf(i), now); return i }), true)
 }
+/** Keeps the day a goal or a wish came true, for the wheel. */
+const reached = (i: Item, had: Item, now: number): Item => { if (i.kind !== 'goal' && i.kind !== 'dream') return i; const { reached: _, ...fields } = i.fields; return { ...i, fields: i.state === 'done' ? { ...fields, reached: had.fields.reached ?? ymd(had.state === 'done' ? had.updatedAt : now) } : fields } }
 /** Saves while the person writes, so there is no toast. */
-export const editItem = (id: string, p: ItemEdit, now = Date.now()) => vetted(typed(p), () => change(null, async (w) => w.put('items', { ...(await item(id)), ...shaped(p), updatedAt: now })), true)
+export const editItem = (id: string, p: ItemEdit, now = Date.now()) => vetted(typed(p), () => change(null, async (w) => w.put('items', reached({ ...(await item(id)), ...shaped(p), updatedAt: now }, await item(id), now))), true)
 /** Tasks that belonged to it stay, on their page. */
 export const removeItem = (id: string, now = Date.now()) => change('Deleted', async (w) => {
   await w.remove('items', id)
@@ -515,17 +519,43 @@ export const plantGoal = (slot: string, title: string, first: string, now = Date
 }))
 /** The season's one question. Letting go needs no reason, and Undo brings it back. */
 export const answerSeason = (id: string, season: string, keep: boolean, now = Date.now()) => change(keep ? 'Kept. See you next season.' : 'Let go. That makes room.', async (w) => { const i = await item(id); await w.put('items', { ...i, state: keep ? i.state : 'gone', fields: { ...i.fields, checked: season }, updatedAt: now }) })
-export const setGoalState = (id: string, state: 'on' | 'rest' | 'done', now = Date.now()) => change({ on: 'Growing again', rest: 'Resting. It keeps every petal.', done: 'You did it' }[state], async (w) => w.put('items', { ...(await item(id)), state, updatedAt: now }))
+export const setGoalState = (id: string, state: 'on' | 'rest' | 'done', now = Date.now()) => change({ on: 'Growing again', rest: 'Resting. It keeps every petal.', done: 'You did it' }[state], async (w) => { const had = await item(id); await w.put('items', reached({ ...had, state, updatedAt: now }, had, now)) })
 /** Writes bingo squares. Empty words clear a square that is not done. */
 export const writeSquares = (card: string, list: { at: number; text: string }[], now = Date.now()) => vetted(list.map((x) => x.text), () => change(list.length > 1 ? 'Your card is ready' : null, async (w) => {
   const had = (await db.items.where('kind').equals('square').toArray()).filter((i) => i.fields.card === card)
   for (const x of list) { const i = had.find((h) => h.fields.at === String(x.at)), title = tidy(x.text, 60); if (i && !title) { if (i.state !== 'done') await w.remove('items', i.id) } else if (title && i?.title !== title) await w.put('items', i ? { ...i, title, updatedAt: now } : made('square', { title, fields: { card, at: String(x.at) } }, now)) }
 }))
 export const flipSquare = (id: string, now = Date.now()) => change(null, async (w) => { const i = await item(id); await w.put('items', { ...i, state: i.state === 'done' ? 'open' : 'done', updatedAt: now }) })
+// ---- the becoming board
+type Pic = { name: string; mime: string; data: ArrayBuffer }
+const putPic = async (w: Writer, itemId: string, pic: Pic, now: number) => { if (pic.data.byteLength > FILE_MAX) throw new Error('big'); const id = uid(); await w.put('files', { id, itemId, name: pic.name.slice(0, 200), mime: pic.mime.slice(0, 120), size: pic.data.byteLength, createdAt: now, updatedAt: now }); await w.put('blobs', { id, data: pic.data }) }
+/** Another line already growing in the same part of life. */
+const growing = async (area: string | undefined, but = '') => linesOf(await db.items.where('kind').equals('become').toArray()).on.some((i) => i.id !== but && i.fields.area === area)
+/** A line, what it looks like on an ordinary day, and a picture: a new one, or the one of a wish already on the board. The wish itself is not changed. One line grows in each part of life; a second one waits. */
+export const addBecoming = (p: { who: string; area: string; day?: string; from?: string | null; pic?: Pic | null }, now = Date.now()) => vetted([p.who, p.day], () => change((i: Item | null) => (i?.state === 'rest' ? 'Saved. It waits, because one is already growing there.' : 'On your board'), async (w) => {
+  const i = made('become', { title: onlyWho(tidy(p.who, 200)), fields: { area: p.area, day: tidy(p.day ?? '', 200) } }, now); if (!i.title) return null
+  if (await growing(p.area)) i.state = 'rest'
+  if (p.from) i.links = [(await item(p.from)).id]
+  await w.put('items', i); await openPage(w, 'dreams', now); if (p.pic) await putPic(w, i.id, p.pic, now); return i
+}))
+export const setBecoming = (id: string, state: 'on' | 'rest', now = Date.now()) => change((ok: boolean) => (!ok ? 'One at a time in each part of life. Let the other one rest first.' : state === 'on' ? 'Growing again' : 'Resting. It keeps everything.'), async (w) => {
+  const i = await item(id); if (state === 'on' && i.state !== 'on' && await growing(i.fields.area, id)) return false
+  await w.put('items', { ...i, state, updatedAt: now }); return true
+})
+export const setWheel = (wheel: AreaSet[]) => vetted(wheel.map((x) => x.name), () => change(null, async (w) => w.put('prefs', { ...(await prefs()), wheel: validWheel(wheel) })))
+/** Three at most. A fourth changes nothing. */
+export const setFocus = (id: string, on: boolean) => change(null, async (w) => { const p = await prefs(), set = validWheel(p.wheel); await w.put('prefs', { ...p, wheel: validWheel([...set.filter((x) => x.id !== id), { ...set.find((x) => x.id === id), id, focus: on }]) }) })
+/** Its ordinary day becomes a habit, linked, so ticking the habit shows here too. */
+export const growHabit = (id: string, now = Date.now()) => change('Planted in your habit garden', async (w) => {
+  const i = await item(id), title = i.fields.day; if (!title || grownFrom(i, await db.items.toArray())) return
+  const h = made('habit', { title, fields: { ...(i.fields.area && { area: i.fields.area }) } }, now), p = await prefs(); if (!p.pins.includes('garden') && !(await db.items.toArray()).some((x) => x.kind === 'habit')) await w.put('prefs', { ...p, pins: [...p.pins, 'garden'] })
+  await w.put('items', h); await w.put('items', { ...i, links: [...i.links, h.id], updatedAt: now })
+  const today = await db.ticks.get(`${id}/${ymd(now)}`); if (today) { await w.remove('ticks', today.id); await w.put('ticks', { ...today, id: `${h.id}/${today.date}`, itemId: h.id }) }
+})
 /** A dream with its picture, in one go. */
-export const addDream = (title: string, pic: { name: string; mime: string; data: ArrayBuffer } | null, now = Date.now()) => vetted([title], () => change('On your board', async (w) => {
-  const i = made('dream', { title }, now); if (!i.title) return; if (pic && pic.data.byteLength > FILE_MAX) throw new Error('big'); await w.put('items', i); await openPage(w, 'dreams', now)
-  if (pic) { const id = uid(); await w.put('files', { id, itemId: i.id, name: pic.name.slice(0, 200), mime: pic.mime.slice(0, 120), size: pic.data.byteLength, createdAt: now, updatedAt: now }); await w.put('blobs', { id, data: pic.data }) }
+export const addDream = (title: string, pic: Pic | null, now = Date.now(), area?: string) => vetted([title], () => change('On your board', async (w) => {
+  const i = made('dream', { title, ...(area && { fields: { area } }) }, now); if (!i.title) return; if (pic && pic.data.byteLength > FILE_MAX) throw new Error('big'); await w.put('items', i); await openPage(w, 'dreams', now)
+  if (pic) await putPic(w, i.id, pic, now)
 }))
 /** Did it, or said hello. A second tap takes it back. */
 /** How many today, for a habit that is counted. None takes the day's tick away. */
