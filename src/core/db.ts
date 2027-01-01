@@ -1,5 +1,6 @@
 import Dexie, { type EntityTable } from 'dexie'
 import type { Card, Draft, FileRow, Item, Tick, Account, Bill, Entry, Pot, Wish, Assessment, AudioRow, Basic, CheckIn, Dose, LabResult, Med, Question, Course, Day, EventRow, HistoryRow, ModuleRow, OfferRow, Prefs, Session, Snapshot, Task, VoiceRow } from './types.ts'
+import { kindById } from './kinds.ts'
 import { ymd } from './dates.ts'
 import { freshMoney } from './money.ts'
 import { FIRST_SYMPTOMS } from './health.ts'
@@ -61,7 +62,7 @@ export class BloomDB extends Dexie {
 export const db = new BloomDB()
 
 export const freshPrefs = (today = ymd()): Prefs => ({ id: 'prefs', welcomed: false, startedOn: today, lastOpenOn: today, timerMin: 5, timerByHand: false, still: freshStill(), nowTaskId: null, rest: null, pins: [], lockedLayout: null, anchorView: 'auto', studyView: 'auto', calendarView: 'week', offers: 'normal', theme: 'cream', mode: 'light', calm: false, letters: 'airy', size: 'normal', music: [], health: { symptoms: [...FIRST_SYMPTOMS], track: ['daily', 'sleep', 'bleeding', 'symptoms'], lighter: false, hushed: [] }, money: freshMoney(), backupOn: null })
-const firstBasics: Basic[] = ['Eat something', 'Drink some water', 'Rest for ten minutes'].map((text, order) => ({ id: `basic-${order}`, text, order }))
+export const firstBasics: Basic[] = ['Eat something', 'Drink some water', 'Rest for ten minutes'].map((text, order) => ({ id: `basic-${order}`, text, order }))
 
 /** Runs once per launch. Safe to repeat. Returns whole days since Bloom was last open. */
 export async function init(today = ymd()): Promise<string> {
@@ -80,7 +81,7 @@ export async function load(): Promise<Snapshot> {
     courses: await db.courses.toArray(), assessments: await db.assessments.toArray(), events: await db.events.toArray(), voice: (await db.voice.toArray()).sort((a, b) => b.at - a.at),
     checkins: await db.checkins.toArray(), meds: await db.meds.toArray(), doses: await db.doses.toArray(), results: await db.results.toArray(), questions: await db.questions.toArray(),
     accounts: await db.accounts.toArray(), entries: await db.entries.toArray(), bills: await db.bills.toArray(), pots: await db.pots.toArray(), wishes: await db.wishes.toArray(),
-    items: await db.items.toArray(), cards: await db.cards.toArray(), ticks: await db.ticks.toArray(), drafts: await db.drafts.toArray(), files: await db.files.toArray(),
+    items: (await db.items.toArray()).filter((i) => kindById(i.kind)), cards: await db.cards.toArray(), ticks: await db.ticks.toArray(), drafts: await db.drafts.toArray(), files: await db.files.toArray(),
     history: await db.history.orderBy('at').reverse().limit(30).toArray(),
   }))
 }

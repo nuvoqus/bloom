@@ -21,8 +21,10 @@ for (const dark of [false, true]) test(`health: check in, medicine, timeline, su
 })
 
 test('a locked backup opens only with its password', async ({ page }) => {
-  await body(page); await pick(page, 'Mood', 'Good').click(); await expect(pick(page, 'Mood', 'Good')).toHaveAttribute('aria-pressed', 'true'); await settings(page, 'data')
+  await body(page); await pick(page, 'Mood', 'Good').click(); await expect(pick(page, 'Mood', 'Good')).toHaveAttribute('aria-pressed', 'true')
+  await page.goto('/#life/year'); await page.getByRole('button', { name: 'Choose the three that feed the rest' }).click(); await page.getByRole('button', { name: 'Calm', exact: true }).click(); await page.getByText('Change the parts').click(); await page.getByRole('button', { name: 'Show Money' }).click(); await page.getByLabel('Add a part').fill('My dog'); await page.getByRole('dialog').getByRole('button', { name: 'Add', exact: true }).click(); await expect(page.getByLabel('Name of My dog')).toBeVisible(); await page.getByRole('button', { name: 'Close' }).click(); await settings(page, 'data')
   await page.getByLabel('Lock it with a password, if you like').fill('purple tulip'); const d = page.waitForEvent('download'); await page.getByRole('button', { name: 'Save a locked backup' }).click(); const path = await (await d).path(); await expect(page.getByText(/Last one from this device/)).toBeVisible()
   await page.getByRole('button', { name: 'Erase everything' }).click(); await page.getByRole('button', { name: 'Yes, erase everything' }).click(); await page.getByRole('button', { name: 'Not sure yet' }).click(); await settings(page, 'data'); await page.getByLabel('Backup file').setInputFiles(path)
   await page.getByLabel(/This backup is locked/).fill('nope'); await page.getByRole('button', { name: 'Open it' }).click(); await expect(page.getByText('That password did not open the file.')).toBeVisible(); await page.getByLabel(/This backup is locked/).fill('purple tulip'); await clean(page); await page.getByRole('button', { name: 'Open it' }).click(); await expect(page.getByText(/^Brought in/).first()).toBeVisible()
+  await page.goto('/#life/year'); await expect(page.getByRole('button', { name: /^My dog:/ })).toBeVisible(); await expect(page.getByText('Calm feeds the rest.')).toBeVisible()
 })
