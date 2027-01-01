@@ -31,7 +31,7 @@ function readTask(r: Raw, now: number): Task | null {
     anchoredAt: num(r.anchoredAt, now), createdAt: num(r.createdAt, now), updatedAt: Math.min(now, num(r.updatedAt, 1)), completedAt: typeof r.completedAt === 'number' ? r.completedAt : null,
     assessmentId: text(r.assessmentId, 120) || null, aim: isYmd(r.aim) ? r.aim : null, leftOff: text(r.leftOff, 500), leftAt: typeof r.leftAt === 'number' ? r.leftAt : null,
     ...(r.kind === undefined ? {} : { kind: (['task', 'thought', 'idea', 'worry', 'note'] as const).find((k) => k === r.kind) ?? null }), ...(r.did === undefined ? {} : { did: texts(100, 200)(r.did) as string[] }), ...(r.steps === undefined ? {} : { steps: texts(40, 200)(r.steps) as string[] }), ...(typeof r.usual === 'number' && Number.isFinite(r.usual) ? { usual: timerLength(r.usual) } : {}), ...(text(r.withWho, 60).trim() ? { withWho: text(r.withWho, 60).trim() } : {}),
-    itemId: text(r.itemId, 120) || null, repeat: (['day', 'week', 'fortnight', 'month', 'quarter', 'year'] as const).find((x) => x === r.repeat) ?? null, wakes: isYmd(r.wakes) && !(isYmd(r.due) && r.wakes > r.due) ? r.wakes : null, after: text(r.after, 120) || null, star: r.star === true, ...(r.sorted === true && { sorted: true }),
+    itemId: text(r.itemId, 120) || null, repeat: (['day', 'week', 'fortnight', 'month', 'quarter', 'year'] as const).find((x) => x === r.repeat) ?? null, wakes: isYmd(r.wakes) && !(isYmd(r.due) && r.wakes > r.due) ? r.wakes : null, after: text(r.after, 120) || null, star: r.star === true, ...(r.sorted === true && { sorted: true }), ...(r.role === 'dream' || r.role === 'deadline' || r.role === 'upkeep' ? { role: r.role } : {}),
   }
 }
 /** Finished timers only. A timer that was running when the backup was made belongs to that device. */
@@ -65,6 +65,7 @@ function readPrefs(r: Raw): Partial<Prefs> {
   if (study) out.studyView = study
   if (typeof r.calm === 'boolean') out.calm = r.calm
   if (r.waiting === false) out.waiting = false
+  for (const k of ['moving', 'glance', 'targets'] as const) if (r[k] === false) out[k] = false
   if (r.askFirst === false) out.askFirst = false
   if (isObj(r.still)) { const q = r.still, every = Number(q.every); out.still = { on: q.on !== false, every: (EVERY as readonly number[]).includes(every) ? every : 25, sound: q.sound !== false, nightQuiet: q.nightQuiet === true } }
   if (typeof r.timerMin === 'number' && Number.isFinite(r.timerMin)) { out.timerMin = timerLength(r.timerMin); out.timerByHand = r.timerByHand === true }

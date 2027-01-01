@@ -1,4 +1,4 @@
-import type { Card, How, Item, AnchorView, Assessment, Attention, CheckIn, HealthPrefs, LabResult, Med, Question, Course, EventRow, StillPrefs, StudyView, Block, BlockId, Day, Energy, Intent, Prefs, Session, Task, TaskKind, VoiceRow } from './types.ts'
+import type { Role, Card, How, Item, AnchorView, Assessment, Attention, CheckIn, HealthPrefs, LabResult, Med, Question, Course, EventRow, StillPrefs, StudyView, Block, BlockId, Day, Energy, Intent, Prefs, Session, Task, TaskKind, VoiceRow } from './types.ts'
 import { db, freshPrefs } from './db.ts'
 import { change, type Writer } from './change.ts'
 import { addDays, daysBetween, fromYmd, nextRepeat, ymd } from './dates.ts'
@@ -226,6 +226,14 @@ export const addToday = (id: string, now = Date.now()) => change((full: boolean)
   if (r.full) await intoPlan(w, date, id); else await dealt(w, date, [id])
   return r.full
 })
+/** Puts a task on today in one of the three places. Whatever held that place by the person's word gives it up. */
+export const aimToday = (id: string, role: Role, now = Date.now()) => change((full: boolean) => (full ? 'Added to today, for if there’s time' : 'Added to today'), async (w) => {
+  const t = await task(id), date = ymd(now), r = await roomOn(date, id)
+  for (const x of await db.tasks.toArray()) if (x.id !== id && x.status === 'open' && x.role === role && x.anchorDate === date) { const { role: _, ...rest } = x; await w.put('tasks', { ...rest, updatedAt: now }) }
+  await w.put('tasks', { ...t, role, status: 'open', completedAt: null, anchorDate: r.full ? null : date, anchoredAt: t.anchorDate === date ? t.anchoredAt : r.next(now), updatedAt: now })
+  if (r.full) await intoPlan(w, date, id); else await dealt(w, date, [id])
+  return r.full
+})
 /** One tiny step is done. It is kept on the task, the task joins today, and the next step is open again. */
 export const didStep = (id: string, step: string, now = Date.now()) => vetted([step], () => change('Step done', async (w) => {
   await onToday(w, id, now); const t = await task(id), s = tidy(step)
@@ -330,7 +338,7 @@ export const resetShape = () => change('Layout reset', async (w) => {
   // The names are the person's own words, so they stay.
   for (const r of await db.modules.toArray()) { if (r.name) await w.put('modules', { ...r, size: moduleById(r.id)?.starts === 'open' ? 'simple' : 'tucked' }); else await w.remove('modules', r.id) }
   for (const r of await db.offers.toArray()) await w.remove('offers', r.id)
-  await w.put('prefs', { ...(await prefs()), timerMin: 5, timerByHand: false, askFirst: true, pins: [], lockedLayout: null, anchorView: 'auto', studyView: 'auto' })
+  await w.put('prefs', { ...(await prefs()), timerMin: 5, timerByHand: false, askFirst: true, glance: true, targets: true, pins: [], lockedLayout: null, anchorView: 'auto', studyView: 'auto' })
   await note(w, 'You reset the layout')
 })
 export const finishWelcome = (pageId: string | null, now = Date.now()) => change(null, async (w) => { if (pageId) await openPage(w, pageId, now); await w.put('prefs', { ...(await prefs()), welcomed: true }) })
@@ -344,7 +352,7 @@ export const lockLayout = (blocks: Block[] | null) => change(blocks ? 'Layout lo
 export const setAnchorView = (anchorView: AnchorView) => change(null, async (w) => w.put('prefs', { ...(await prefs()), anchorView }))
 export const setStudyView = (studyView: StudyView) => change(null, async (w) => w.put('prefs', { ...(await prefs()), studyView }))
 export const setCalendarView = (calendarView: Prefs['calendarView']) => change(null, async (w) => w.put('prefs', { ...(await prefs()), calendarView }))
-export const setLook = (p: Partial<Pick<Prefs, 'theme' | 'mode' | 'calm' | 'letters' | 'size' | 'offers'>>) => change(null, async (w) => w.put('prefs', { ...(await prefs()), ...p }))
+export const setLook = (p: Partial<Pick<Prefs, 'theme' | 'mode' | 'calm' | 'moving' | 'glance' | 'targets' | 'letters' | 'size' | 'offers'>>) => change(null, async (w) => w.put('prefs', { ...(await prefs()), ...p }))
 
 // ---- study
 /** Keeps the person's own words about where they got to. null = asked, and they skipped. */

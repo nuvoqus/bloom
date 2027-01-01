@@ -15,6 +15,8 @@ import { onSupport } from '../safety/index.ts'
 import { BloomContext, useDevice, useNow, useTab, type Sheet, type Tab } from './ctx.tsx'
 import { MusicDock } from './Music.tsx'
 import { SpendSheet } from './screens/Money.tsx'
+import { celebrate, Sky } from './Sky.tsx'
+import { TargetSheet } from './screens/Dash.tsx'
 import { Toast } from './parts.tsx'
 import { Icon, type IconName } from './art.tsx'
 import { Calendar, EventSheet, SearchSheet } from './screens/Calendar.tsx'
@@ -60,7 +62,7 @@ export function App() {
     document.addEventListener('visibilitychange', back); window.addEventListener('online', back); return () => { clearInterval(t); document.removeEventListener('visibilitychange', back); window.removeEventListener('online', back) }
   }, [calId])
   const look = snap?.prefs
-  useEffect(() => { if (!look) return; const d = document.documentElement.dataset; d.theme = look.theme; d.mode = look.mode; d.letters = look.letters; d.size = look.size; d.calm = String(look.calm) }, [look])
+  useEffect(() => { if (!look) return; const d = document.documentElement.dataset; d.theme = look.theme; d.mode = look.mode; d.letters = look.letters; d.size = look.size; d.calm = String(look.calm); d.hold = String(look.moving === false) }, [look])
   useEffect(() => { window.scrollTo(0, 0); leaveNotice() }, [tab, part])
   const value = useMemo(() => {
     if (!snap || !boot || boot === 'broken') return null
@@ -69,6 +71,10 @@ export function App() {
     const day = snap.days.find((d) => d.id === today) ?? blankDay(today), list = todayOf(snap.tasks, day, live?.taskId ?? snap.prefs.nowTaskId), nowTask = list.next ?? undefined
     return { snap: all, today, now, day, live, list, nowTask, shape: shapeOf(all, day, now), awayDays: daysBetween(boot.last, today) }
   }, [snap, boot, today, now, live, calId, others, readAt])
+
+  // Finishing something is worth a small burst, whichever button did it. Nothing bursts on opening the app or on a new day.
+  const did = value?.list.done.length, had = useRef<{ day: string; n: number }>(undefined)
+  useEffect(() => { if (did === undefined) return; const was = had.current; had.current = { day: today, n: did }; if (was?.day === today && did > was.n) celebrate() }, [did, today])
 
   const words = useMemo(() => (snap && value?.shape.typing ? learn(ownWords(snap)) : null), [snap, value?.shape.typing])
 
@@ -81,14 +87,15 @@ export function App() {
   const link = (n: (typeof nav)[number]) => <a key={n.id} href={`#${n.id}`} aria-current={at === n.id ? 'page' : undefined} className={`flex min-h-14 min-w-0 max-w-28 flex-1 flex-col items-center justify-center gap-1 rounded-[18px] text-[13px] sm:text-sm lg:max-h-24 ${at === n.id ? 'font-extrabold text-accent' : 'text-ink'}`}><Icon name={n.icon} size={24} bold={at === n.id} />{n.label}</a>
   return (
     <BloomContext value={{ ...value, tab, part, from, go, sheet, open, words, player, listen }}>
-      <div aria-hidden="true" className="pointer-events-none fixed inset-x-0 top-0 z-20 h-[calc(18px+env(safe-area-inset-top))]" style={{ background: 'linear-gradient(var(--bg) env(safe-area-inset-top), transparent)' }} />
+      <div aria-hidden="true" className="pointer-events-none fixed inset-x-0 top-0 z-20 h-[calc(18px+env(safe-area-inset-top))]" style={{ background: 'linear-gradient(var(--top) env(safe-area-inset-top), transparent)' }} />
+      <Sky now={now} weather={value.day.survival ? 'low' : value.day.energy} moving={value.snap.prefs.moving !== false} />
       <nav aria-label="Main" hidden={alone} className="fixed inset-x-0 bottom-0 z-30 flex justify-center border-t border-hair bg-rail px-1.5 pt-1.5 pb-(--under) [&[hidden]]:hidden lg:border lg:inset-x-auto lg:inset-y-6 lg:left-6 lg:w-24 lg:flex-col lg:justify-start lg:self-start lg:rounded-3xl lg:p-1.5">
         {nav.slice(0, 2).map(link)}
         <button aria-label="Capture" className="grid min-h-14 min-w-0 max-w-28 flex-1 place-items-center rounded-[18px] lg:max-h-24" onClick={() => open({ kind: 'capture' })}><span className="grid size-[54px] place-items-center rounded-full bg-accent text-bg"><Icon name="plus" size={28} bold /></span></button>
         {nav.slice(2).map(link)}
       </nav>
       <main ref={main} className={`mx-auto flex max-w-xl flex-col gap-5 px-5 pt-[calc(22px+env(safe-area-inset-top))] pb-[calc(var(--bar)+7rem)] lg:pb-24 ${['now', 'reset', 'settings', 'step', 'began', 'rest', 'finish'].includes(tab) ? '' : 'lg:max-w-[min(62rem,calc(100vw-17rem))]'}`}><Screen />{player && <MusicDock key={player.id} link={player} />}</main>
-      {sheet?.kind === 'stuck' && <StuckSheet />}{sheet?.kind === 'capture' && <CaptureSheet />}{sheet?.kind === 'adjust' && <AdjustSheet />}{sheet?.kind === 'pick' && <PickSheet to={sheet.for} />}{sheet?.kind === 'task' && <TaskSheet key={sheet.id} id={sheet.id} />}
+      {sheet?.kind === 'stuck' && <StuckSheet />}{sheet?.kind === 'capture' && <CaptureSheet />}{sheet?.kind === 'target' && <TargetSheet key={sheet.role} role={sheet.role} />}{sheet?.kind === 'adjust' && <AdjustSheet />}{sheet?.kind === 'pick' && <PickSheet to={sheet.for} />}{sheet?.kind === 'task' && <TaskSheet key={sheet.id} id={sheet.id} />}
       {sheet?.kind === 'assessment' && (sheet.id ? <AssessmentSheet key={sheet.id} id={sheet.id} /> : <NewAssessmentSheet courseId={sheet.courseId} />)}{sheet?.kind === 'course' && <CourseSheet key={sheet.id} id={sheet.id} />}{sheet?.kind === 'event' && <EventSheet key={sheet.id} id={sheet.id} date={sheet.date} courseId={sheet.courseId} />}{sheet?.kind === 'search' && <SearchSheet />}{sheet?.kind === 'plan' && <PlanSheet />}{sheet?.kind === 'item' && <ItemSheet key={sheet.id} id={sheet.id} />}{sheet?.kind === 'cards' && <CardsSheet topic={sheet.topic} />}{sheet?.kind === 'spend' && <SpendSheet key={sheet.id} id={sheet.id} />}
       {help && <SupportSheet own={help.own} onClose={() => setHelp(null)} onOther={() => { const r = help.retry; setHelp(null); r() }} />}
       {!sheet && !help && <Still />}
