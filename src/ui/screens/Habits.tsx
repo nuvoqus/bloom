@@ -1,6 +1,7 @@
 'use client'
 import { useEffect, useRef, useState } from 'react'
 import * as act from '../../core/actions.ts'
+import { dayWords } from '../../core/dates.ts'
 import { setDevice } from '../../core/device.ts'
 import { alarmTimes, byPart, countOf, countOn, COUNT_MAX, doneOn, faceOf, FACES, guess, onlyFace, type Part, PARTS, pieceOf, ROUTINES, sumOf, timeFor, unitFor } from '../../core/habits.ts'
 import { alarmFile } from '../../core/health.ts'
@@ -10,7 +11,7 @@ import { Icon, Plants } from '../art.tsx'
 import { chime, readySound } from '../chime.ts'
 import { clock, minutes, run, useBloom, useDevice } from '../ctx.tsx'
 import { handOver } from '../files.ts'
-import { Choice, Field, Fold, Switch } from '../parts.tsx'
+import { Choice, DayBack, Field, Fold, Switch } from '../parts.tsx'
 import { celebrate } from '../Sky.tsx'
 import { TopBack } from '../Top.tsx'
 import { nameOf } from './Space.tsx'
@@ -19,17 +20,17 @@ const grown = (n: number) => (n === 0 ? 0 : n < 3 ? 1 : n < 8 ? 2 : n < 20 ? 3 :
 export const Face = ({ i, size = 26 }: { i: Pick<Item, 'title' | 'fields'>; size?: number }) => <span aria-hidden="true" className="leading-none" style={{ fontSize: size }}>{faceOf(i)}</span>
 
 /** One that is counted: each tap fills the next glass, or adds pages. */
-export function Counter({ i, onOpen }: { i: Item; onOpen?: () => void }) {
-  const { snap, today } = useBloom(), c = countOf(i)!, n = countOn(snap.ticks, i.id, today), few = !!c.goal && c.goal <= 12, all = sumOf(snap.ticks, i.id), piece = pieceOf(i), name = nameOf(i), [edit, setEdit] = useState<string | null>(null)
-  const add = (by: number) => { readySound(); void run(act.addCount(i.id, by)).then((ok) => { if (ok && c.goal && n < c.goal && n + by >= c.goal) celebrate() }) }
-  const save = () => void run(act.setCount(i.id, Number(edit))).then((ok) => { if (ok) setEdit(null) }), said = `${n}${c.goal ? ` of ${c.goal}` : ''} ${unitFor(c.unit, c.goal ?? n)}`
+export function Counter({ i, onOpen, date }: { i: Item; onOpen?: () => void; /** A day gone by. */ date?: string }) {
+  const { snap, today: now } = useBloom(), today = date ?? now, c = countOf(i)!, n = countOn(snap.ticks, i.id, today), few = !!c.goal && c.goal <= 12, all = sumOf(snap.ticks, i.id), piece = pieceOf(i), name = nameOf(i), [edit, setEdit] = useState<string | null>(null)
+  const add = (by: number) => { readySound(); void run(act.addCount(i.id, by, today)).then((ok) => { if (ok && c.goal && n < c.goal && n + by >= c.goal) celebrate() }) }
+  const save = () => void run(act.setCount(i.id, Number(edit), today)).then((ok) => { if (ok) setEdit(null) }), said = `${n}${c.goal ? ` of ${c.goal}` : ''} ${unitFor(c.unit, c.goal ?? n)}`
   return (
     <div className="card flex flex-col gap-2" role="group" aria-label={name}>
       <div className="flex items-center gap-2.5"><Face i={i} /><p className="min-w-0 flex-1">{onOpen ? <button className="block min-h-11 max-w-full text-left font-extrabold break-words" onClick={onOpen}>{name}</button> : <span className="block font-extrabold break-words">{name}</span>}</p><p role="status" className="flex-none text-right text-[15px] text-soft">{said}</p></div>
       {(few || n > 0) && <button aria-hidden="true" tabIndex={-1} onClick={() => add(1)} className="grid justify-items-start gap-y-1 rounded-2xl text-[min(26px,7vw)] leading-tight" style={{ gridTemplateColumns: `repeat(${c.goal === 8 || !few ? 8 : 6}, minmax(0, 1fr))` }}>{Array.from({ length: few ? Math.max(c.goal!, Math.min(n, 16)) : Math.min(n, 12) }, (_, k) => <span key={`${k}${k < n}`} className={k < n ? 'pop' : 'opacity-25 grayscale'}>{piece}</span>)}{!few && n > 12 && <span className="col-span-3 self-center font-body text-[15px] text-soft">and {n - 12} more</span>}</button>}
       {c.goal && !few && <div aria-hidden="true" className="h-3 overflow-hidden rounded-full bg-rest"><div className="h-full rounded-full bg-accent" style={{ width: `${Math.min(100, (n / c.goal) * 100)}%` }} /></div>}
-      {edit !== null ? <form className="flex items-center gap-2" onSubmit={(e) => { e.preventDefault(); if (/^\d+$/.test(edit)) save() }}><input className="field" autoFocus inputMode="numeric" maxLength={4} aria-label={`${c.unit} today`} value={edit} onFocus={(e) => e.target.select()} onChange={(e) => setEdit(e.target.value.trim())} /><button className="btn btn-main flex-none" disabled={!/^\d+$/.test(edit)}>Save</button></form>
-        : <div className="flex flex-wrap items-center gap-2">{few ? <><button className="btn btn-go flex-1" aria-label={`Add a ${unitFor(c.unit, 1)}: ${name}`} onClick={() => add(1)}>+ 1 {unitFor(c.unit, 1)}</button><button className="btn btn-soft w-12 flex-none px-0 text-2xl" aria-label={`Take one back: ${name}`} disabled={!n} onClick={() => run(act.addCount(i.id, -1))}>−</button></>
+      {edit !== null ? <form className="flex items-center gap-2" onSubmit={(e) => { e.preventDefault(); if (/^\d+$/.test(edit)) save() }}><input className="field" autoFocus inputMode="numeric" maxLength={4} aria-label={`${c.unit} ${dayWords(today, now)}`} value={edit} onFocus={(e) => e.target.select()} onChange={(e) => setEdit(e.target.value.trim())} /><button className="btn btn-main flex-none" disabled={!/^\d+$/.test(edit)}>Save</button></form>
+        : <div className="flex flex-wrap items-center gap-2">{few ? <><button className="btn btn-go flex-1" aria-label={`Add a ${unitFor(c.unit, 1)}: ${name}`} onClick={() => add(1)}>+ 1 {unitFor(c.unit, 1)}</button><button className="btn btn-soft w-12 flex-none px-0 text-2xl" aria-label={`Take one back: ${name}`} disabled={!n} onClick={() => run(act.addCount(i.id, -1, today))}>−</button></>
           : <>{[1, 5, 10].map((by) => <button key={by} className="btn btn-soft min-w-0 flex-1 px-1" aria-label={`Add ${by}: ${name}`} onClick={() => add(by)}>+{by}</button>)}<button className="btn btn-soft flex-none px-3" aria-label={`Type how many: ${name}`} onClick={() => setEdit(String(n))}>Type</button></>}</div>}
       {!c.goal && all > n && <p className="text-[15px] text-soft">{all} {unitFor(c.unit, all)} so far</p>}
     </div>
@@ -98,15 +99,16 @@ function Routine({ part, onClose }: { part: Part; onClose: () => void }) {
 }
 
 export function HabitGarden() {
-  const { snap, today, now, open } = useBloom(), all = snap.items.filter((i) => i.kind === 'habit'), groups = byPart(snap.items, new Date(now).getHours()), on = groups.flatMap((g) => g.list), off = all.filter((i) => i.state !== 'on'), [adding, setAdding] = useState<'one' | Part | null>(null), pinned = snap.prefs.pins.includes('garden')
-  const row = (i: Item) => { if (countOf(i)) return <li key={i.id}><Counter i={i} onOpen={() => open({ kind: 'item', id: i.id })} /></li>; const done = ticked(snap, i.id, today); return (
+  const { snap, today, now, open } = useBloom(), all = snap.items.filter((i) => i.kind === 'habit'), groups = byPart(snap.items, new Date(now).getHours()), on = groups.flatMap((g) => g.list), off = all.filter((i) => i.state !== 'on'), [adding, setAdding] = useState<'one' | Part | null>(null), pinned = snap.prefs.pins.includes('garden'), [date, setDate] = useState(today), then = dayWords(date, today)
+  const row = (i: Item) => { if (countOf(i)) return <li key={i.id}><Counter key={date} date={date} i={i} onOpen={() => open({ kind: 'item', id: i.id })} /></li>; const done = ticked(snap, i.id, date); return (
     <li key={i.id} className="card flex items-center gap-3"><button className="flex min-h-11 min-w-0 flex-1 items-center gap-3 text-left" onClick={() => open({ kind: 'item', id: i.id })}><Face i={i} /><span className="min-w-0"><span className="block font-extrabold break-words">{nameOf(i)}</span>{i.fields.tiny && <span className="block text-[15px] break-words text-soft">Small version: {i.fields.tiny}</span>}</span></button>
-      <button className={`btn flex-none ${done ? 'btn-on' : 'btn-soft'}`} aria-pressed={done} aria-label={`${nameOf(i)}: ${done ? 'done today' : 'I did it'}`} onClick={() => run(act.tick(i.id))}>{done ? 'Done today' : 'I did it'}</button></li>) }
+      <button className={`btn flex-none ${done ? 'btn-on' : 'btn-soft'}`} aria-pressed={done} aria-label={`${nameOf(i)}: ${done ? `done ${then}` : 'I did it'}`} onClick={() => run(act.tick(i.id, date))}>{done ? (date === today ? 'Done today' : 'Done') : 'I did it'}</button></li>) }
   return (
     <>
       <TopBack title="Habit garden" to="life" label="My Life" />
       {on.length > 0 && <Plants stages={on.slice(0, 4).map((i) => grown(snap.ticks.filter((t) => t.itemId === i.id).length))} />}
       <p className="text-center text-[15px]">Plants grow when you show up. They never wilt.</p>
+      {on.length > 0 && <div className="flex flex-col gap-1.5"><DayBack label="Which day?" value={date} onPick={setDate} />{date !== today && <p role="status" className="text-[15px] text-soft">You’re filling in what you did {then}.</p>}</div>}
       {groups.map((g) => <section key={g.id} aria-label={g.name}>{(groups.length > 1 || g.id) && <h2 className="mb-2 text-lg">{g.name}</h2>}<ul className="flex flex-col gap-2.5">{g.list.map(row)}</ul></section>)}
       {adding === 'morning' || adding === 'evening' ? <Routine key={adding} part={adding} onClose={() => setAdding(null)} /> : adding || !all.length ? <Planting first={!all.length} onClose={() => setAdding(null)} /> : <button className="btn btn-main" onClick={() => setAdding('one')}>Add a habit</button>}
       {!adding && <div className="flex flex-wrap gap-2.5">{(['morning', 'evening'] as const).map((p) => <button key={p} className="btn btn-soft min-w-0 flex-1 px-2" onClick={() => setAdding(p)}><span aria-hidden="true">{p === 'morning' ? '🌅' : '🌙'}</span>{p === 'morning' ? 'Morning routine' : 'Evening routine'}</button>)}</div>}

@@ -1,5 +1,5 @@
 'use client'
-import { useRef, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import type { Attention, Block, BlockId, BlockVariant, Energy, Intent, Task } from '../../core/types.ts'
 import { dueSoon, fits, INTENTS, toSort } from '../../core/compose.ts'
 import { say } from '../../core/change.ts'
@@ -147,12 +147,15 @@ function Small() {
 }
 /** One undecided thing at a time. Every answer can be undone. */
 function Triage() {
-  const { snap, today, now } = useBloom(), list = toSort(snap.tasks, today, now), t = list[0]
+  const { snap, today, now } = useBloom(), list = toSort(snap.tasks, today, now), t = list[0], id = t?.id, busy = useRef(false)
+  // A second quick tap would still land on the thing just answered, so taps wait until the next one is there.
+  useEffect(() => { busy.current = false }, [id])
+  const answer = (fn: (id: string) => Promise<unknown>) => { if (!id || busy.current) return; busy.current = true; void run(fn(id)).then((ok) => { if (!ok) busy.current = false }) }
   return (
     <section aria-label="Does this still matter?">
       <Title>Does this still matter?</Title>
       {t ? <div className="card mt-2"><p className="font-title text-[22px] leading-tight break-words">{t.title}</p><p className="text-[15px] text-soft">{list.length === 1 ? 'The last one' : `${list.length} to look at, and you can stop any time`}</p>
-        <div className="mt-3 flex flex-wrap gap-2"><button className="btn btn-soft" onClick={() => run(act.addToday(t.id))}>Yes, today</button><button className="btn btn-soft" onClick={() => run(act.keepTask(t.id))}>Yes, later</button><button className="btn btn-soft" onClick={() => run(act.remove(t.id))}>Delete it</button></div></div>
+        <div className="mt-3 flex flex-wrap gap-2"><button className="btn btn-soft" onClick={() => answer(act.addToday)}>Yes, today</button><button className="btn btn-soft" onClick={() => answer(act.keepTask)}>Yes, later</button><button className="btn btn-soft" onClick={() => answer(act.remove)}>Delete it</button></div></div>
         : <p className="mt-1 text-soft">Nothing left to sort.</p>}
     </section>
   )

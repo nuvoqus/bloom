@@ -4,6 +4,7 @@ import { useEffect, useId, useRef, useState, useSyncExternalStore, type ReactNod
 import { clearNotice, getNotice, onNotice } from '../core/change.ts'
 import { capture, type NewTask } from '../core/actions.ts'
 import { NOTE_MAX } from '../core/day.ts'
+import { addDays, fromYmd } from '../core/dates.ts'
 import { run, useBloom } from './ctx.tsx'
 import { Endings, useEndings } from './Typing.tsx'
 import { VoiceButton } from './Voice.tsx'
@@ -81,6 +82,17 @@ export function Choice<T extends string | number>({ label, about, value, options
     </fieldset>
   )
 }
+/** Today, yesterday, or any day before. */
+export function DayBack({ label, value, onPick, from = 0 }: { label: string; value: string | null; onPick: (date: string) => void; /** 1 leaves out today. */ from?: 0 | 1 }) {
+  const { today } = useBloom(), near = [today, addDays(today, -1)].slice(from), far = value !== null && !near.includes(value), [other, setOther] = useState(false), last = addDays(today, -from)
+  // An iPhone changes the date while its wheel still turns, so nothing happens until the button is pressed.
+  const [day, setDay] = useState(far ? value : addDays(today, -2)), ok = /^[12]\d{3}-/.test(day) && day <= last
+  return (
+    <fieldset className="min-w-0"><legend className="mb-1.5 font-title text-lg">{label}</legend><div className="flex flex-wrap gap-2">{near.map((d) => <button key={d} type="button" aria-pressed={d === value} className={`btn ${d === value ? 'btn-on' : 'btn-soft'}`} onClick={() => { setOther(false); onPick(d) }}>{d === today ? 'Today' : 'Yesterday'}</button>)}<button type="button" aria-pressed={far} aria-expanded={other} className={`btn ${far ? 'btn-on' : 'btn-soft'}`} onClick={() => setOther(!other)}>{far ? shortDate(value) : 'Another day'}</button></div>
+      {other && <div className="mt-2 flex items-center gap-2"><input type="date" aria-label="Another day" className="field" max={last} value={day} onChange={(e) => setDay(e.target.value)} /><button type="button" className="btn btn-main flex-none" disabled={!ok} onClick={() => { setOther(false); onPick(day) }}>Use it</button></div>}</fieldset>
+  )
+}
+const shortDate = (d: string) => fromYmd(d).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' })
 export const Fold = ({ title, children, open, plain }: { title: string; children: ReactNode; open?: boolean; plain?: boolean }) => (
   <details className={`group/f ${plain ? 'mt-3' : 'card'}`} open={open}><summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 font-title text-lg [&::-webkit-details-marker]:hidden">{title}<span aria-hidden="true" className="text-2xl leading-none text-soft transition-transform group-open/f:rotate-90">›</span></summary><div className="mt-1.5 flex flex-col gap-3 pb-1">{children}</div></details>
 )

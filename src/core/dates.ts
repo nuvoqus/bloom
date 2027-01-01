@@ -22,6 +22,8 @@ export function nextRepeat(from: string, every: 'day' | 'week' | 'fortnight' | '
   const d = fromYmd(from), day = d.getDate(), last = (y: number, m: number) => new Date(y, m + 1, 0).getDate(), end = day === last(d.getFullYear(), d.getMonth())
   for (let i = 1; ; i++) { const m = d.getMonth() + months * i, most = last(d.getFullYear(), m), x = ymd(new Date(d.getFullYear(), m, end ? most : Math.min(day, most), 12)); if (x > after) return x }
 }
+/** today, yesterday, or on Tue 29 Dec. */
+export const dayWords = (date: string, today: string) => { const n = daysBetween(date, today); return n === 0 ? 'today' : n === 1 ? 'yesterday' : `on ${fromYmd(date).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', ...(date.slice(0, 4) !== today.slice(0, 4) && n > 300 && { year: 'numeric' }) })}` }
 /** One month on, keeping to the wanted day where the month has it (31 Jan, 28 Feb, 31 Mar). */
 export const addMonth = (s: string, wantDay = fromYmd(s).getDate()): string => {
   const d = fromYmd(s), y = d.getFullYear(), m = d.getMonth() + 1

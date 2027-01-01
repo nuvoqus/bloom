@@ -3,14 +3,14 @@ import { useEffect, useState } from 'react'
 import type { Task, TaskKind } from '../../core/types.ts'
 import * as act from '../../core/actions.ts'
 import { asleep, NOTE_MAX, suggest, TIMER_MAX } from '../../core/day.ts'
-import { fromYmd } from '../../core/dates.ts'
+import { dayWords, fromYmd, ymd } from '../../core/dates.ts'
 import { circles } from '../../core/items.ts'
 import { manualId } from '../../core/joys.ts'
 import { MODULES } from '../../core/modules.ts'
 import { MEDICAL, smaller, tinyStep } from '../../steps/tiny.ts'
 import { support } from '../../safety/index.ts'
 import { minutes, run, useBloom } from '../ctx.tsx'
-import { Capture, Choice, Dialog, Fold, Length } from '../parts.tsx'
+import { Capture, Choice, DayBack, Dialog, Fold, Length } from '../parts.tsx'
 import { Icon, type IconName } from '../art.tsx'
 import { Sticker } from '../stickers.tsx'
 import { readySound } from '../chime.ts'
@@ -38,7 +38,7 @@ export function PickSheet({ to }: { to: 'today' | 'now' | 'step' }) {
 
 export function TaskSheet({ id }: { id: string }) {
   const { snap, shape, list, live, open, go } = useBloom(), t = snap.tasks.find((x) => x.id === id)
-  const [title, setTitle] = useState(t?.title ?? ''), was = [t?.step, ...(t?.steps ?? [])].filter(Boolean).join('\n'), [step, setStep] = useState(was), [note, setNote] = useState(t?.note ?? ''), [other, setOther] = useState(false)
+  const [title, setTitle] = useState(t?.title ?? ''), was = [t?.step, ...(t?.steps ?? [])].filter(Boolean).join('\n'), [step, setStep] = useState(was), [note, setNote] = useState(t?.note ?? ''), [other, setOther] = useState(false), [before, setBefore] = useState(false)
   if (!t) return null
   const save = () => { const p: act.TaskEdit = {}; if (title.trim() && title !== t.title) p.title = title; if (step.trim() !== was) { const [first = '', ...rest] = step.split('\n').map((x) => x.trim()).filter(Boolean); p.step = first; p.steps = rest } if (note !== t.note) p.note = note; return Object.keys(p).length ? run(act.editTask(id, p)) : Promise.resolve(true) }
   const then = (fn: () => Promise<unknown>) => async () => { if (await save() && await run(fn())) open(null) }
@@ -55,10 +55,12 @@ export function TaskSheet({ id }: { id: string }) {
       <div className="flex flex-wrap gap-2.5">
         {t.status === 'open' ? <>
           {list.all.includes(t) ? <button className="btn btn-soft" onClick={then(() => act.letWait(id))}>Not today</button> : <button className="btn btn-soft" onClick={then(() => act.addToday(id))}>Do it today</button>}
-          <button className="btn btn-soft" onClick={then(() => act.complete(id))}>Done</button></> : <button className="btn btn-soft" onClick={then(() => (t.status === 'dropped' ? act.unarchive(id) : act.reopen(id)))}>{t.status === 'dropped' ? 'Bring it back' : 'Open it again'}</button>}
+          <button className="btn btn-soft" onClick={then(() => act.complete(id))}>Done</button><button className="btn btn-soft" aria-expanded={before} onClick={() => setBefore(!before)}>Done earlier</button></> : <button className="btn btn-soft" onClick={then(() => (t.status === 'dropped' ? act.unarchive(id) : act.reopen(id)))}>{t.status === 'dropped' ? 'Bring it back' : 'Open it again'}</button>}
         {t.status === 'open' && !t.assessmentId && <button className="btn btn-soft" onClick={then(() => act.archive(id))}>Archive</button>}
         <button className="btn btn-soft" onClick={() => void run(act.remove(id)).then((ok) => { if (ok) open(null) })}>Delete</button>
       </div>
+      {t.status === 'open' && before && <DayBack label="When did you do it?" from={1} value={null} onPick={(d) => void then(() => act.doneOn(id, d))()} />}
+      {t.status === 'done' && <DayBack label="When did you do it?" value={t.completedAt ? ymd(t.completedAt) : null} onPick={(d) => run(act.doneOn(id, d))} />}
       <label className="flex flex-col gap-1.5"><span className="font-title text-lg">Tiny steps</span><textarea className="field" rows={Math.min(6, Math.max(2, step.split('\n').length))} value={step} maxLength={8000} aria-describedby="steps-help" placeholder={'Put one cup in the sink\nRun the water'} onChange={(e) => setStep(e.target.value)} /><span id="steps-help" className="text-[15px] text-soft">One on each line. The first line is the next one.</span></label>
       {(t.did?.length ?? 0) > 0 && <p className="rounded-2xl bg-rest px-3 py-2 break-words"><span className="block text-[15px] text-soft">Tiny steps done</span>{t.did!.slice(-5).join(', ')}</p>}
       {t.status === 'done' ? null : other ? <Length title="About how long?" from={t.minutes} max={TIMER_MAX} save={(n) => act.editTask(id, { minutes: n })} onClose={() => setOther(false)} />
@@ -155,12 +157,14 @@ export function StuckSheet() {
 const kinds: { id: TaskKind; label: string }[] = [{ id: 'task', label: 'Task' }, { id: 'thought', label: 'Thought' }, { id: 'idea', label: 'Idea' }, { id: 'worry', label: 'Worry' }, { id: 'note', label: 'Note' }]
 /** One box from anywhere. Nothing to choose before saving. */
 export function CaptureSheet() {
-  const { open } = useBloom(), [kind, setKind] = useState<TaskKind | null>(null)
+  const { open, today } = useBloom(), [kind, setKind] = useState<TaskKind | null>(null), [did, setDid] = useState<string | null>(null)
   return (
     <Dialog title="What’s on your mind?" onClose={() => open(null)}>
-      <Capture big label="What’s on your mind?" placeholder="A task, a worry, an idea, anything" button="Save" more={{ kind }} onSaved={() => open(null)} />
-      <p className="-mt-1 text-center text-[15px] text-soft">That’s all it needs. It lands in your Inbox.</p>
-      <div className="border-t border-hair pt-3"><p id="kind" className="mb-2 text-[15px] text-soft">Or say what it is first, if you already know</p><div role="group" aria-labelledby="kind" className="flex flex-wrap gap-2">{kinds.map((k) => <button key={k.id} type="button" aria-pressed={kind === k.id} className={`btn min-h-11 px-3.5 ${kind === k.id ? 'btn-on' : 'border border-hair bg-card'}`} onClick={() => setKind(kind === k.id ? null : k.id)}>{k.label}</button>)}</div></div>
+      <Capture big label="What’s on your mind?" placeholder="A task, a worry, an idea, anything" button={did ? 'Log it as done' : 'Save'} more={did ? { doneOn: did } : { kind }} onSaved={() => open(null)} />
+      <p className="-mt-1 text-center text-[15px] text-soft">{did ? `It counts as done ${dayWords(did, today)}.` : 'That’s all it needs. It lands in your Inbox.'}</p>
+      <button type="button" aria-pressed={did !== null} className={`btn self-center ${did ? 'btn-on' : 'btn-soft'}`} onClick={() => setDid(did ? null : today)}>I already did this</button>
+      {did && <DayBack label="When did you do it?" value={did} onPick={setDid} />}
+      <div hidden={did !== null} className="border-t border-hair pt-3"><p id="kind" className="mb-2 text-[15px] text-soft">Or say what it is first, if you already know</p><div role="group" aria-labelledby="kind" className="flex flex-wrap gap-2">{kinds.map((k) => <button key={k.id} type="button" aria-pressed={kind === k.id} className={`btn min-h-11 px-3.5 ${kind === k.id ? 'btn-on' : 'border border-hair bg-card'}`} onClick={() => setKind(kind === k.id ? null : k.id)}>{k.label}</button>)}</div></div>
     </Dialog>
   )
 }
