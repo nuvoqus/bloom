@@ -1,6 +1,7 @@
 // Three targets for a day: something for a dream, something with a real deadline, something that keeps life running. Pure.
 import { asleep, doable, upNext } from './day.ts'
-import { addDays } from './dates.ts'
+import { addDays, ymd } from './dates.ts'
+import { movesOf } from './steps.ts'
 import type { Item, Role, Task } from './types.ts'
 
 export const ROLES: { id: Role; name: string; ask: string; about: string; tint: string; icon: 'star' | 'clock' | 'home' }[] = [
@@ -30,5 +31,5 @@ export function offersFor(role: Role, tasks: Task[], items: Item[], today: strin
         : own === 'upkeep' ? 3 : own ? 0 : (KEEPS.includes(t.areaId ?? '') ? 2 : 0) + (t.minutes <= 15 ? 1 : 0) }
   return open.map((t) => ({ t, s: score(t) })).filter((x) => x.s > 0).sort((a, b) => b.s - a.s || (a.t.due ?? '9999').localeCompare(b.t.due ?? '9999') || a.t.minutes - b.t.minutes || a.t.createdAt - b.t.createdAt).map((x) => x.t)
 }
-/** How many things were finished on each of the last seven days, oldest first. */
-export const weekOf = (tasks: Task[], now: number): number[] => { const d = new Date(now); d.setHours(0, 0, 0, 0); return Array.from({ length: 7 }, (_, i) => { const from = new Date(d); from.setDate(d.getDate() - 6 + i); const to = new Date(from); to.setDate(from.getDate() + 1); return tasks.filter((t) => t.status === 'done' && t.completedAt !== null && t.completedAt >= from.getTime() && t.completedAt < to.getTime()).length }) }
+/** How many things were finished or moved forward by a step on each of the last seven days, oldest first. */
+export const weekOf = (tasks: Task[], now: number): number[] => { const all = tasks.flatMap(movesOf), today = ymd(now); return Array.from({ length: 7 }, (_, i) => { const day = addDays(today, i - 6); return all.filter((m) => m.date === day).length }) }

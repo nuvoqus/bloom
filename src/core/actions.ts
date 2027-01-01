@@ -6,6 +6,7 @@ import { addDays, dayWords, daysBetween, fromYmd, nextRepeat, ymd } from './date
 import { cleanTags, countWords, circles, nextGap, pageOf, readCards, type Recall } from './items.ts'
 import { COUNT_MAX } from './habits.ts'
 import { TOOK_MAX } from './honest.ts'
+import { type DoneStep, doneSteps, leftSteps, putDone, putLeft, STEPS_MAX } from './steps.ts'
 import { validWheel } from './wheel.ts'
 import { validBlocksOfDay } from './blocks.ts'
 import { firstState, kindById } from './kinds.ts'
@@ -112,7 +113,7 @@ function again(t: Task, now: number, did = ymd(now)): Task {
   return { ...rest, id: uid(), status: 'open', due: t.due ? day : null, wakes: wakes > today ? wakes : null, anchorDate: null, aim: null, leftOff: '', leftAt: null, completedAt: null, after: null, copyId: null, ...fresh(t), createdAt: now, updatedAt: now }
 }
 /** A repeating task starts its list of tiny steps from the top each time. */
-const fresh = (t: Task) => { const all = [...(t.did ?? []), ...(t.step ? [t.step] : []), ...(t.steps ?? [])]; return { step: all[0] ?? null, steps: all.slice(1), did: [] } }
+const fresh = (t: Task) => { const all = [...(t.did ?? []), ...(t.step ? [t.step] : []), ...(t.steps ?? [])]; return { step: all[0] ?? null, steps: all.slice(1), did: [], didOn: [] } }
 /** Every way of finishing a task comes through here, so a repeating one always gets its next copy, and only one. Answers with when it comes back. */
 async function finish(w: Writer, id: string, now: number, did = ymd(now)): Promise<string | null> {
   const t = await task(id), next = t.repeat && t.status === 'open' ? again(t, now, did) : null, when = doneAt(did, now)
@@ -274,10 +275,22 @@ export const aimToday = (id: string, role: Role, now = Date.now()) => change((fu
   return r.full
 })
 /** One tiny step is done. It is kept on the task, the task joins today, and the next step is open again. */
-export const didStep = (id: string, step: string, now = Date.now()) => vetted([step], () => change('Step done', async (w) => {
+export const didStep = (id: string, step: string, now = Date.now()) => vetted([step], () => change('Step done. Logged today.', async (w) => {
   await onToday(w, id, now); const t = await task(id), s = tidy(step)
-  await w.put('tasks', { ...t, step: t.steps?.[0] ?? null, steps: t.steps?.slice(1) ?? [], did: [...(t.did ?? []), ...(s ? [s] : [])].slice(-100), updatedAt: now }); await w.put('prefs', { ...(await prefs()), nowTaskId: id })
+  await w.put('tasks', { ...t, ...putLeft(leftSteps(t).slice(t.step ? 1 : 0)), ...(s && putDone([...doneSteps(t), { text: s, on: ymd(now) }])), updatedAt: now }); await w.put('prefs', { ...(await prefs()), nowTaskId: id })
 }))
+/** Changes the steps of a task in one go. `at` and the words must still match, so a late tap never hits the wrong one. */
+const onSteps = async (w: Writer, id: string, now: number, fn: (left: string[], done: DoneStep[]) => void) => { const t = await task(id), left = leftSteps(t), done = doneSteps(t); fn(left, done); await w.put('tasks', { ...t, ...putLeft(left), ...putDone(done), updatedAt: now }) }
+/** Adds one step, or one for each line. */
+export const plusSteps = (id: string, text: string, now = Date.now()) => vetted([text], () => change(null, async (w) => onSteps(w, id, now, (left) => { left.push(...text.split('\n').map((x) => tidy(x.replace(/^\s*(?:[-*•]|\d+[.)])\s+/, ''))).filter(Boolean).slice(0, Math.max(0, STEPS_MAX - left.length))) })))
+/** A step done, on today or a day gone by. The task stays as it is. */
+export const tickStep = (id: string, at: number, text: string, date = ymd(), now = Date.now()) => change(`Logged as done ${dayWords(asDone(date, now), ymd(now))}`, async (w) => onSteps(w, id, now, (left, done) => { if (left[at] === text) { left.splice(at, 1); done.push({ text, on: asDone(date, now) }) } }))
+/** Not done after all: it is the next one again. */
+export const untickStep = (id: string, at: number, text: string, now = Date.now()) => change(null, async (w) => onSteps(w, id, now, (left, done) => { if (done[at]?.text === text) { done.splice(at, 1); left.unshift(text) } }))
+export const dateStep = (id: string, at: number, text: string, date: string, now = Date.now()) => change(`Done ${dayWords(asDone(date, now), ymd(now))}.`, async (w) => onSteps(w, id, now, (_, done) => { if (done[at]?.text === text) done[at] = { text, on: asDone(date, now) } }))
+/** New words, or none to take it away. */
+export const writeStep = (id: string, done: boolean, at: number, text: string, to: string, now = Date.now()) => vetted([to], () => change(tidy(to) ? null : 'Step deleted', async (w) => onSteps(w, id, now, (left, did) => { const x = tidy(to); if (done ? did[at]?.text !== text : left[at] !== text) return; if (done) did.splice(at, 1, ...(x ? [{ ...did[at]!, text: x }] : [])); else left.splice(at, 1, ...(x ? [x] : [])) })))
+export const stepFirst = (id: string, at: number, text: string, now = Date.now()) => change(null, async (w) => onSteps(w, id, now, (left) => { if (left[at] === text) left.unshift(...left.splice(at, 1)) }))
 /** Which task Today and Now put first. */
 export const showFirst = (id: string) => change(null, async (w) => { await task(id); await w.put('prefs', { ...(await prefs()), nowTaskId: id }) })
 /** How long a task takes: one number, used on every screen. */

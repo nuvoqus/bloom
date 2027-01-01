@@ -1,6 +1,6 @@
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
-import { adjust, anchor, begin, due, inbox, inDays, intend, settings, shut, tab, undo } from './help.ts'
+import { adjust, anchor, begin, due, inbox, inDays, intend, settings, shut, tab, undo, subtasks } from './help.ts'
 test.beforeEach(({ page }) => { page.on('pageerror', (e) => { throw e }) })
 
 test('Today asks about the weather first, shows what can’t be missed, and lets the person overrule it', async ({ page }) => {
@@ -40,13 +40,13 @@ test('search, I’m stuck and Reset are two taps from every screen; old addresse
 })
 
 test('a list of tiny steps: one after another, a rest, and how far it got', async ({ page }) => {
-  await page.clock.install(); await begin(page); await anchor(page, 'Project outline'); await page.getByTestId('next-card').getByRole('button', { name: 'Project outline' }).click(); await page.getByLabel('Tiny steps').fill('Open the document\nWrite one heading\nAdd two notes'); await shut(page)
+  await page.clock.install(); await begin(page); await anchor(page, 'Project outline'); await page.getByTestId('next-card').getByRole('button', { name: 'Project outline' }).click(); await subtasks(page, ['Open the document', 'Write one heading', 'Add two notes']); await shut(page)
   await page.getByRole('button', { name: 'Begin with the tiny step' }).click(); await expect(page.getByText('step 1 of 3')).toBeVisible(); await page.getByRole('button', { name: 'I did it' }).click(); await expect(page.getByText('1 of 3 steps on Project outline')).toBeVisible()
   await page.getByRole('button', { name: 'Next tiny step: Write one heading' }).click(); await expect(page.getByRole('heading', { name: 'Write one heading' })).toBeVisible(); await page.goBack(); await page.getByRole('button', { name: 'Work on it with a timer' }).click(); await page.clock.runFor(120_000)
   await page.getByRole('button', { name: 'That step’s done' }).click(); await expect(page.getByRole('heading', { name: 'Add two notes' })).toBeVisible(); await expect(page.getByText('step 3 of 3')).toBeVisible()
   await page.getByRole('button', { name: 'Break' }).click(); await page.getByRole('button', { name: '5 min', exact: true }).click(); await expect(page.getByText(/^Resting until/)).toBeVisible(); await page.reload(); await expect(page.getByText(/^Resting until/)).toBeVisible(); await page.clock.runFor(330_000); await expect(page.getByText('Whenever you’re ready')).toBeVisible()
   await page.getByRole('button', { name: 'Back to it' }).click(); await expect(page.getByRole('timer')).toHaveText(/1[23]:\d\d/); await page.getByRole('button', { name: 'Stop here' }).click()
-  await page.getByRole('button', { name: 'I showed up' }).click(); await expect(page.getByText(/Each of these is something you did/)).toBeVisible(); await page.getByRole('button', { name: 'Back to Today' }).click(); await expect(page.getByRole('button', { name: 'Showed up for Project outline' })).toBeVisible()
+  await page.getByRole('button', { name: 'I showed up' }).click(); await expect(page.getByText(/Each of these is something you did/)).toBeVisible(); await page.getByRole('button', { name: 'Back to Today' }).click(); await expect(page.getByRole('button', { name: 'Open the document, Write one heading, done, part of Project outline' })).toBeVisible()
 })
 test('time, honestly: finishing shows plan and real time, and a better guess is kept only if asked', async ({ page }) => {
   await page.clock.install(); await begin(page); await anchor(page, 'Wash the car'); await tab(page, 'Now'); await page.getByRole('button', { name: 'Start 15 minutes' }).click(); await page.clock.runFor(300_000); await page.getByRole('button', { name: 'Done' }).click()

@@ -1,4 +1,5 @@
 import type { Assessment, Course, EventRow, Prefs, Session, Task } from './types.ts'
+import { doneSteps, putDone } from './steps.ts'
 import { validWheel } from './wheel.ts'
 import { validBlocksOfDay } from './blocks.ts'
 import { db, firstBasics, freshPrefs, init, load } from './db.ts'
@@ -25,6 +26,8 @@ export async function exportAll(): Promise<string> {
   return JSON.stringify({ app: 'bloom', version: 6, exportedAt: new Date().toISOString(), ...rest, items: await db.items.toArray() }, null, 2)
 }
 
+/** Words and days together, so that dropping a bad step never moves the days of the others. */
+const readDone = (r: Raw): Pick<Task, 'did' | 'didOn'> => { const did = Array.isArray(r.did) ? r.did : [], on = Array.isArray(r.didOn) ? r.didOn : null, x = putDone(doneSteps({ step: null, did: did as string[], ...(on && { didOn: on as string[] }) }).flatMap((s) => { const t = text(s.text, 200).trim(); return t ? [{ text: t, on: isYmd(s.on) ? s.on : '' }] : [] })); return on ? x : { did: x.did! } }
 function readTask(r: Raw, now: number): Task | null {
   const id = text(r.id, 120), title = text(r.title, 200).trim()
   if (!id || !title) return null
@@ -33,7 +36,7 @@ function readTask(r: Raw, now: number): Task | null {
     status: r.status === 'done' || r.status === 'dropped' ? r.status : 'open', minutes: Math.min(TIMER_MAX, Math.max(1, num(r.minutes, 15))), due: isYmd(r.due) ? r.due : null, anchorDate: isYmd(r.anchorDate) ? r.anchorDate : null,
     anchoredAt: num(r.anchoredAt, now), createdAt: num(r.createdAt, now), updatedAt: Math.min(now, num(r.updatedAt, 1)), completedAt: typeof r.completedAt === 'number' ? r.completedAt : null,
     assessmentId: text(r.assessmentId, 120) || null, aim: isYmd(r.aim) ? r.aim : null, leftOff: text(r.leftOff, 500), leftAt: typeof r.leftAt === 'number' ? r.leftAt : null,
-    ...(r.kind === undefined ? {} : { kind: (['task', 'thought', 'idea', 'worry', 'note'] as const).find((k) => k === r.kind) ?? null }), ...(r.did === undefined ? {} : { did: texts(100, 200)(r.did) as string[] }), ...(r.steps === undefined ? {} : { steps: texts(40, 200)(r.steps) as string[] }), ...(typeof r.usual === 'number' && Number.isFinite(r.usual) ? { usual: timerLength(r.usual) } : {}), ...(isObj(r.took) && num(r.took.min, 0) >= 1 ? { took: { min: Math.min(TOOK_MAX, Math.round(num(r.took.min, 0))), at: Math.min(now, num(r.took.at, 0)) } } : {}), ...(text(r.withWho, 60).trim() ? { withWho: text(r.withWho, 60).trim() } : {}),
+    ...(r.kind === undefined ? {} : { kind: (['task', 'thought', 'idea', 'worry', 'note'] as const).find((k) => k === r.kind) ?? null }), ...(r.did === undefined ? {} : readDone(r)), ...(r.steps === undefined ? {} : { steps: texts(40, 200)(r.steps) as string[] }), ...(typeof r.usual === 'number' && Number.isFinite(r.usual) ? { usual: timerLength(r.usual) } : {}), ...(isObj(r.took) && num(r.took.min, 0) >= 1 ? { took: { min: Math.min(TOOK_MAX, Math.round(num(r.took.min, 0))), at: Math.min(now, num(r.took.at, 0)) } } : {}), ...(text(r.withWho, 60).trim() ? { withWho: text(r.withWho, 60).trim() } : {}),
     itemId: text(r.itemId, 120) || null, repeat: (['day', 'week', 'fortnight', 'month', 'quarter', 'year'] as const).find((x) => x === r.repeat) ?? null, wakes: isYmd(r.wakes) && !(isYmd(r.due) && r.wakes > r.due) ? r.wakes : null, after: text(r.after, 120) || null, star: r.star === true, ...(r.sorted === true && { sorted: true }), ...(r.noHour === true && { noHour: true }), ...(r.role === 'dream' || r.role === 'deadline' || r.role === 'upkeep' ? { role: r.role } : {}),
   }
 }

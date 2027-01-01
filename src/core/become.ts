@@ -1,7 +1,7 @@
 // The becoming board: a few lines about who the person is growing into, and the small things that already show it. Pure.
-import { ymd } from './dates.ts'
 import { doneOn } from './habits.ts'
 import { linked } from './items.ts'
+import { movesOf } from './steps.ts'
 import type { FileRow, Item, Snapshot } from './types.ts'
 
 export const linesOf = (items: Item[]) => { const all = items.filter((i) => i.kind === 'become').sort((a, b) => a.createdAt - b.createdAt), on = all.filter((i) => i.state === 'on'); return { on, rest: all.filter((i) => i.state === 'rest') } }
@@ -22,7 +22,7 @@ export interface Proof { key: string; date: string; text: string }
 export function proofsOf(i: Item, s: Pick<Snapshot, 'items' | 'ticks' | 'tasks'>): Proof[] {
   const habits = habitsOf(i, s.items), grown = grownFrom(i, s.items), out: Proof[] = []
   for (const t of s.ticks) { const h = habits.find((x) => x.id === t.itemId); if (h ? doneOn(h, s.ticks, t.date) : t.itemId === i.id && !(grown && doneOn(grown, s.ticks, t.date))) out.push({ key: t.id, date: t.date, text: h?.title ?? (i.fields.day || i.title) }) }
-  for (const t of s.tasks) if (t.itemId === i.id && t.status === 'done' && t.completedAt) out.push({ key: t.id, date: ymd(t.completedAt), text: t.title })
+  for (const t of s.tasks) if (t.itemId === i.id) for (const m of movesOf(t)) out.push({ key: `${t.id}/${m.date}`, date: m.date, text: m.finished ? t.title : `${m.steps.join(', ')} (${t.title})` })
   return out.sort((a, b) => b.date.localeCompare(a.date))
 }
 /** One line a day for Today, in turn. */

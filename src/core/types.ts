@@ -43,6 +43,8 @@ export interface Task {
   kind?: TaskKind | null
   /** Tiny steps already done, oldest first. Missing on tasks from before 0.6. */
   did?: string[]
+  /** The day of each of those, in the same order, or ''. Shorter or missing = the oldest have no day. */
+  didOn?: string[]
   /** The tiny steps after `step`, in order. */
   steps?: string[]
   /** How long it really took so far, in the person's own word, and when they said so. Clocks started later are added. */
