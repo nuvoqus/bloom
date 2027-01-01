@@ -1,6 +1,7 @@
 'use client'
 import { useEffect, useRef, useState } from 'react'
 import * as act from '../../core/actions.ts'
+import { linesOf } from '../../core/become.ts'
 import { fromYmd } from '../../core/dates.ts'
 import type { Item } from '../../core/types.ts'
 import { asksSeason, bedsOf, bingo, bookedFor, nextOn, petalsOf, seasonOf, SLOTS, SPARKS, squaresOf, stepsOf, wakes, type SlotId } from '../../core/year.ts'
@@ -12,6 +13,7 @@ import { celebrate } from '../Sky.tsx'
 import { Sticker, type StickerName } from '../stickers.tsx'
 import { TopBack } from '../Top.tsx'
 import { nameOf } from './Space.tsx'
+import { Board } from './Wheel.tsx'
 import { Vision } from './Vision.tsx'
 
 const lookOf = (slot?: string) => SLOTS.find((s) => s.id === slot) ?? SLOTS[2]!
@@ -33,24 +35,25 @@ export function YearCard() {
   const { snap } = useBloom(), { beds } = bedsOf(snap.items)
   return (
     <a href="#life/year" className="tile flex items-center gap-3 rounded-[24px] py-2 pr-4 pl-3" style={{ '--tint': 'var(--lilac)' } as React.CSSProperties}><span aria-hidden="true" className="decor flex flex-none">{beds.map((b) => { const p = b.goal ? petalsOf(stepsOf(b.goal, snap.tasks)) : { all: 6, full: 0 }; return <Flower key={b.slot} slot={b.slot} {...p} size="-mx-0.5 w-[38px]" face={false} /> })}</span>
-      <span className="min-w-0 flex-1 py-2"><span className="block font-title text-lg leading-tight">My year</span><span className="block text-[15px]">Goals, bingo, vision board</span></span><Icon name="next" size={20} /></a>
+      <span className="min-w-0 flex-1 py-2"><span className="block font-title text-lg leading-tight">My year</span><span className="block text-[15px]">Who I’m becoming, goals, bingo</span></span><Icon name="next" size={20} /></a>
   )
 }
 
 export function Year() {
-  const { snap, now, open } = useBloom(), { beds, more } = bedsOf(snap.items), asked = beds.flatMap((b) => (b.goal && asksSeason(b.goal, now) ? [b.goal] : []))[0], bloomed = snap.items.filter((i) => i.kind === 'goal' && i.state === 'done').sort((a, b) => b.updatedAt - a.updatedAt), rest = [...more, ...snap.items.filter((i) => i.kind === 'goal' && i.state === 'rest')]
+  const { snap, now, open } = useBloom(), { beds, more } = bedsOf(snap.items), asked = [...linesOf(snap.items).on, ...beds.flatMap((b) => b.goal ?? [])].find((g) => asksSeason(g, now)), bloomed = snap.items.filter((i) => i.kind === 'goal' && i.state === 'done').sort((a, b) => b.updatedAt - a.updatedAt), rest = [...more, ...snap.items.filter((i) => i.kind === 'goal' && i.state === 'rest')]
   return (
     <>
       <TopBack title="My year" to="life" label="My Life" />
       {asked && <Season key={asked.id} g={asked} />}
-      <section aria-label="Three goals"><p className="text-center text-[15px] text-soft">Three at most. Each step you finish fills a petal.</p>
+      <Board />
+      <section aria-labelledby="goals"><h2 id="goals" className="text-xl">Three goals</h2><p className="text-[15px] text-soft">Three at most. Each step you finish fills a petal.</p>
         <ul className="mt-2 flex gap-2.5">{beds.map(({ slot, goal: g }) => { const s = lookOf(slot), steps = g ? stepsOf(g, snap.tasks) : [], p = petalsOf(steps), done = steps.filter((t) => t.status === 'done').length; return (
           <li key={slot} className="min-w-0 flex-1"><button onClick={() => open(g ? { kind: 'goal', id: g.id } : { kind: 'plant', slot })} aria-label={g ? `${nameOf(g)}: ${words(done, steps.length)}` : `Plant a goal: ${s.name}`} className={`flex h-full w-full flex-col items-center gap-1 rounded-[24px] px-1.5 pt-2.5 pb-3 text-center lg:px-5 ${g ? 'tile' : 'border-2 border-dashed border-line'}`} style={{ '--tint': `color-mix(in srgb, ${s.petal} 30%, var(--card))` } as React.CSSProperties}>
             {g ? <Flower slot={slot} {...p} size="w-full max-w-[150px]" /> : <span className="decor grid w-full max-w-[150px] flex-1 place-items-center text-accent" style={{ aspectRatio: '120 / 168' }}><Icon name="sprout" size={44} /></span>}
             <span className="line-clamp-3 max-w-full text-[15px] leading-tight font-extrabold break-words">{g ? nameOf(g) : s.name}</span><span className="text-[15px] leading-tight text-soft">{g ? words(done, steps.length) : 'Plant one'}</span></button></li>) })}</ul></section>
       {beds.map(({ goal: g }) => { const t = g && g !== asked ? wakes(g, snap.tasks, now) : null; return g && t && <section key={g.id} aria-label={`Back to ${nameOf(g)}`} className="card flex flex-col gap-2"><p><b className="font-extrabold">{nameOf(g)}</b> has been resting. Its petals are all still there.</p><p className="text-soft">The smallest way back in: {tinyStep(t).step ?? t.title}</p><div><button className="btn btn-main" onClick={() => void run(act.aimToday(t.id, 'dream'))}>Put “{t.title.length > 34 ? `${t.title.slice(0, 32)}…` : t.title}” on today</button></div></section> })}
       <Bingo />
-      <section aria-labelledby="vision"><h2 id="vision" className="mb-2 text-xl">Vision board</h2><Vision /></section>
+      <section aria-labelledby="wishes"><h2 id="wishes" className="mb-2 text-xl">Pictures and wishes</h2><Vision /></section>
       {bloomed.length > 0 && <section aria-label="Reached"><h2 className="text-xl">Reached</h2><ul className="mt-2 flex flex-wrap gap-2">{bloomed.map((g) => <li key={g.id}><button className="flex min-h-11 items-center gap-2 rounded-2xl bg-card py-1 pr-3.5 pl-2 text-left" onClick={() => open({ kind: 'goal', id: g.id })}><Sticker name="flower" size={30} /><span className="min-w-0 break-words">{nameOf(g)}</span></button></li>)}</ul></section>}
       {rest.length > 0 && <Fold title={`Waiting their turn (${rest.length})`}><ul className="divide-y divide-hair">{rest.map((g) => <li key={g.id}><button className="min-h-12 w-full text-left break-words" onClick={() => open({ kind: 'goal', id: g.id })}>{nameOf(g)}</button></li>)}</ul></Fold>}
     </>
@@ -60,7 +63,7 @@ export function Year() {
 /** A new season: one question for one goal at a time. */
 function Season({ g }: { g: Item }) {
   const { now, open } = useBloom(), s = seasonOf(now)
-  return <section aria-label="A new season" className="card pop-in flex flex-col gap-2"><h2 className="text-xl">A new season</h2><p>Do you still want <b className="font-extrabold">{nameOf(g)}</b>? Any answer is a good one.</p><div className="flex flex-wrap gap-2"><button className="btn btn-main" onClick={() => void run(act.answerSeason(g.id, s, true))}>Keep it</button><button className="btn btn-soft" onClick={() => void run(act.answerSeason(g.id, s, true)).then((ok) => { if (ok) open({ kind: 'item', id: g.id }) })}>Change it</button><button className="btn btn-soft" onClick={() => void run(act.answerSeason(g.id, s, false))}>Let it go</button></div></section>
+  return <section aria-label="A new season" className="card pop-in flex flex-col gap-2"><h2 className="text-xl">A new season</h2><p>{g.kind === 'become' ? <>Is this still who you’re becoming: someone who <b className="font-extrabold">{g.title}</b>?</> : <>Do you still want <b className="font-extrabold">{nameOf(g)}</b>?</>} Any answer is a good one.</p><div className="flex flex-wrap gap-2"><button className="btn btn-main" onClick={() => void run(act.answerSeason(g.id, s, true))}>Keep it</button><button className="btn btn-soft" onClick={() => void run(act.answerSeason(g.id, s, true)).then((ok) => { if (ok) open({ kind: 'item', id: g.id }) })}>Change it</button><button className="btn btn-soft" onClick={() => void run(act.answerSeason(g.id, s, false))}>Let it go</button></div></section>
 }
 
 export function PlantSheet({ slot }: { slot: SlotId }) {

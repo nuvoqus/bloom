@@ -140,6 +140,7 @@
 .pet { cursor: pointer; -webkit-tap-highlight-color: transparent; } .hearts svg { position: absolute; top: 20%; z-index: 1; animation: heart 1.2s ease-out both; } .ear { transform-origin: -10px -40px; }
 @keyframes heart { from { translate: 0 20px; scale: .4; opacity: 0; } 30% { opacity: 1; } to { translate: 0 -44px; opacity: 0; } }
 @media (prefers-reduced-motion: no-preference) {
+  :root:not([data-hold='true']) .flow { animation: flow 2.4s linear infinite; }
   :root:not([data-hold='true']) .sky[data-moving='true'] .cloud { animation: drift var(--slow) ease-in-out infinite alternate; }
   :root:not([data-hold='true']) .star { animation: twinkle 4s ease-in-out infinite; } :root:not([data-hold='true']) .bob { animation: bob 5.5s ease-in-out infinite; }
   :root:not([data-hold='true']) .ear { animation: ear 7s ease-in-out infinite; } :root:not([data-hold='true']) .blink { animation: blink 5s infinite; transform-origin: 0 -22px; }
@@ -149,3 +150,4 @@
 @keyframes drift { from { transform: none; } to { transform: translateX(var(--far)); } } @keyframes twinkle { 50% { opacity: .25; } } @keyframes bob { 50% { transform: translateY(5px); } }
 @keyframes ear { 0%, 86%, 100% { transform: none; } 90% { transform: rotate(-9deg); } 94% { transform: rotate(4deg); } } @keyframes blink { 0%, 94%, 100% { transform: none; } 97% { transform: scaleY(.1); } } @keyframes hop { 40% { transform: translateY(-20px); } }
 @media (prefers-reduced-motion: reduce) { .hearts { display: none; } *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; } }
+@keyframes flow { to { stroke-dashoffset: -40; } }
