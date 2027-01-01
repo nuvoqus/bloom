@@ -2,6 +2,7 @@
 import { kindById } from './kinds.ts'
 import type { Card, Item, Session, Snapshot, Task } from './types.ts'
 import { addDays, daysBetween, fromYmd } from './dates.ts'
+import { tookMinutes } from './honest.ts'
 
 /** The space an item lives in. */
 export const pageOf = (i: Pick<Item, 'kind' | 'page'>) => i.page ?? kindById(i.kind)!.page
@@ -51,10 +52,9 @@ export function round(cards: Card[], today: string, topic: string | null, size =
 export const readCards = (text: string) => text.split(/\r?\n/).map((l) => { const [a, ...b] = l.includes('::') ? l.split('::') : l.split('\t'); return { front: (a ?? '').trim().slice(0, 1000), back: b.join(' ').trim().slice(0, 2000) } }).filter((c) => c.front && c.back).slice(0, 500)
 
 // ---- tasks: time, order and repeats
-export const spentOn = (sessions: Session[], taskId: string) => Math.round(sessions.filter((x) => x.taskId === taskId && x.ranMin).reduce((n, x) => n + x.ranMin!, 0))
-/** How long finished things really took beside the plan, once there are eight with a timer. The middle one, so one long day does not count too much. */
+/** How long finished things really took beside the plan, once there are eight with a known time. The middle one, so one long day does not count too much. */
 export function realTime(tasks: Task[], sessions: Session[]): { ratio: number; n: number } | null {
-  const r = tasks.filter((t) => t.status === 'done').map((t) => ({ t, m: spentOn(sessions, t.id) })).filter((x) => x.m >= 1).map((x) => x.m / x.t.minutes).sort((a, b) => a - b)
+  const r = tasks.filter((t) => t.status === 'done').map((t) => ({ t, m: tookMinutes(t, sessions) })).filter((x) => x.m >= 1).map((x) => x.m / x.t.minutes).sort((a, b) => a - b)
   return r.length >= 8 ? { ratio: r[Math.floor(r.length / 2)]!, n: r.length } : null
 }
 /** Would `id` waiting for `after` go round in a circle? */

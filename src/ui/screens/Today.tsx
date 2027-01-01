@@ -24,6 +24,7 @@ import { hellos } from '../../core/items.ts'
 import { WaitingCard } from './Tools.tsx'
 import { MoneyToday } from './Money.tsx'
 import { CheckInBlock, MedsToday } from './Health.tsx'
+import { pauseOrGo, reading } from './Clock.tsx'
 import { PlanAhead } from './Deck.tsx'
 import { DayShape } from './Blocks.tsx'
 import { Sticker, type StickerName } from '../stickers.tsx'
@@ -207,11 +208,11 @@ function NextUp({ variant }: { variant: BlockVariant }) {
         <div className="relative">
           {l.all.length > 1 && !running && <div aria-hidden="true" className="decor absolute inset-x-2 -bottom-1.5 top-4 rotate-[1.2deg] rounded-[24px]" style={{ background: 'var(--pink)' }} />}
           <div key={t.id} data-testid="next-card" {...(running ? {} : bind)} style={style} className={`card relative rounded-[24px] px-[18px] pt-4 pb-1.5 ${running ? 'pb-4' : 'cursor-grab touch-pan-y select-none'}`}>
-            <p className="flex items-baseline justify-between gap-2 text-[15px]"><b className="font-extrabold text-accent">{running ? (live.leftMs === null ? 'Happening now' : 'Paused') : spot <= spots ? `Anchor ${spot} of ${spots}` : 'If there’s time'}</b><span className="text-soft">{running ? (live.leftMs === null ? `until ${clock(live.endsAt)}` : '') : `about ${minutes(t.minutes)}`}</span></p>
+            <p className="flex items-baseline justify-between gap-2 text-[15px]"><b className="font-extrabold text-accent">{running ? (live.leftMs === null ? 'Happening now' : 'Paused') : spot <= spots ? `Anchor ${spot} of ${spots}` : 'If there’s time'}</b><span className="text-soft">{running ? (live.leftMs === null ? (live.open ? reading(live, now) : `until ${clock(live.endsAt)}`) : reading(live, now)) : `about ${minutes(t.minutes)}`}</span></p>
             <h2 id="next" className="mt-0.5"><button className="min-h-11 max-w-full rounded-lg text-left text-[23px] leading-tight break-words" onClick={() => open({ kind: 'task', id: t.id })}>{t.title}</button></h2>
             {t.due && <p className="text-[15px] text-soft">{dueText(t.due, today)}</p>}
             {!running && (tiny!.step ? <p className="mt-1 break-words">{at2!.listed && did ? `Step ${did + 1} of ${at2!.of}` : did ? 'Next tiny step' : 'First tiny step'}: {tiny!.step}</p> : did > 0 && <p className="mt-1 text-soft">{did === 1 ? 'One tiny step done.' : `${did} tiny steps done.`}</p>)}
-            {running ? <button className="btn btn-go mt-3 min-h-[52px] w-full" onClick={() => go('now')}>Open the timer</button> : <button className="btn btn-go mt-3 min-h-[52px] w-full" onClick={() => begin(t.id)}>{did ? 'Carry on' : 'Begin with the tiny step'}</button>}
+            {running ? <div className="mt-3 flex gap-2.5"><button className="btn btn-go min-h-[52px] min-w-0 flex-1 px-2" onClick={() => go('now')}>Open the timer</button><button className="btn btn-soft min-h-[52px] min-w-0 flex-1 px-2" onClick={() => pauseOrGo(live)}>{live.leftMs !== null ? 'Carry on' : 'Pause'}</button></div> : <button className="btn btn-go mt-3 min-h-[52px] w-full" onClick={() => begin(t.id)}>{did ? 'Carry on' : 'Begin with the tiny step'}</button>}
             {!running && <div className="mt-0.5 flex flex-wrap items-center justify-between"><button className="btn-text px-1" onClick={() => void once(() => run(act.letWait(t.id)))}>Not today</button><button className="btn-text px-1" onClick={less}>Make it smaller</button></div>}
             {way && <p aria-hidden="true" className="absolute top-3 left-1/2 -translate-x-1/2 rounded-full bg-deep px-4 py-1 text-on-deep">{way === 'right' ? 'Begin' : 'Not today'}</p>}
           </div>

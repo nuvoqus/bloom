@@ -35,7 +35,7 @@ describe('how far it got', () => {
   })
   it('adds up every timer on the task and only speaks up when the plan was off', async () => {
     const t = await add('Essay', { minutes: 15 }); await act.startNow(t.id, T); await act.stopTimer(T + 12 * MIN); await act.startNow(t.id, T + 60 * MIN); await act.complete(t.id, T + 70 * MIN); expect(realMinutes((await load()).sessions, t.id)).toBe(22)
-    expect(worthSaying(15, 22)).toBe(20); expect(worthSaying(15, 17)).toBeNull(); expect(worthSaying(5, 0)).toBeNull(); expect(worthSaying(60, 400)).toBe(180); expect(worthSaying(15, 1)).toBe(5)
+    expect(worthSaying(15, 22)).toBe(20); expect(worthSaying(15, 17)).toBeNull(); expect(worthSaying(5, 0)).toBeNull(); expect(worthSaying(60, 400)).toBe(400); expect(worthSaying(15, 1)).toBe(5)
   })
   it('a better guess is used for the same words next time, only once the person said so', async () => {
     const t = await add('Wash the car', { minutes: 15 }); await act.complete(t.id, T); expect((await add('Wash the car')).minutes).toBe(15)

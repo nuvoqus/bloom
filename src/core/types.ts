@@ -43,6 +43,8 @@ export interface Task {
   did?: string[]
   /** The tiny steps after `step`, in order. */
   steps?: string[]
+  /** How long it really took so far, in the person's own word, and when they said so. Clocks started later are added. */
+  took?: { min: number; at: number }
   /** Minutes the person asked Bloom to suggest when this comes up again. */
   usual?: number | null
   /** Who has it now, in the person's words. Bloom stops offering it, and never contacts anyone. */
@@ -139,13 +141,18 @@ export interface Session {
   yes?: number
   /** How far the person said they got. Missing = not said. */
   how?: How
+  /** The clock counts up, with no end. plannedMin and endsAt then only hold the sum. */
+  open?: boolean
+  /** When it was paused, and when to ask about carrying on if the person asked for more time. */
+  pausedAt?: number
+  nudgeAt?: number
 }
 export type How = 'all' | 'part' | 'some'
 /** A rest under way. until = null means no set length. */
 export interface RestNow { from: number; until: number | null; /** The little joy chosen for it. */ what?: string }
 
-/** The "Still there?" question. every = minutes into a long timer, 0 = only when a timer ends. nightQuiet = no sound from 22:00 to 7:00. */
-export interface StillPrefs { on: boolean; every: number; sound: boolean; nightQuiet: boolean }
+/** The "Still there?" question. every = minutes into a long timer, 0 = only when a timer ends. nightQuiet = no sound from 22:00 to 7:00. back = minutes after a pause before asking about carrying on, and whether a break that is over asks too: 0 = never, missing = 10. */
+export interface StillPrefs { on: boolean; every: number; sound: boolean; nightQuiet: boolean; back?: number }
 
 export type ModuleSize = 'tucked' | 'simple'
 /** The saved state of one module. No row = as it came. */

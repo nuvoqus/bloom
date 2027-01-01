@@ -15,7 +15,7 @@ test('any timer length, before and during, and it stays after a reload', async (
   await page.getByRole('button', { name: 'Other', exact: true }).click(); const box = page.getByLabel('Minutes', { exact: true }); await expect(box).toBeFocused(); await box.fill('0'); await expect(page.getByRole('button', { name: 'Set the time' })).toBeDisabled(); await box.fill('37'); await page.getByRole('button', { name: 'One more' }).click(); await clean(page); await box.press('Enter')
   await expect(page.getByRole('timer')).toHaveText('38:00'); await page.reload(); await page.getByRole('button', { name: 'Start 38 minutes' }).click(); await page.clock.runFor(61_000)
   await page.getByRole('button', { name: 'Change the time' }).click(); await page.getByLabel('Minutes left').fill('12'); await page.getByRole('button', { name: 'Set the time' }).click(); await expect(page.getByRole('timer')).toHaveText(/1[12]:\d\d/)
-  await page.getByRole('button', { name: 'Pause' }).click(); await page.getByRole('button', { name: 'Change the time' }).click(); await page.getByLabel('Minutes left').fill('90'); await page.getByRole('button', { name: 'Set the time' }).click(); await expect(page.getByRole('timer')).toHaveText('90:00')
+  await page.getByRole('button', { name: 'Pause' }).click(); await page.getByRole('button', { name: 'Change the time' }).click(); await page.getByLabel('Minutes left').fill('90'); await page.getByRole('button', { name: 'Set the time' }).click(); await expect(page.getByRole('timer')).toHaveText('1:30:00')
 })
 
 test('finishes words from what was saved, by tap and by key', async ({ page }) => {

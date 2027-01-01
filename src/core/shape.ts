@@ -42,7 +42,7 @@ const keeps = (s: Snapshot, id: string) => s.items.some((i) => pageOf(i) === id 
 
 export function patterns(s: Snapshot, now: number): Offer[] {
   const out: Offer[] = [], today = ymd(now)
-  const ended = s.sessions.filter((x): x is Session & { ranMin: number } => x.outcome !== 'live' && x.ranMin !== null && x.startedAt <= now && now - x.startedAt < LOOK_BACK * DAY)
+  const ended = s.sessions.filter((x): x is Session & { ranMin: number } => x.outcome !== 'live' && !x.open && x.ranMin !== null && x.startedAt <= now && now - x.startedAt < LOOK_BACK * DAY)
     .sort((a, b) => b.startedAt - a.startedAt).slice(0, 12)
   if (ended.length >= 10 && !s.prefs.timerByHand) {
     const count = new Map<number, number>()

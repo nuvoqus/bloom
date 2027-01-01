@@ -42,11 +42,13 @@ export const DECK = 5
 /** Planned cards still waiting for an answer today. Survival mode deals none. */
 export const deckOf = (tasks: Task[], d: Day): Task[] => d.survival ? [] : d.plan.filter((id) => !d.dealt.includes(id)).flatMap((id) => tasks.find((t) => t.id === id && t.status === 'open' && (t.anchorDate === null || t.anchorDate <= d.id)) ?? [])
 
-/** Any whole number of minutes, from 1 to 180. */
-export const TIMER_MAX = 180
+/** Any whole number of minutes, from 1 to a whole day. */
+export const TIMER_MAX = 1440
 export const timerLength = (n: number) => Math.min(TIMER_MAX, Math.max(1, Math.round(n) || 5))
 /** The longest note a task holds. Room for about ten minutes of speech. */
 export const NOTE_MAX = 20_000
+/** How much a clock without an end can hold: a week. */
+export const OPEN_MIN = 7 * 1440
 export const liveSession = (sessions: Session[]) => sessions.find((s) => s.outcome === 'live')
 /** Always worked out from the finish time, so locking the phone or reloading cannot make it wrong. */
 export const leftOf = (s: Session, now: number) => Math.max(0, s.leftMs ?? s.endsAt - now)

@@ -3,11 +3,12 @@ import { validBlocksOfDay } from './blocks.ts'
 import { db, freshPrefs, init, load } from './db.ts'
 import { change, clearNotice } from './change.ts'
 import { blockById, validBlocks } from './compose.ts'
-import { NOTE_MAX, timerLength } from './day.ts'
+import { NOTE_MAX, TIMER_MAX, timerLength } from './day.ts'
 import { readMoney, readRow, SHAPED, texts } from './schema.ts'
 import { isHm, isYmd } from './dates.ts'
 import { forgetDevice } from './device.ts'
-import { EVERY } from './still.ts'
+import { TOOK_MAX } from './honest.ts'
+import { BACK, EVERY } from './still.ts'
 import { validMusic } from './music.ts'
 import { moduleById } from './modules.ts'
 
@@ -28,10 +29,10 @@ function readTask(r: Raw, now: number): Task | null {
   if (!id || !title) return null
   return {
     id, title, step: text(r.step, 200) || null, note: text(r.note, NOTE_MAX), areaId: moduleById(text(r.areaId, 20))?.kind === 'page' ? text(r.areaId, 20) : null,
-    status: r.status === 'done' || r.status === 'dropped' ? r.status : 'open', minutes: Math.min(480, Math.max(1, num(r.minutes, 15))), due: isYmd(r.due) ? r.due : null, anchorDate: isYmd(r.anchorDate) ? r.anchorDate : null,
+    status: r.status === 'done' || r.status === 'dropped' ? r.status : 'open', minutes: Math.min(TIMER_MAX, Math.max(1, num(r.minutes, 15))), due: isYmd(r.due) ? r.due : null, anchorDate: isYmd(r.anchorDate) ? r.anchorDate : null,
     anchoredAt: num(r.anchoredAt, now), createdAt: num(r.createdAt, now), updatedAt: Math.min(now, num(r.updatedAt, 1)), completedAt: typeof r.completedAt === 'number' ? r.completedAt : null,
     assessmentId: text(r.assessmentId, 120) || null, aim: isYmd(r.aim) ? r.aim : null, leftOff: text(r.leftOff, 500), leftAt: typeof r.leftAt === 'number' ? r.leftAt : null,
-    ...(r.kind === undefined ? {} : { kind: (['task', 'thought', 'idea', 'worry', 'note'] as const).find((k) => k === r.kind) ?? null }), ...(r.did === undefined ? {} : { did: texts(100, 200)(r.did) as string[] }), ...(r.steps === undefined ? {} : { steps: texts(40, 200)(r.steps) as string[] }), ...(typeof r.usual === 'number' && Number.isFinite(r.usual) ? { usual: timerLength(r.usual) } : {}), ...(text(r.withWho, 60).trim() ? { withWho: text(r.withWho, 60).trim() } : {}),
+    ...(r.kind === undefined ? {} : { kind: (['task', 'thought', 'idea', 'worry', 'note'] as const).find((k) => k === r.kind) ?? null }), ...(r.did === undefined ? {} : { did: texts(100, 200)(r.did) as string[] }), ...(r.steps === undefined ? {} : { steps: texts(40, 200)(r.steps) as string[] }), ...(typeof r.usual === 'number' && Number.isFinite(r.usual) ? { usual: timerLength(r.usual) } : {}), ...(isObj(r.took) && num(r.took.min, 0) >= 1 ? { took: { min: Math.min(TOOK_MAX, Math.round(num(r.took.min, 0))), at: Math.min(now, num(r.took.at, 0)) } } : {}), ...(text(r.withWho, 60).trim() ? { withWho: text(r.withWho, 60).trim() } : {}),
     itemId: text(r.itemId, 120) || null, repeat: (['day', 'week', 'fortnight', 'month', 'quarter', 'year'] as const).find((x) => x === r.repeat) ?? null, wakes: isYmd(r.wakes) && !(isYmd(r.due) && r.wakes > r.due) ? r.wakes : null, after: text(r.after, 120) || null, star: r.star === true, ...(r.sorted === true && { sorted: true }), ...(r.role === 'dream' || r.role === 'deadline' || r.role === 'upkeep' ? { role: r.role } : {}),
   }
 }
@@ -70,7 +71,7 @@ function readPrefs(r: Raw): Partial<Prefs> {
   if (Array.isArray(r.blocks)) out.blocks = validBlocksOfDay(r.blocks); if (r.weekends === true) out.weekends = true
   if (Array.isArray(r.setup)) out.setup = texts(12, 80)(r.setup) as string[]
   if (r.askFirst === false) out.askFirst = false
-  if (isObj(r.still)) { const q = r.still, every = Number(q.every); out.still = { on: q.on !== false, every: (EVERY as readonly number[]).includes(every) ? every : 25, sound: q.sound !== false, nightQuiet: q.nightQuiet === true } }
+  if (isObj(r.still)) { const q = r.still, every = Number(q.every); out.still = { on: q.on !== false, every: (EVERY as readonly number[]).includes(every) ? every : 25, sound: q.sound !== false, nightQuiet: q.nightQuiet === true, ...((BACK as readonly unknown[]).includes(q.back) ? { back: q.back as number } : {}) } }
   if (typeof r.timerMin === 'number' && Number.isFinite(r.timerMin)) { out.timerMin = timerLength(r.timerMin); out.timerByHand = r.timerByHand === true }
   if (isObj(r.health)) out.health = { symptoms: texts(30, 40)(r.health.symptoms) as string[], track: texts(10, 20)(r.health.track) as string[], lighter: r.health.lighter === true, hushed: texts(200, 60)(r.health.hushed) as string[] }
   if (isObj(r.money)) out.money = readMoney(r.money)

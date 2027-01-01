@@ -8,7 +8,8 @@ import { ymd } from '../../core/dates.ts'
 import { MODULES, moduleById, type ModuleDef } from '../../core/modules.ts'
 import { lockedFile, seal, unseal } from '../../core/seal.ts'
 import { isOpen, noticed } from '../../core/shape.ts'
-import { EVERY } from '../../core/still.ts'
+import { BACK, EVERY } from '../../core/still.ts'
+import { setDevice } from '../../core/device.ts'
 import { chime, readySound } from '../chime.ts'
 import { run, useBloom, useDevice } from '../ctx.tsx'
 import { handOver } from '../files.ts'
@@ -90,16 +91,18 @@ function Tool({ id, name, about }: { id: string; name?: string; about?: string }
   return <Switch name={name ?? m.name} about={about ?? m.about} on={on} onClick={() => run(act.setModule(id, !on))} />
 }
 function Timer() {
-  const { snap: { prefs: p } } = useBloom(), s = p.still, usual = p.timerByHand ? p.timerMin : 15, [said, say] = useState('')
+  const { snap: { prefs: p } } = useBloom(), s = p.still, usual = p.timerByHand ? p.timerMin : 15, [said, say] = useState(''), awake = !!useDevice().awake
   const sizes = [...new Set([5, 10, 15, 25, 45, usual])].sort((a, b) => a - b)
   return <>
     <Choice label="New tasks take" value={usual} options={sizes.map((v) => ({ value: v, label: `${v} min` }))} onPick={(v) => run(act.setTimerMin(v))} />
-    <section><h2 className="text-xl">“Still there?”</h2><p className="mt-1 text-soft">Asks now and then while a timer runs: still on it, finished, or moved to something else? It asks less often when you’re on a roll.</p>
+    <section><h2 className="text-xl">“Still there?”</h2><p className="mt-1 text-soft">Asks now and then while a timer runs: still on it, finished, or moved to something else? It asks less often when you’re on a roll. It also asks when a pause or a break runs long.</p>
       <ul className="card mt-2 divide-y divide-hair py-1"><Switch name="Check in with me" on={s.on} onClick={() => run(act.setStill({ on: !s.on }))} />
         {s.on && <Switch name="Play a soft sound" on={s.sound} onClick={() => run(act.setStill({ sound: !s.sound }))} />}{s.on && s.sound && <Switch name="No sound at night" about="From 22:00 to 7:00" on={s.nightQuiet} onClick={() => run(act.setStill({ nightQuiet: !s.nightQuiet }))} />}</ul></section>
     {s.on && <Choice label="How often?" value={s.every} options={EVERY.map((v) => ({ value: v, label: v ? `After ${v} min` : 'Only when time’s up' }))} onPick={(v) => run(act.setStill({ every: v }))} />}
+    {s.on && <Choice label="When a pause or a break runs long" about="A break also asks once its time is up." value={s.back ?? 10} options={BACK.map((v) => ({ value: v, label: v ? `After ${v} min` : 'Don’t ask' }))} onPick={(v) => run(act.setStill({ back: v }))} />}
+    <ul className="card py-1"><Switch name="Keep the screen on" about="While a clock or a break runs, on this device. Uses more battery." on={awake} onClick={() => setDevice({ awake: !awake })} /></ul>
     {s.on && s.sound && <div><button className="btn btn-soft" onClick={() => { readySound(); void chime().then((ok) => say(ok ? 'That’s the sound. If you heard nothing, check the volume and the silent switch.' : 'This device would not play it.')) }}>Play the sound</button><p role="status" className="mt-1">{said}</p></div>}
-    <p className="text-[15px] text-soft">The sound works while Bloom is open on the screen. A phone pauses it when you lock the phone or switch apps, so the question waits for you instead.</p>
+    <p className="text-[15px] text-soft">Questions and sounds come while Bloom is open on the screen. A phone pauses Bloom when you lock it or switch apps, so the question waits for you instead. The clock itself never stops, and keeping the screen on lets the sound through.</p>
     <ul className="card py-1"><Tool id="catcher" about="A place on Now to park a stray thought" /></ul>
   </>
 }

@@ -12,6 +12,8 @@ export interface Device {
   /** The person agreed to send what they type for better suggestions. */
   typing?: boolean
   spotify?: Spotify
+  /** Keep the screen on while a clock or a break runs. */
+  awake?: boolean
   /** The one calendar the person chose to link. */
   calendar?: CalendarLink
   /** Kept only while the calendar's own sign-in page is open. */

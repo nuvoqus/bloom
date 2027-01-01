@@ -3,12 +3,13 @@ import { db, freshPrefs } from './db.ts'
 import { change, type Writer } from './change.ts'
 import { addDays, daysBetween, fromYmd, nextRepeat, ymd } from './dates.ts'
 import { cleanTags, countWords, circles, nextGap, pageOf, readCards, type Recall } from './items.ts'
+import { TOOK_MAX } from './honest.ts'
 import { validBlocksOfDay } from './blocks.ts'
 import { firstState, kindById } from './kinds.ts'
 import { MANUAL, manualId } from './joys.ts'
 import { sameSource, type Source } from './cite.ts'
-import { backAgain, carryOn, countedTo, type Ask } from './still.ts'
-import { anchorsOn, blankDay, capOf, DECK, deckOf, leftOf, NOTE_MAX, ROOM_MAX, timerLength } from './day.ts'
+import { AWAY, backAgain, carryOn, countedTo, ranMs, type Ask } from './still.ts'
+import { anchorsOn, blankDay, capOf, DECK, deckOf, leftOf, NOTE_MAX, OPEN_MIN, ROOM_MAX, TIMER_MAX, timerLength } from './day.ts'
 import { blankCheckIn, doseId, isBlank } from './health.ts'
 import { blockById, INTENTS } from './compose.ts'
 import { moduleById } from './modules.ts'
@@ -75,7 +76,7 @@ export async function editTask(id: string, p: TaskEdit, now = Date.now()) {
   if (p.step !== undefined) next.step = p.step ? tidy(p.step) || null : null
   if (p.steps) { const all = [...(p.step === undefined ? [] : [p.step ?? '']), ...p.steps].map((x) => tidy(x)).filter(Boolean).slice(0, 40); if (p.step !== undefined) next.step = all.shift() ?? null; next.steps = all }
   if (p.note !== undefined) next.note = p.note.trim().slice(0, NOTE_MAX)
-  if (p.minutes !== undefined) next.minutes = Math.min(480, Math.max(1, Math.round(p.minutes) || 15))
+  if (p.minutes !== undefined) next.minutes = Math.min(TIMER_MAX, Math.max(1, Math.round(p.minutes) || 15))
   await vetted([next.title, next.step, next.note, ...(next.steps ?? [])], () => change('Changed', async (w) => {
     const t = { ...(await task(id)), ...next, updatedAt: now }
     if (t.wakes && t.due && t.wakes > t.due) t.wakes = t.due
@@ -99,7 +100,8 @@ const live = () => db.sessions.where('outcome').equals('live').first()
 /** The next copy of a repeating task. It sleeps until it is close, so the list does not fill up with the future. */
 function again(t: Task, now: number): Task {
   const today = ymd(now), day = nextRepeat(t.due ?? today, t.repeat!, today), lead = { day: 0, week: 1, fortnight: 2, month: 5, quarter: 10, year: 21 }[t.repeat!], wakes = t.due ? addDays(day, -lead) : day
-  return { ...t, id: uid(), status: 'open', due: t.due ? day : null, wakes: wakes > today ? wakes : null, anchorDate: null, aim: null, leftOff: '', leftAt: null, completedAt: null, after: null, copyId: null, ...fresh(t), createdAt: now, updatedAt: now }
+  const { took: _, ...rest } = t
+  return { ...rest, id: uid(), status: 'open', due: t.due ? day : null, wakes: wakes > today ? wakes : null, anchorDate: null, aim: null, leftOff: '', leftAt: null, completedAt: null, after: null, copyId: null, ...fresh(t), createdAt: now, updatedAt: now }
 }
 /** A repeating task starts its list of tiny steps from the top each time. */
 const fresh = (t: Task) => { const all = [...(t.did ?? []), ...(t.step ? [t.step] : []), ...(t.steps ?? [])]; return { step: all[0] ?? null, steps: all.slice(1), did: [] } }
@@ -202,16 +204,33 @@ export const removeBasic = (id: string) => change('Removed', (w) => w.remove('ba
 
 // ---- the timer
 const prefs = (): PromiseLike<Prefs> => db.prefs.get('prefs').then((p) => ({ ...freshPrefs(), ...p }))
-const begin = async (w: Writer, taskId: string, minutes: number, now: number, stopAt = now) => {
-  await task(taskId); minutes = timerLength(minutes)
+/** minutes = null starts a clock that counts up and has no end. */
+const begin = async (w: Writer, taskId: string, length: number | null, now: number, stopAt = now) => {
+  await task(taskId); const minutes = length === null ? OPEN_MIN : timerLength(length)
   for (const s of await db.sessions.where('outcome').equals('live').toArray()) await w.put('sessions', ended(s, 'stopped', stopAt))
-  await w.put('sessions', { id: uid(), taskId, startedAt: now, plannedMin: minutes, endsAt: now + minutes * 60_000, leftMs: null, outcome: 'live', endedAt: null, ranMin: null })
+  await w.put('sessions', { id: uid(), taskId, startedAt: now, plannedMin: minutes, endsAt: now + minutes * 60_000, leftMs: null, outcome: 'live', endedAt: null, ranMin: null, ...(length === null && { open: true }) })
   await w.put('prefs', { ...(await prefs()), nowTaskId: taskId, rest: null }); return minutes
 }
 export const startTimer = (taskId: string, minutes: number, now = Date.now()) => change(null, async (w) => { await begin(w, taskId, minutes, now) })
+/** Running again after a pause. */
+const awake = (s: Session, now: number): Session => { const { pausedAt: _, nudgeAt: __, ...rest } = s; return s.leftMs === null ? s : { ...rest, endsAt: now + s.leftMs, leftMs: null, seenAt: now } }
+/** A clock that counts up from nothing. Pressing it again on the same task carries on with the one that is there. */
+export const startClock = (taskId: string, now = Date.now()) => change((fresh: boolean) => (fresh ? 'Clock started' : null), async (w) => {
+  const s = await live(); if (s?.taskId === taskId) { await w.put('sessions', awake(s, now)); await rested(w); return false }
+  await begin(w, taskId, null, now); await onToday(w, taskId, now); return true
+})
+/** Time's up, but they are not done: the same timer goes on counting, with no end. Minutes since it rang count only if they are still here. */
+export const countOn = (now = Date.now()) => change(null, async (w) => {
+  const s = await live(); if (!s || s.open) return; const since = s.leftMs === null ? now - s.endsAt : 0, ran = ranMs(s, now) + (since > 0 && since <= AWAY ? since : 0)
+  await w.put('sessions', { ...awake(s, now), open: true, plannedMin: OPEN_MIN, endsAt: now + OPEN_MIN * 60_000 - ran, seenAt: now }); await rested(w)
+})
+/** Puts a running clock right, for when it was started late or left on. */
+export const setRan = (minutes: number, now = Date.now()) => onLive((s) => { const left = (OPEN_MIN - Math.min(TOOK_MAX, Math.max(0, Math.round(minutes) || 0))) * 60_000; return s.open ? { ...s, seenAt: now, ...(s.leftMs !== null ? { leftMs: left } : { endsAt: now + left }) } : s })
+/** How long it really took, in the person's own word. null goes back to what the clocks say. */
+export const setTook = (id: string, minutes: number | null, now = Date.now()) => change('Saved', async (w) => { const { took: _, ...t } = await task(id); await w.put('tasks', { ...t, ...(minutes !== null && { took: { min: Math.min(TOOK_MAX, Math.max(1, Math.round(minutes) || 1)), at: now } }), updatedAt: now }) })
 /** Choosing what you are doing starts its timer, for as long as the task is thought to take. Undo is there for a slip. A timer already running for it is left alone. */
 export const startNow = (taskId: string, now = Date.now()) => change((m: number) => (m ? `Timer started: ${m} minutes` : null), async (w) => {
-  const s = await live(); if (s?.taskId === taskId) { if (s.leftMs !== null) await w.put('sessions', { ...s, endsAt: now + s.leftMs, leftMs: null, seenAt: now }); await rested(w); return 0 }
+  const s = await live(); if (s?.taskId === taskId) { await w.put('sessions', awake(s, now)); await rested(w); return 0 }
   const m = await begin(w, taskId, (await task(taskId)).minutes, now); await onToday(w, taskId, now); return m
 })
 const rested = async (w: Writer) => { const p = await prefs(); if (p.rest) await w.put('prefs', { ...p, rest: null }) }
@@ -254,11 +273,13 @@ export const finishAt = (a: Ask, now = Date.now()) => change(doneNote, async (w)
   const s = await live(); if (!s) return null; await w.put('sessions', { ...ended(s, 'done', countedTo(s, a, now), now), how: 'all' }); return (await db.tasks.get(s.taskId)) ? finish(w, s.taskId, now) : null
 })
 /** They moved on: the first task keeps its place, and the timer follows. */
-export const switchTo = (taskId: string, a: Ask, now = Date.now()) => change('Timer moved with you', async (w) => { const s = await live(); await begin(w, taskId, (await task(taskId)).minutes, now, s ? countedTo(s, a, now) : now); await onToday(w, taskId, now) })
+export const switchTo = (taskId: string, a: Ask, now = Date.now()) => change('Timer moved with you', async (w) => { const s = await live(); await begin(w, taskId, s?.open ? null : (await task(taskId)).minutes, now, s ? countedTo(s, a, now) : now); await onToday(w, taskId, now) })
 export const setStill = (p: Partial<StillPrefs>) => change(null, async (w) => { const had = await prefs(); await w.put('prefs', { ...had, still: { ...had.still, ...p } }) })
 const onLive = (fn: (s: Session) => Session) => change(null, async (w) => { const s = await live(); if (s) await w.put('sessions', fn(s)) })
-export const pauseTimer = (now = Date.now()) => onLive((s) => (s.leftMs === null ? { ...s, leftMs: leftOf(s, now) } : s))
-export const resumeTimer = (now = Date.now()) => change(null, async (w) => { const s = await live(); if (s && s.leftMs !== null) await w.put('sessions', { ...s, endsAt: now + s.leftMs, leftMs: null, seenAt: now }); await rested(w) })
+export const pauseTimer = (now = Date.now()) => onLive((s) => (s.leftMs === null ? { ...s, leftMs: leftOf(s, now), pausedAt: now } : s))
+/** Not yet: ask about carrying on again in a while. */
+export const askLater = (minutes: number, now = Date.now()) => onLive((s) => (s.leftMs === null ? s : { ...s, nudgeAt: now + timerLength(minutes) * 60_000 }))
+export const resumeTimer = (now = Date.now()) => change(null, async (w) => { const s = await live(); if (s && s.leftMs !== null) await w.put('sessions', awake(s, now)); await rested(w) })
 export const extendTimer = (minutes: number, now = Date.now()) => onLive((s) => (s.leftMs !== null ? { ...s, plannedMin: s.plannedMin + minutes, leftMs: s.leftMs + minutes * 60_000 } : { ...s, plannedMin: s.plannedMin + minutes, endsAt: Math.max(now, s.endsAt) + minutes * 60_000 }))
 /** Sets how many minutes are left, running or paused. What has already run still counts. */
 export const setTimeLeft = (minutes: number, now = Date.now()) => onLive((s) => { const ms = timerLength(minutes) * 60_000, ran = Math.max(0, s.plannedMin * 60_000 - leftOf(s, now)); return { ...s, plannedMin: (ran + ms) / 60_000, ...(s.leftMs !== null ? { leftMs: ms } : { endsAt: now + ms }) } })

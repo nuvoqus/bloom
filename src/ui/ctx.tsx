@@ -54,4 +54,6 @@ export function useTab(): { tab: Tab; part: string; from: Tab; go: Go } {
 }
 const goTo: Go = (t, part) => { location.hash = part ? `${t}/${part}` : t }
 export const clock = (ms: number) => new Date(ms).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
+/** 4:05, or 1:04:05 once there are hours. */
+export const lapse = (ms: number) => { const s = Math.max(0, Math.floor(ms / 1000)), h = Math.floor(s / 3600), two = (n: number) => String(n).padStart(2, '0'); return `${h ? `${h}:${two(Math.floor(s / 60) % 60)}` : Math.floor(s / 60)}:${two(s % 60)}` }
 export const minutes = (n: number) => (n < 60 ? `${n} min` : n % 60 ? `${Math.floor(n / 60)} h ${n % 60} min` : `${n / 60} h`)

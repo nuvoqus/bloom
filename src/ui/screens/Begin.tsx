@@ -75,10 +75,10 @@ export function Began() {
 export const Bar = ({ part, color = 'var(--accent)' }: { part: number; color?: string }) => <div aria-hidden="true" className="h-3 w-full overflow-hidden rounded-full bg-rest"><div className="h-full rounded-full" style={{ width: `${Math.round(Math.min(1, Math.max(0, part)) * 100)}%`, background: color }} /></div>
 
 const gentle = ['Drink some water.', 'Look out of a window for a bit.', 'Stretch your hands and shoulders.', 'Step outside if you can.', 'Lie down. That counts too.']
-/** A rest is not time lost. The clock only says when it ends, and nothing pushes when it does. */
+/** A rest is not time lost. This page only says when it ends. On any other page Bloom asks, see Still.tsx, which also rings. */
 export function Rest() {
   const { snap, now, part, go } = useBloom(), had = snap.prefs.rest, r = had && now - (had.until ?? had.from) < 3 * 3_600_000 ? had : null, live = liveSession(snap.sessions), t = snap.tasks.find((x) => x.id === (live?.taskId ?? part) && x.status === 'open'), over = !!r?.until && now >= r.until, rang = useRef(false)
-  useEffect(() => { if (!over || rang.current || !r?.until) return; rang.current = true; const p = snap.prefs.still; if (Date.now() - r.until < 60_000 && p.sound && !(p.nightQuiet && isNight(Date.now()))) void chime() }, [over, r, snap.prefs.still])
+  useEffect(() => { if (!over || rang.current || !r?.until) return; rang.current = true; const p = snap.prefs.still; if (!(p.on && p.back !== 0) && Date.now() - r.until < 60_000 && p.sound && !(p.nightQuiet && isNight(Date.now()))) void chime() }, [over, r, snap.prefs.still])
   const rest = (n: number | null) => { readySound(); rang.current = false; void run(act.takeRest(n)) }
   const back = () => { readySound(); void run(act.resumeTimer()).then((ok) => { if (ok) { if (live) go('now'); else if (t) go('step', t.id); else go('today') } }) }
   const enough = () => { const id = live?.id; void run(act.stopTimer()).then((ok) => { if (ok) { if (id) go('finish', id); else go('today') } }) }
