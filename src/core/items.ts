@@ -64,7 +64,7 @@ export function circles(tasks: Task[], id: string, after: string): boolean { con
 /** One item as plain Markdown, readable without Bloom. */
 export function toMarkdown(i: Item, all: Item[]): string {
   const k = kindById(i.kind)!, near = linked(i, all), state = k.states?.find(([s]) => s === i.state)?.[1]
-  return [`# ${i.title || k.one}`, [k.one, state, i.date && `${k.date?.label}: ${i.date}`, i.tags.map((t) => `#${t.replace(/ /g, '-')}`).join(' ')].filter(Boolean).join(' · '), i.body, ...k.fields.filter((f) => i.fields[f.id]).map((f) => `## ${f.label}\n\n${i.fields[f.id]}`), near.length ? `## Linked to\n\n${near.map((x) => `- ${x.title || x.body.slice(0, 60)} (${kindById(x.kind)!.one})`).join('\n')}` : ''].filter(Boolean).join('\n\n') + '\n'
+  return [`# ${i.title || k.one}`, [k.one, state, i.date && `${k.date?.label}: ${i.date}`, i.tags.map((t) => `#${t.replace(/ /g, '-')}`).join(' ')].filter(Boolean).join(' · '), i.body, ...k.fields.filter((f) => !f.quiet && i.fields[f.id]).map((f) => `## ${f.label}\n\n${i.fields[f.id]}`), near.length ? `## Linked to\n\n${near.map((x) => `- ${x.title || x.body.slice(0, 60)} (${kindById(x.kind)!.one})`).join('\n')}` : ''].filter(Boolean).join('\n\n') + '\n'
 }
 /** A table a spreadsheet can open. Cells that a spreadsheet would run as a formula are made plain text. */
 export const toCsv = (rows: string[][]) => '\ufeff' + rows.map((r) => r.map((c) => `"${(/^[=+\-@\t\r]/.test(c) ? `'${c}` : c).replace(/"/g, '""')}"`).join(',')).join('\r\n')

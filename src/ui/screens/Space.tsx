@@ -60,19 +60,13 @@ export function Shelf({ k, page, open: lone }: { k: KindDef; page: string; open:
   )
 }
 /** Shows a picture kept on this device. */
-function Picture({ id, name, mime, className }: { id: string; name: string; mime: string; className: string }) {
+export function Picture({ id, name, mime, className }: { id: string; name: string; mime: string; className: string }) {
   const [url, set] = useState<string | null>(null)
   useEffect(() => { let made: string | null = null, gone = false; void db.blobs.get(id).then((b) => { if (b && !gone) { made = URL.createObjectURL(new Blob([b.data], { type: mime })); set(made) } }); return () => { gone = true; if (made) URL.revokeObjectURL(made) } }, [id, mime])
   // eslint-disable-next-line @next/next/no-img-element
   return url ? <img src={url} alt={name} className={className} /> : <span className={`${className} block bg-rest`} />
 }
-const isPicture = (mime: string) => /^image\/(png|jpe?g|gif|webp|avif|heic)$/.test(mime)
-export function Board() {
-  const { snap, open } = useBloom(), list = snap.items.filter((i) => i.kind === 'dream').flatMap((i) => { const f = snap.files.find((x) => x.itemId === i.id && isPicture(x.mime)); return f ? [{ i, f }] : [] })
-  if (!list.length) return null
-  return <ul className="columns-2 gap-2.5" aria-label="Vision board">{list.map(({ i, f }) => <li key={i.id} className="mb-2.5 break-inside-avoid"><button className="w-full rounded-[22px] bg-card p-2 text-left" onClick={() => open({ kind: 'item', id: i.id })}><Picture id={f.id} name="" mime={f.mime} className="min-h-20 w-full rounded-2xl object-cover" /><span className="mt-1 block px-1 font-extrabold break-words">{nameOf(i)}</span></button></li>)}</ul>
-}
-
+export const isPicture = (mime: string) => /^image\/(png|jpe?g|gif|webp|avif|heic)$/.test(mime)
 function Files({ i }: { i: Item }) {
   const { snap } = useBloom(), mine = snap.files.filter((f) => f.itemId === i.id), [said, say] = useState('')
   const add = async (list: FileList | null) => { say(''); for (const f of list ?? []) { if (f.size > act.FILE_MAX) { say(`${f.name} is larger than 15 MB, so it was not added.`); continue } await run(f.arrayBuffer().then((data) => act.addFile(i.id, { name: f.name, mime: f.type || 'application/octet-stream', data }))) } }
@@ -173,7 +167,7 @@ function Open({ i }: { i: Item }) {
   useEffect(() => { if (!dirty.current && i.body !== form.current.body) { form.current = { ...form.current, body: i.body }; setF(form.current) } }, [i.body])
   const tasks = snap.tasks.filter((t) => t.itemId === i.id && t.status !== 'dropped'), todo = tasks.filter((t) => t.status === 'open'), done = tasks.length - todo.length
   const field = (d: FieldDef) => <OneField key={d.id} f={d} value={f.fields[d.id] ?? ''} set={(v) => set({ fields: { ...form.current.fields, [d.id]: v } })} save={(v) => { set({ fields: { ...form.current.fields, [d.id]: v } }); void flush() }} />
-  const filled = k.fields.filter((d) => f.fields[d.id] || d.type === 'choice'), folded = i.kind === 'paper' ? k.fields : k.fields.length > 4 ? k.fields.filter((d) => !filled.includes(d)) : [], shown = k.fields.filter((d) => !folded.includes(d))
+  const own = k.fields.filter((d) => !d.quiet), filled = own.filter((d) => f.fields[d.id] || d.type === 'choice'), folded = i.kind === 'paper' ? own : own.length > 4 ? own.filter((d) => !filled.includes(d)) : [], shown = own.filter((d) => !folded.includes(d))
   const [first] = useState({ folded, shown })
   const save = async () => { if (await flush()) await handOver(`${nameOf(i).replace(/[^\p{L}\p{N} -]/gu, '').slice(0, 60).trim() || 'note'}.md`, toMarkdown({ ...i, title: f.title, body: f.body, fields: f.fields }, snap.items), 'text/markdown') }
   return (
