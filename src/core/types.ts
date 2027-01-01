@@ -23,6 +23,8 @@ export interface Task {
   part?: string
   /** It became a certificate. Only its logged time is still kept here, so nothing else shows it. */
   turned?: true
+  /** Something to look forward to (true), or plainly a task (false). Missing = the name decides. */
+  plan?: boolean
   status: TaskStatus
   minutes: number
   /** The local day it must be done by, or null. */

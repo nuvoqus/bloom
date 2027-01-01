@@ -31,7 +31,7 @@ const covered = (page: Page, root: string) => page.evaluate((root) => {
 for (const s of sizes) for (const large of [false, true]) test(`nothing covers a button: ${s.name}${large ? ', larger words' : ''}`, async ({ page }) => {
   test.setTimeout(60_000); page.setDefaultTimeout(8000); await phone(page, s, large)
   const shot = async (n: string) => { if (shots) { await page.waitForTimeout(250); await page.screenshot({ path: `${shots}/${s.name.replace(/ /g, '')}${large ? '-large' : ''}-${n}.png` }) } }
-  const look = async (n: string, root = 'main') => { await page.waitForTimeout(150); await shot(n); expect.soft((await covered(page, root)).join('; '), n).toBe('') }
+  const look = async (n: string, root = 'main') => { await page.waitForTimeout(450); await shot(n); expect.soft((await covered(page, root)).join('; '), n).toBe('') }
   const tab = (n: string) => page.getByRole('navigation').getByRole('link', { name: n }).click()
   const bar = await page.getByRole('navigation', { name: 'Main' }).evaluate((e) => ({ gap: innerHeight - e.getBoundingClientRect().bottom, left: e.getBoundingClientRect().left, right: innerWidth - e.getBoundingClientRect().right }))
   expect(bar).toEqual({ gap: 0, left: 0, right: 0 })

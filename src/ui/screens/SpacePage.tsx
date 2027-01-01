@@ -3,6 +3,8 @@ import { AcademicSpace } from './Academic.tsx'
 import { Certificates, TowardsCareer } from './Learn.tsx'
 import { setDevice } from '../../core/device.ts'
 import { PeopleDays } from './People.tsx'
+import { isPlan } from '../../core/plans.ts'
+import { PlanCards } from './Plans.tsx'
 import { looksLikeOne, onTrack } from '../../core/learn.ts'
 import { byRank } from '../../core/order.ts'
 import { useState } from 'react'
@@ -85,10 +87,11 @@ function LearningPage({ name }: { name: string }) {
 }
 const Summary = ({ children }: { children: React.ReactNode }) => <summary className="btn-text -ml-2.5 inline-flex cursor-pointer items-center">{children}</summary>
 function Tasks({ id, name, quiet = false }: { id: string; name: string; quiet?: boolean }) {
-  const { snap, shape, today, go } = useBloom(), all = snap.tasks.filter((t) => t.areaId === id && !t.assessmentId && !(id === 'home' && isChore(t))), rows = all.filter((t) => t.status === 'open' && (quiet || isDo(t))), later = rows.filter((t) => asleep(t, today))
+  const { snap, shape, today, go } = useBloom(), all = snap.tasks.filter((t) => t.areaId === id && !t.assessmentId && !(id === 'home' && isChore(t))), plans = all.filter((t) => isPlan(t) && isDo(t)), rows = all.filter((t) => t.status === 'open' && !plans.includes(t) && (quiet || isDo(t))), later = rows.filter((t) => asleep(t, today))
   const here = byRank(rows.filter((t) => !later.includes(t)).sort((a, b) => (a.due ?? '9999').localeCompare(b.due ?? '9999') || a.minutes - b.minutes || a.createdAt - b.createdAt), (t) => t.rank, (t) => !!t.due), done = all.filter((t) => t.status === 'done').sort((a, b) => (b.completedAt ?? 0) - (a.completedAt ?? 0)).slice(0, 20), empty = !all.some((t) => t.status === 'open') && !shape.busy.includes(id)
   return (
     <section aria-label="To do" className="flex flex-col gap-2">
+      {plans.length > 0 && <div className="mb-3"><h2 className="mb-2 text-xl">Looking forward to</h2><PlanCards list={plans} label={`Plans in ${name}`} /></div>}
       {(here.length > 0 || !quiet) && <h2 className="text-xl">{id === 'study' ? 'To-dos for learning' : 'To do'}</h2>}
       {here.length > 0 ? <TaskList name={`${name} tasks`} list={here} order /> : !quiet && <p className="text-soft">Nothing waiting here.</p>}
       <Capture label={`Add to ${name}`} placeholder={quiet || id === 'study' ? 'Add something to do' : `Add to ${name}`} button="Add" more={{ areaId: id }} />

@@ -6,6 +6,8 @@ import { dueText } from '../../core/day.ts'
 import { onTrack } from '../../core/learn.ts'
 import { doneSteps, leftSteps, subsOf } from '../../core/steps.ts'
 import type { FileRow, Task } from '../../core/types.ts'
+import { isPlan } from '../../core/plans.ts'
+import { NewPlan, PlanCards } from './Plans.tsx'
 import { areaOf, fedOn, inPart, lineIn, scores, season, type Area, type Branch } from '../../core/wheel.ts'
 import { bedsOf } from '../../core/year.ts'
 import { Icon } from '../art.tsx'
@@ -47,10 +49,13 @@ export function PartChoice({ t }: { t: Task }) {
     </section>
   )
 }
-/** The parts of life today has fed so far. Only ever adds. */
+/** What today counted for, and exactly which finished thing did it, so a plan can never look done. */
 export function Fed() {
-  const { snap, today, areas } = useBloom(), list = fedOn(snap, areas, today); if (!list.length) return null
-  return <p className="mt-3 flex flex-wrap items-center gap-x-2 gap-y-1"><span>Today fed</span>{list.map(({ a }) => <a key={a.id} href={`#life/part-${a.id}`} className={`${CHIP} pop-in`} style={{ background: `var(--${a.tint})` }}><Face a={a} />{a.name}</a>)}</p>
+  const { snap, today, areas, open } = useBloom(), list = fedOn(snap, areas, today); if (!list.length) return null
+  return (
+    <section aria-label="What today counted for" className="mt-4"><h3 className="text-lg">What today counted for</h3><p className="text-[15px] text-soft">Only what you finished or spent time on. Plans never count.</p>
+      <ul className="card mt-2 divide-y divide-hair py-1">{list.map(({ a, why }) => <li key={a.id} className="flex items-start gap-3 py-1.5"><a href={`#life/part-${a.id}`} className={`${CHIP} pop-in flex-none`} style={{ background: `var(--${a.tint})` }}><Face a={a} />{a.name}</a><ul className="min-w-0 flex-1">{why.slice(0, 4).map((w, n) => <li key={n}>{w.task ? <button className="min-h-11 w-full py-1 text-left break-words" aria-label={`${w.text}. Change its part of life`} onClick={() => open({ kind: 'part', id: w.task! })}>{w.text} <span className="text-[15px] whitespace-nowrap text-accent">Change</span></button> : <span className="flex min-h-11 items-center break-words">{w.text}</span>}</li>)}{why.length > 4 && <li className="text-[15px] text-soft">and {why.length - 4} more</li>}</ul></li>)}</ul></section>
+  )
 }
 
 // ---- one part of life, with everything that belongs to it
@@ -76,7 +81,7 @@ const Way = ({ href, name, about }: { href: string; name: string; about?: string
 export function PartPage({ id }: { id: string }) {
   const { snap, shape, today, now, areas, open } = useBloom(), a = areas.find((x) => x.id === id), [adding, add] = useState(false)
   if (!a) return <><TopBack title="Part of my life" to="life" label="My Life" /><p className="text-center text-soft">This part is not on your wheel now.</p></>
-  const q = season(now), s = scores(snap, areas, q.from, q.to).by.get(a.id)!, { branches, single } = inPart(snap, a, areas, today), goals = branches.filter((b) => b.item?.kind === 'goal'), more = branches.filter((b) => b.item?.kind !== 'goal'), line = lineIn(a, snap, areas), pages = shape.pages.filter((m) => a.pages.includes(m.id) && m.id !== 'journal'), habits = snap.items.filter((i) => i.kind === 'habit' && i.state === 'on' && areaOf(i, areas, snap.items)?.id === a.id)
+  const q = season(now), s = scores(snap, areas, q.from, q.to).by.get(a.id)!, { branches, single } = inPart(snap, a, areas, today), plans = single.filter(isPlan), work = single.filter((t) => !isPlan(t)), goals = branches.filter((b) => b.item?.kind === 'goal'), more = branches.filter((b) => b.item?.kind !== 'goal'), line = lineIn(a, snap, areas), pages = shape.pages.filter((m) => a.pages.includes(m.id) && m.id !== 'journal'), habits = snap.items.filter((i) => i.kind === 'habit' && i.state === 'on' && areaOf(i, areas, snap.items)?.id === a.id)
   const slot = a.id === 'career' ? 'path' : a.id === 'growth' ? 'skill' : null, free = slot && !goals.length && bedsOf(snap.items).beds.some((b) => b.slot === slot && !b.goal), degree = a.id === 'growth' ? onTrack(snap.courses, 'degree').filter((c) => !c.finished).length : 0
   const pictures = snap.items.filter((i) => i.kind === 'dream' && areaOf(i, areas)?.id === a.id).map((i) => ({ i, f: (snap.files.find((x) => x.itemId === i.id && isPicture(x.mime)) ?? null) as FileRow | null })).sort((x, y) => Number(!!y.f) - Number(!!x.f) || y.i.createdAt - x.i.createdAt)
   return (
@@ -90,8 +95,10 @@ export function PartPage({ id }: { id: string }) {
         </section>
         {(goals.length > 0 || free) && <section aria-label="Goals"><h2 className="text-xl">Goals</h2>{goals.length > 0 ? <ul className="mt-2 flex flex-col gap-2.5">{goals.map((b) => <Bough key={b.key} b={b} />)}</ul> : <button className="btn btn-soft mt-2" onClick={() => open({ kind: 'plant', slot: slot! })}>Plant a goal here</button>}</section>}
         {more.length > 0 && <section aria-label="Bigger things"><h2 className="text-xl">Bigger things</h2><ul className="mt-2 flex flex-col gap-2.5">{more.map((b) => <Bough key={b.key} b={b} />)}</ul></section>}
-        <section aria-label="Things to do"><h2 className="text-xl">Things to do</h2>{single.length > 0 && <div className="card my-2 py-1"><Twigs list={single} name="Tasks" /></div>}
+        {plans.length > 0 && <section aria-label="Looking forward to"><h2 className="mb-2 text-xl">Looking forward to</h2><PlanCards list={plans} label="Plans" /></section>}
+        <section aria-label="Things to do"><h2 className="text-xl">Things to do</h2>{work.length > 0 && <div className="card my-2 py-1"><Twigs list={work} name="Tasks" /></div>}
           {!adding && <div className="mt-2"><Capture label={`One small thing for ${a.name}`} placeholder="One small thing to do" button="Add" more={{ areaId: pages[0]?.id ?? a.pages[0] ?? null, part: a.id, sorted: true }} /></div>}</section>
+        <NewPlan part={a.id} areaId={pages[0]?.id ?? a.pages[0] ?? null} />
       </div><div>
         {a.id === 'career' && <TowardsCareer />}
         {(pages.length > 0 || habits.length > 0 || degree > 0) && <section aria-label={`Pages for ${a.name}`}><h2 className="text-xl">Pages for {a.name}</h2><ul className="card mt-2 divide-y divide-hair py-1">{pages.map((m) => <Way key={m.id} href={`#life/${m.id}`} name={m.name} about={m.id === 'study' && degree ? (degree === 1 ? '1 course' : `${degree} courses`) : m.about} />)}{habits.length > 0 && <Way href="#life/habits" name="Habits" about={habits.map((h) => h.title).slice(0, 2).join(', ')} />}</ul></section>}

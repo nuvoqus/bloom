@@ -12,6 +12,7 @@ import { type DoneStep, doneSteps, keepSubs, leftSteps, LEVELS, putDone, putLeft
 import { validProud } from './jar.ts'
 import { asCertificate, HOURS_MAX, PARTS_MAX, type Row, settle, trackOf } from './learn.ts'
 import { sameThing, shoppingIn } from './meals.ts'
+import { planDay } from './plans.ts'
 import { inOrder, keepOrder, moved, validOrder } from './order.ts'
 import { CHAPTERS_MAX, chaptersOf, COVER_MAX, type GENRES, validGoals } from './books.ts'
 import { areaOfTask, areasOf, grewBy, pageFor, validWheel, type Area } from './wheel.ts'
@@ -57,7 +58,8 @@ async function openPage(w: Writer, areaId: string | null, now: number) {
 /** Keeps a short, plain record of layout changes. Task words never go in it. */
 const note = (w: Writer, text: string, at = Date.now()) => w.put('history', { id: uid(), at, text })
 
-export interface NewTask { title: string; areaId?: string | null; minutes?: number; due?: string | null; anchorDate?: string | null; step?: string | null; note?: string; assessmentId?: string | null; aim?: string | null; kind?: TaskKind | null; itemId?: string | null; sorted?: boolean; part?: string; /** Already done, on this day. */ doneOn?: string }
+const sayPlan = (day: string | null, now: number) => `Planned for ${planDay({ aim: day } as Task, ymd(now)).replace(/^(?:Someday|Today|Tomorrow)$/, (x) => x.toLowerCase())}`
+export interface NewTask { title: string; areaId?: string | null; minutes?: number; due?: string | null; anchorDate?: string | null; step?: string | null; note?: string; assessmentId?: string | null; aim?: string | null; kind?: TaskKind | null; itemId?: string | null; sorted?: boolean; part?: string; plan?: true; /** Already done, on this day. */ doneOn?: string }
 /** Long speech or a pasted paragraph: a short name from its beginning, with every word kept in the note. */
 function nameLong(line: string): { title: string; note: string } {
   if (line.length <= 200) return { title: line, note: '' }
@@ -68,13 +70,13 @@ function nameLong(line: string): { title: string; note: string } {
 export async function capture(text: string, more: Omit<NewTask, 'title'> = {}, now = Date.now()): Promise<Task[]> {
   const whole = !!more.kind && more.kind !== 'task' && !more.doneOn, titles = (whole ? [text] : text.split(/\n/)).map((x) => tidy(x, NOTE_MAX)).filter(Boolean).slice(0, 50).map((x) => (whole ? { ...nameLong(x), ...(/\n/.test(text.trim()) ? { note: text.trim().slice(0, NOTE_MAX) } : {}) } : nameLong(x)))
   if (!titles.length) return []
-  return vetted([text], () => change((made: Task[]) => (made.length > 1 ? `Saved ${made.length} things` : whole ? 'In your brain dump' : more.doneOn ? `Logged as done ${dayWords(more.doneOn, ymd(now))}` : more.anchorDate ? 'Added to today' : 'Saved'), async (w) => {
+  return vetted([text], () => change((made: Task[]) => (made.length > 1 ? `Saved ${made.length} things` : whole ? 'In your brain dump' : more.doneOn ? `Logged as done ${dayWords(more.doneOn, ymd(now))}` : more.anchorDate ? 'Added to today' : more.plan ? sayPlan(more.aim ?? null, now) : 'Saved'), async (w) => {
     const out: Task[] = [], p = await prefs(), base = p.timerByHand ? p.timerMin : 15, known = more.minutes === undefined ? (await db.tasks.toArray()).filter((t) => t.usual) : []
     for (const [i, { title, note: rest }] of titles.entries()) {
       let at = now + i
       if (more.anchorDate) { const r = await roomOn(more.anchorDate); if (r.full) throw new DayFull(r.cap); at = r.next(at) }
       const usual = known.filter((t) => t.title.toLowerCase() === title.toLowerCase()).sort((a, b) => b.updatedAt - a.updatedAt)[0]?.usual ?? base
-      const t: Task = { id: uid(), title, step: more.step ?? null, note: [more.note, rest].filter(Boolean).join('\n').slice(0, NOTE_MAX), areaId: more.areaId ?? null, status: 'open', minutes: more.minutes ?? usual, due: more.due ?? null, anchorDate: more.anchorDate ?? null, anchoredAt: at, createdAt: now + i, updatedAt: now + i, completedAt: null, assessmentId: more.assessmentId ?? null, aim: more.aim ?? null, leftOff: '', leftAt: null, kind: more.kind ?? null, did: [], steps: [], itemId: more.itemId ?? null, repeat: null, wakes: null, after: null, star: false, ...(more.sorted && { sorted: true }), ...(more.part && { part: more.part }) }
+      const t: Task = { id: uid(), title, step: more.step ?? null, note: [more.note, rest].filter(Boolean).join('\n').slice(0, NOTE_MAX), areaId: more.areaId ?? null, status: 'open', minutes: more.minutes ?? usual, due: more.due ?? null, anchorDate: more.anchorDate ?? null, anchoredAt: at, createdAt: now + i, updatedAt: now + i, completedAt: null, assessmentId: more.assessmentId ?? null, aim: more.aim ?? null, leftOff: '', leftAt: null, kind: more.kind ?? null, did: [], steps: [], itemId: more.itemId ?? null, repeat: null, wakes: null, after: null, star: false, ...(more.sorted && { sorted: true }), ...(more.part && { part: more.part }), ...(more.plan && { plan: true }) }
       await w.put('tasks', more.doneOn ? { ...t, status: 'done', ...doneAt(more.doneOn, now) } : t); out.push(t)
     }
     await openPage(w, more.areaId ?? null, now)
@@ -82,7 +84,7 @@ export async function capture(text: string, more: Omit<NewTask, 'title'> = {}, n
   }))
 }
 
-export type TaskEdit = Partial<Pick<Task, 'title' | 'step' | 'note' | 'areaId' | 'minutes' | 'due' | 'aim' | 'kind' | 'steps' | 'repeat' | 'wakes' | 'after' | 'star' | 'sorted'>>
+export type TaskEdit = Partial<Pick<Task, 'title' | 'step' | 'note' | 'areaId' | 'minutes' | 'due' | 'aim' | 'kind' | 'steps' | 'repeat' | 'wakes' | 'after' | 'star' | 'sorted' | 'plan'>>
 export async function editTask(id: string, p: TaskEdit, now = Date.now()) {
   const next: TaskEdit = { ...p }
   if (p.title !== undefined) { next.title = tidy(p.title); if (!next.title) return }
@@ -788,6 +790,8 @@ export const doneShopping = (now = Date.now()) => change((n: number) => (n === 1
 /** Tasks that were things to buy. The tasks go to the Archive, the things on the list. */
 export const tasksToShopping = (ids: string[], now = Date.now()) => change(sayListed, async (w) => { const items = await db.items.toArray(), s = await live(); let n = 0; for (const id of ids) { const t = await task(id), l = shoppingIn(t, items); if (!l || s?.taskId === id) continue; n += await listUp(w, l, now + n); await setAside(w, t, { status: 'dropped' }, now) } return n })
 export const planMeal = (date: string, title: string, meal: string | null, now = Date.now()) => vetted([title], () => change('Planned', async (w) => { if (!tidy(title)) return; await w.put('items', made('plate', { title, date, fields: meal ? { meal } : {} }, now)); await openPage(w, 'meals', now) }))
+/** Keeps something as a plan, with a day or for someday, or makes it a task again. A day it had to be done by becomes the day it is planned for, and the other way round. */
+export const setPlan = (id: string, on: boolean, day: string | null, now = Date.now()) => change(on ? sayPlan(day, now) : 'A task now', async (w) => { const t = await task(id); if (!on) { await w.put('tasks', { ...t, plan: false, due: t.due ?? (t.aim && t.aim >= ymd(now) ? t.aim : null), aim: null, updatedAt: now }); return } await setAside(w, t, { plan: true, aim: day, due: null }, now) })
 /** A chore that comes round by itself. One already on the list under that name starts to repeat. */
 export const addChore = (title: string, repeat: NonNullable<Task['repeat']>, now = Date.now()) => vetted([title], () => change('It comes round by itself now', async (w) => { const name = tidy(title); if (!name) return; await openPage(w, 'home', now); const had = (await db.tasks.where('status').equals('open').toArray()).find((t) => t.areaId === 'home' && sameThing(t.title, name)); await w.put('tasks', had ? { ...had, repeat, updatedAt: now } : { ...blankTask(name, 'home', '', now), itemId: null, sorted: true, repeat }) }))
 /** The steps of a routine as tasks. Ones still open under the same name are not added twice. */

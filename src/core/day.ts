@@ -1,5 +1,6 @@
 import { isTask } from './guess.ts'
 import { inOrder } from './order.ts'
+import { isPlan } from './plans.ts'
 import type { Day, Energy, Session, Task } from './types.ts'
 import { addDays, daysBetween, fromYmd, ymd } from './dates.ts'
 
@@ -68,10 +69,10 @@ export const upNext = (tasks: Task[]) => {
 
 /** What to offer when choosing: short things first, then the ones that have waited longest. Never blames. */
 export function suggest(tasks: Task[], today: string, now: number): { task: Task; reason: string }[] {
-  const open = upNext(tasks).filter((t) => t.status === 'open' && doable(t) && !asleep(t, today) && (t.anchorDate === null || t.anchorDate < today))
+  const open = upNext(tasks).filter((t) => t.status === 'open' && doable(t) && !asleep(t, today) && (!isPlan(t) || t.aim === today) && (t.anchorDate === null || t.anchorDate < today))
   const soon = (t: Task) => (t.due && t.due <= addDays(today, 2) ? 0 : t.aim && t.aim <= today ? 1 : 2)
   return open.sort((a, b) => soon(a) - soon(b) || Number(!a.star) - Number(!b.star) || Number(!a.step) - Number(!b.step) || a.minutes - b.minutes || a.createdAt - b.createdAt)
-    .map((task) => ({ task, reason: soon(task) === 0 ? dueText(task.due!, today) : soon(task) === 1 ? 'The next step of an assignment' : task.star ? 'You said it matters' : task.step ? 'It has a small first step ready' : task.minutes <= 10 ? 'It is short' : now - task.createdAt > 7 * 86_400_000 ? 'It has been on your mind for a while' : `About ${task.minutes} minutes` }))
+    .map((task) => ({ task, reason: soon(task) === 0 ? dueText(task.due!, today) : soon(task) === 1 ? (isPlan(task) ? 'You planned it for today' : 'The next step of an assignment') : task.star ? 'You said it matters' : task.step ? 'It has a small first step ready' : task.minutes <= 10 ? 'It is short' : now - task.createdAt > 7 * 86_400_000 ? 'It has been on your mind for a while' : `About ${task.minutes} minutes` }))
 }
 
 /** What was finished on that day, in order. */

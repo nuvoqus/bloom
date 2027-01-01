@@ -2,6 +2,7 @@
 import { isTask } from './guess.ts'
 import type { Item as SpaceItem, Bill, Assessment, AssessmentKind, EventRow, Snapshot, Task } from './types.ts'
 import { addDays, daysBetween } from './dates.ts'
+import { isPlan } from './plans.ts'
 import { itemsOnDay, itemsSoon } from './items.ts'
 import { kindById } from './kinds.ts'
 import { titleIn } from './people.ts'
@@ -82,6 +83,7 @@ export function coming(s: Snapshot, today: string): Item[] {
     ...s.bills.filter((b) => !b.ended && b.kind !== 'income' && b.next !== null && b.next <= addDays(today, 3)).map((bill): Item => ({ kind: 'bill', id: bill.id, title: bill.name, date: bill.next!, bill })),
     ...itemsSoon(s.items, today).map(({ item, date }): Item => ({ kind: 'item', id: item.id, title: titleIn(item, s.items), date, item })),
     ...s.tasks.filter((t) => t.status === 'open' && t.due !== null && t.due <= next).sort((a, b) => a.due!.localeCompare(b.due!) || a.createdAt - b.createdAt).map((task): Item => ({ kind: 'due', id: task.id, title: task.title, date: task.due!, task })),
+    ...s.tasks.filter((t) => isPlan(t) && t.aim !== null && t.aim >= today && t.aim <= week).sort((a, b) => a.aim!.localeCompare(b.aim!)).map((task): Item => ({ kind: 'aim', id: task.id, title: task.title, date: task.aim!, task })),
   ]
 }
 
