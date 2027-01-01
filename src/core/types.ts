@@ -92,7 +92,21 @@ export interface Draft { id: string; itemId: string; body: string; words: number
 export interface FileRow { id: string; itemId: string; name: string; mime: string; size: number; createdAt: number; updatedAt: number }
 
 /** A module of the degree. */
-export interface Course { id: string; name: string; term: string; credits: number | null; teacher: string; finished: boolean; createdAt: number; updatedAt: number }
+/** One module of a course. `on` is the day it was done. */
+export interface CoursePart { id: string; name: string; hours?: number; on?: string }
+export interface Course {
+  id: string; name: string; term: string; credits: number | null; teacher: string; finished: boolean; createdAt: number; updatedAt: number
+  parts?: CoursePart[]
+  /** Used when the modules don't say. */
+  hours?: number | null
+  /** The programme it belongs to, by name. */
+  group?: string
+  /** Its place in that programme. */
+  rank?: number
+  url?: string
+  /** The day it was finished. */
+  ended?: string
+}
 export interface Requirement { id: string; text: string; covered: boolean }
 export type AssessmentKind = 'coursework' | 'exam' | 'project'
 /** An assignment, exam or project. status 'done' = handed in. */

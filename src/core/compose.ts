@@ -18,7 +18,7 @@ export const BLOCKS: BlockDef[] = [
   { id: 'basics', name: 'Essentials', about: 'Food, water, rest', variants: ['list'], canPin: true },
   { id: 'budget', name: 'Time bar', about: 'How full today is, in minutes', variants: ['list'], canPin: true },
   { id: 'capture', name: 'Brain dump', about: 'Get it out of your head', variants: ['list'], canPin: true },
-  { id: 'study', name: 'Study', about: 'Assignments and the next step of each', variants: ['cards', 'single', 'timeline', 'recover'], canPin: true },
+  { id: 'study', name: 'Study', about: 'Your next module, or your assignments', variants: ['cards', 'single', 'timeline', 'recover'], canPin: true },
   { id: 'ideas', name: 'Latest thoughts', about: 'What you saved last', variants: ['list'], canPin: true },
   { id: 'small', name: 'Small jobs', about: 'Fifteen minutes or less, or whatever fits your free time', variants: ['list'], canPin: true },
   { id: 'triage', name: 'Does this still matter?', about: 'Sort a long list, one thing at a time', variants: ['list'], canPin: true },

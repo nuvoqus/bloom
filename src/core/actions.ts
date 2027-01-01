@@ -1,4 +1,5 @@
 import { grownFrom, linesOf, onlyWho } from './become.ts'
+import type { CoursePart } from './types.ts'
 import type { AreaSet, DayBlock, Role, Card, How, Item, AnchorView, Assessment, Attention, CheckIn, HealthPrefs, LabResult, Med, Question, Course, EventRow, StillPrefs, StudyView, Block, BlockId, Day, Energy, Intent, Prefs, Session, Sub, Task, TaskKind, VoiceRow } from './types.ts'
 import { db, freshPrefs } from './db.ts'
 import { change, type Writer } from './change.ts'
@@ -8,7 +9,8 @@ import { COUNT_MAX } from './habits.ts'
 import { TOOK_MAX } from './honest.ts'
 import { type DoneStep, doneSteps, keepSubs, leftSteps, LEVELS, putDone, putLeft, putSubs, STEPS_MAX, SUBS_MAX, subsOf, undone, within } from './steps.ts'
 import { validProud } from './jar.ts'
-import { keepOrder, moved, validOrder } from './order.ts'
+import { HOURS_MAX, PARTS_MAX, type Row, settle } from './learn.ts'
+import { inOrder, keepOrder, moved, validOrder } from './order.ts'
 import { CHAPTERS_MAX, chaptersOf, COVER_MAX, type GENRES, validGoals } from './books.ts'
 import { validWheel } from './wheel.ts'
 import { validBlocksOfDay } from './blocks.ts'
@@ -438,21 +440,49 @@ export const setLook = (p: Partial<Pick<Prefs, 'theme' | 'mode' | 'calm' | 'movi
 export const leaveNote = (taskId: string, text: string | null, now = Date.now()) => vetted([text], () => change(text ? 'Kept for next time' : null, async (w) => { const t = await task(taskId); await w.put('tasks', { ...t, leftOff: text ? tidy(text, 500) : t.leftOff, leftAt: now, updatedAt: now }) }))
 
 const amount = (n: number | null, max: number) => (n === null || !Number.isFinite(n) ? null : Math.min(max, Math.max(0, n)))
-export type CourseEdit = Partial<Pick<Course, 'name' | 'term' | 'credits' | 'teacher' | 'finished'>>
+export type CourseEdit = Partial<Pick<Course, 'name' | 'term' | 'credits' | 'teacher' | 'finished' | 'hours' | 'url'>>
 export async function saveCourse(id: string | null, p: CourseEdit, now = Date.now()): Promise<string | null> {
   const name = p.name === undefined ? undefined : tidy(p.name, 120); if (name === '' || (!id && !name)) return null
-  return vetted([p.name, p.term, p.teacher], () => change(id ? 'Changed' : 'Module added', async (w) => {
+  return vetted([p.name, p.term, p.teacher], () => change(id ? 'Changed' : 'Course added', async (w) => {
     const had: Course = (id && (await db.courses.get(id))) || { id: uid(), name: '', term: '', credits: null, teacher: '', finished: false, createdAt: now, updatedAt: now }
     await w.put('courses', { ...had, ...p, name: name ?? had.name, term: tidy(p.term ?? had.term, 80), teacher: tidy(p.teacher ?? had.teacher, 200), credits: amount(p.credits === undefined ? had.credits : p.credits, 1000), updatedAt: now })
     if (!id) await openPage(w, 'study', now)
     return had.id
   }))
 }
-/** Only a module with nothing on it can be removed. Otherwise it is marked as finished and kept. */
-export const removeCourse = (id: string) => change('Module removed', async (w) => {
-  if ((await db.assessments.toArray()).some((a) => a.courseId === id) || (await db.events.toArray()).some((e) => e.courseId === id)) throw new Error('This module still holds something.')
+/** Only a course with no assignments or classes on it can be removed. Otherwise it is marked as finished and kept. */
+export const removeCourse = (id: string) => change('Course removed', async (w) => {
+  if ((await db.assessments.toArray()).some((a) => a.courseId === id) || (await db.events.toArray()).some((e) => e.courseId === id)) throw new Error('This course still holds something.')
   await w.remove('courses', id)
 })
+
+const course = async (id: string) => { const c = await db.courses.get(id); if (!c) throw new Error('That course is not here any more.'); return c }
+const asParts = (rows: Row[], had: CoursePart[] = []): CoursePart[] => { const names = new Set(had.map((p) => p.name.toLowerCase())); return rows.flatMap((r) => { const name = tidy(r.name, 120); if (!name || names.has(name.toLowerCase())) return []; names.add(name.toLowerCase()); const hours = amount(r.hours, HOURS_MAX); return [{ id: uid(), name, ...(hours && { hours }) }] }).slice(0, Math.max(0, PARTS_MAX - had.length)) }
+/** One course with its modules, or a programme with its courses. Ones already in the programme are left as they are. Gives back the first course. */
+export const addLearning = (p: { name: string; rows: Row[]; programme: boolean }, now = Date.now()) => vetted([p.name, ...p.rows.map((r) => r.name)], () => change(p.programme ? 'Programme added' : 'Course added', async (w) => {
+  const name = tidy(p.name, 120); if (!name) return null; const fresh = (title: string, n: number): Course => ({ id: uid(), name: title, term: '', credits: null, teacher: '', finished: false, createdAt: now + n, updatedAt: now })
+  await openPage(w, 'study', now); if (!p.programme) { const c = { ...fresh(name, 0), parts: asParts(p.rows) }; await w.put('courses', c); return c.id }
+  const had = (await db.courses.toArray()).filter((c) => c.group === name), at = Math.max(-1, ...had.map((c) => c.rank ?? -1)) + 1, rows = asParts(p.rows, had.map((c) => ({ id: c.id, name: c.name }))); let first: string | null = had[0]?.id ?? null
+  for (const [n, r] of rows.entries()) { const c: Course = { ...fresh(r.name, n), group: name, rank: at + n, ...(r.hours && { hours: r.hours }) }; await w.put('courses', c); first ??= c.id } return first
+}))
+export const addParts = (id: string, rows: Row[], now = Date.now()) => vetted(rows.map((r) => r.name), () => change((n: number) => (n === 1 ? 'Module added' : `Added ${n} modules`), async (w) => { const c = await course(id), had = c.parts ?? [], more = asParts(rows, had); if (more.length) await w.put('courses', settle({ ...c, parts: [...had, ...more], updatedAt: now })); return more.length }))
+/** Done on a day, or with null not done after all. The course is finished with its last module. */
+export const tickPart = (id: string, part: string, date: string | null = ymd(), now = Date.now()) => change(date ? `Module done ${dayWords(asDone(date, now), ymd(now))}` : null, async (w) => {
+  // In a course finished as a whole, undoing one module leaves the others done.
+  const c = await course(id), day = date && asDone(date, now), parts = (c.parts ?? []).map((p) => { const { on, ...rest } = p; return p.id === part ? { ...rest, ...(day && { on: day }) } : on || !c.finished ? p : { ...p, on: c.ended ?? ymd(c.updatedAt) } }), next = settle({ ...c, parts, updatedAt: now }); await w.put('courses', next); return next.finished && !c.finished
+})
+/** New words or hours, or null to take it away. */
+export const editPart = (id: string, part: string, p: { name: string; hours: number | null } | null, now = Date.now()) => vetted([p?.name], () => change(p ? null : 'Module deleted', async (w) => { const c = await course(id), name = p && tidy(p.name, 120), h = p && amount(p.hours, HOURS_MAX); if (p && !name) return; await w.put('courses', settle({ ...c, parts: (c.parts ?? []).flatMap((x) => { if (x.id !== part) return [x]; if (!p) return []; const { hours: _, ...rest } = x; return [{ ...rest, name: name!, ...(h && { hours: h }) }] }), updatedAt: now })) }))
+export const orderParts = (id: string, ids: string[], now = Date.now()) => change('Moved', async (w) => { const c = await course(id); await w.put('courses', { ...c, parts: inOrder(c.parts ?? [], (p) => p.id, ids), updatedAt: now }) })
+export const orderCourses = (ids: string[], now = Date.now()) => change('Moved', async (w) => { for (const [rank, id] of ids.entries()) { const c = await db.courses.get(id); if (c) await w.put('courses', { ...c, rank, updatedAt: now }) } })
+/** The whole course is done on a day, or with null not done after all. Ticked modules keep their days. */
+export const finishCourse = (id: string, date: string | null = ymd(), now = Date.now()) => change(date ? 'Course finished' : 'Open again', async (w) => { const { ended: _, ...c } = await course(id); await w.put('courses', { ...c, finished: !!date, ...(date && { ended: asDone(date, now) }), updatedAt: now }) })
+/** A programme with its courses. Not when one of them holds assignments or classes. */
+export const removeProgramme = (name: string) => change('Programme removed', async (w) => { const list = (await db.courses.toArray()).filter((c) => c.group === name), ids = new Set<string | null>(list.map((c) => c.id)); if ((await db.assessments.toArray()).some((a) => ids.has(a.courseId)) || (await db.events.toArray()).some((e) => ids.has(e.courseId))) throw new Error('One of these courses still holds something.'); for (const c of list) await w.remove('courses', c.id) })
+/** Another name for a programme. */
+export const nameProgramme = (from: string, to: string, now = Date.now()) => vetted([to], () => change('Changed', async (w) => { const name = tidy(to, 120); if (!name || name === from) return; for (const c of await db.courses.toArray()) if (c.group === from) await w.put('courses', { ...c, group: name, updatedAt: now }) }))
+/** Into a programme, or with null out of it. */
+export const putInProgramme = (id: string, name: string | null, now = Date.now()) => vetted([name ?? ''], () => change(name ? 'Moved' : 'Out of the programme', async (w) => { const { group: _, rank: __, ...c } = await course(id), to = name ? tidy(name, 120) : '', last = Math.max(-1, ...(await db.courses.toArray()).filter((x) => x.group === to).map((x) => x.rank ?? -1)); await w.put('courses', { ...c, ...(to && { group: to, rank: last + 1 }), updatedAt: now }) }))
 
 const work = async (id: string): Promise<Assessment> => { const a = await db.assessments.get(id); if (!a) throw new Error('That assignment is not here any more.'); return a }
 const stepsOf = async (id: string) => (await db.tasks.where('assessmentId').equals(id).toArray()).sort((a, b) => a.createdAt - b.createdAt)

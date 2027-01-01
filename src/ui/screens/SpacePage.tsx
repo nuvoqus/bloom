@@ -1,4 +1,5 @@
 'use client'
+import { Courses } from './Learn.tsx'
 import { byRank } from '../../core/order.ts'
 import { useState } from 'react'
 import * as act from '../../core/actions.ts'
@@ -58,7 +59,7 @@ function Next({ id, name }: { id: string; name: string }) {
   const dated = mine.map((i) => ({ i, d: calls(i, today) })).filter((x) => x.d).sort((a, b) => a.d!.localeCompare(b.d!)).slice(0, 4).map((x) => x.i), last = mine.filter((i) => !dated.includes(i)).sort((a, b) => b.updatedAt - a.updatedAt).slice(0, 3)
   return (
     <>
-      {id === 'study' && <StudyBlock variant="single" plain />}
+      {id === 'study' && <><Courses /><StudyBlock variant="single" plain /></>}
       {dated.length > 0 && <section aria-label="Dates"><h2 className="text-xl">Dates ahead</h2><ul className="card mt-2 divide-y divide-hair py-1">{dated.map((i) => <SpaceRow key={i.id} i={i} />)}</ul></section>}
       <Tasks id={id} name={name} />
       {last.length > 0 && <section aria-label="Lately"><h2 className="text-xl">Lately</h2><ul className="card mt-2 divide-y divide-hair py-1">{last.map((i) => <SpaceRow key={i.id} i={i} />)}</ul></section>}

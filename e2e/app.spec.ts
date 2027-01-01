@@ -84,7 +84,7 @@ test('free time, and sorting a long list', async ({ page }) => {
 
 const assignment = async (page: Page, title: string, days: number) => {
   await tab(page, 'Today'); await intend(page, 'study'); await page.getByRole('button', { name: 'Add an assignment' }).click(); await page.getByLabel('What is it?').fill(title); await page.getByLabel('When is it due?').fill(inDays(days))
-  await page.getByLabel('Which module?').selectOption('new'); await page.getByLabel('Name of the module').fill('Research methods'); await page.getByRole('button', { name: 'Add it' }).click(); await expect(page.getByRole('heading', { name: title })).toBeVisible()
+  await page.getByLabel('Which course?').selectOption('new'); await page.getByLabel('Name of the course').fill('Research methods'); await page.getByRole('button', { name: 'Add it' }).click(); await expect(page.getByRole('heading', { name: title })).toBeVisible()
 }
 test('study: assignment, steps, rubric, session, note, and all of it after a reload', async ({ page }) => {
   await begin(page); await assignment(page, 'Methods essay', 6); await expect(page.getByText(/Spread from today to/)).toBeVisible(); await page.getByRole('button', { name: 'Use these steps' }).click(); await expect(page.getByRole('dialog').getByText('0 of 8 steps')).toBeVisible()

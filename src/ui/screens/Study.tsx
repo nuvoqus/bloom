@@ -6,7 +6,9 @@ import { dueText } from '../../core/day.ts'
 import { findRequirements, lastNote, marks, nextStep, openWork, slipped, spareDays, spread, STARTERS, stepsFor, weekAhead } from '../../core/study.ts'
 import type { Assessment, AssessmentKind, BlockVariant, Course, Task } from '../../core/types.ts'
 import { clock, minutes, run, useBloom } from '../ctx.tsx'
-import { Capture, Choice, Dialog } from '../parts.tsx'
+import { Capture, Choice, Dialog, Fold } from '../parts.tsx'
+import { celebrate } from '../Sky.tsx'
+import { Courses, InProgramme, learning, LearnNow, Modules, NewLearning, web } from './Learn.tsx'
 import { Sticker } from '../stickers.tsx'
 import { TaskList } from './Life.tsx'
 
@@ -73,6 +75,7 @@ function Recover({ list }: { list: Assessment[] }) {
 
 export function StudyBlock({ variant, plain = false }: { variant: BlockVariant; /** Inside the space, without the choice of view. */ plain?: boolean }) {
   const { snap, open } = useBloom(), list = openWork(snap)
+  if (!list.length && (plain || learning(snap.courses))) return plain ? null : <LearnNow />
   if (!list.length) return <section aria-label="Study"><h2 className="text-xl">Study</h2><div className="card mt-2"><p>No assignments yet. Add one, and Bloom helps you break it into steps.</p><button className="btn btn-main mt-3" onClick={() => open({ kind: 'assessment', id: null })}>Add an assignment</button></div></section>
   const one = variant === 'single'
   return (
@@ -88,7 +91,7 @@ export function StudyBlock({ variant, plain = false }: { variant: BlockVariant; 
 /** The top of the Study page: assignments, modules and what is finished. */
 export function StudySpace() {
   const { snap, today, open } = useBloom(), list = openWork(snap), past = snap.assessments.filter((a) => a.status !== 'open').sort((a, b) => (b.completedAt ?? 0) - (a.completedAt ?? 0))
-  const now = snap.courses.filter((c) => !c.finished).sort((a, b) => a.term.localeCompare(b.term) || a.name.localeCompare(b.name)), old = snap.courses.filter((c) => c.finished)
+  const old = snap.courses.filter((c) => c.finished && !c.group)
   const row = (c: Course) => { const n = list.filter((a) => a.courseId === c.id).length; return <li key={c.id}><button className="flex min-h-12 w-full items-center justify-between gap-3 py-2 text-left" onClick={() => open({ kind: 'course', id: c.id })}><span className="min-w-0 break-words"><span className="block">{c.name}</span>{c.term && <span className="block text-[15px] text-soft">{c.term}</span>}</span><span className="flex-none text-[15px] text-soft">{n ? `${n} open` : ''}</span></button></li> }
   return (
     <>
@@ -96,10 +99,7 @@ export function StudySpace() {
         {list.length > 0 && <ul className="card mt-2 divide-y divide-hair py-1">{list.map((a) => <li key={a.id}><button className="flex min-h-12 w-full items-center justify-between gap-3 py-2 text-left" onClick={() => open({ kind: 'assessment', id: a.id })}><span className="min-w-0 break-words"><span className="block font-extrabold">{a.title}</span>{a.courseId && <span className="block text-[15px] text-soft">{courseOf(snap.courses, a.courseId)}</span>}</span><span className="flex-none text-[15px] text-soft">{a.due ? dueText(a.due, today) : ''}</span></button></li>)}</ul>}
         <button className="btn btn-soft mt-2" onClick={() => open({ kind: 'assessment', id: null })}>Add an assignment</button>
       </section>
-      <section aria-label="Modules"><h2 className="text-xl">Modules</h2>
-        {now.length > 0 && <ul className="card mt-2 divide-y divide-hair py-1">{now.map(row)}</ul>}
-        <button className="btn btn-soft mt-2" onClick={() => open({ kind: 'course', id: null })}>Add a module</button>
-      </section>
+      <Courses />
       {(past.length > 0 || old.length > 0) && <details><Summary>Finished study</Summary>
         {old.length > 0 && <ul className="card mt-2 divide-y divide-hair py-1">{old.map(row)}</ul>}
         {past.length > 0 && <ul className="card mt-2 divide-y divide-hair py-1">{past.map((a) => <li key={a.id}><button className="flex min-h-12 w-full items-center justify-between gap-3 py-2 text-left" onClick={() => open({ kind: 'assessment', id: a.id })}><span className="min-w-0 break-words">{a.title}</span><span className="flex-none text-[15px] text-soft">{a.status === 'done' ? 'Handed in' : 'Let go'}</span></button></li>)}</ul>}
@@ -122,8 +122,8 @@ export function NewAssessmentSheet({ courseId = null }: { courseId?: string | nu
         <Field label="What is it?"><input className="field" value={title} maxLength={200} required placeholder="Research methods essay" onChange={(e) => setTitle(e.target.value)} /></Field>
         <Choice label="What kind?" value={kind} options={kinds} onPick={setKind} />
         <Field label={kind === 'exam' ? 'When is it?' : 'When is it due?'}><input type="date" className="field" value={due} onChange={(e) => setDue(e.target.value)} /></Field>
-        <Field label="Which module?"><select className="field" value={course} onChange={(e) => setCourse(e.target.value)}><option value="">None for now</option>{courses.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}<option value="new">A new module</option></select></Field>
-        {course === 'new' && <Field label="Name of the module"><input className="field" value={fresh} maxLength={120} required onChange={(e) => setFresh(e.target.value)} /></Field>}
+        <Field label="Which course?"><select className="field" value={course} onChange={(e) => setCourse(e.target.value)}><option value="">None for now</option>{courses.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}<option value="new">A new module</option></select></Field>
+        {course === 'new' && <Field label="Name of the course"><input className="field" value={fresh} maxLength={120} required onChange={(e) => setFresh(e.target.value)} /></Field>}
         <button className="btn btn-main">Add it</button><p className="text-[15px] text-soft">Only the name is needed. Everything else can wait.</p>
       </form>
     </Dialog>
@@ -193,12 +193,12 @@ function Work({ a }: { a: Assessment }) {
         </section>}
       </>}
       <Requirements a={a} />
-      <details><Summary>Name, date, module and marks</Summary>
+      <details><Summary>Name, date, course and marks</Summary>
         <div className="mt-1 flex flex-col gap-4">
           <Field label="What is it?"><input className="field" value={title} maxLength={200} onChange={(e) => setTitle(e.target.value)} onBlur={() => { if (title.trim() && title !== a.title) void edit({ title }) }} /></Field>
           <Choice label="What kind?" value={a.kind} options={kinds} onPick={(kind) => edit({ kind })} />
           <Field label="Due date"><input type="date" className="field" value={a.due ?? ''} onChange={(e) => edit({ due: e.target.value || null })} /></Field>
-          <Field label="Which module?"><select className="field" value={a.courseId ?? ''} onChange={(e) => edit({ courseId: e.target.value || null })}><option value="">None</option>{snap.courses.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></Field>
+          <Field label="Which course?"><select className="field" value={a.courseId ?? ''} onChange={(e) => edit({ courseId: e.target.value || null })}><option value="">None</option>{snap.courses.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></Field>
           <div className="grid grid-cols-2 gap-3"><NumberField label="Weight, %" value={a.weight} onSave={(weight) => edit({ weight })} /><NumberField label="Mark, %" value={a.grade} onSave={(grade) => edit({ grade })} /></div>
         </div>
       </details>
@@ -215,26 +215,33 @@ function AddStep({ id }: { id: string }) {
   return <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); if (text.trim()) void run(act.addSteps(id, [{ title: text, minutes: 20 }])).then((ok) => ok && set('')) }}><input aria-label="Add a step" placeholder="Add a step" className="field" maxLength={200} value={text} onChange={(e) => set(e.target.value)} /><button className="btn btn-soft">Add</button></form>
 }
 
-export function CourseSheet({ id }: { id: string | null }) {
-  const { snap, today, open } = useBloom(), c = snap.courses.find((x) => x.id === id), [f, set] = useState({ name: c?.name ?? '', term: c?.term ?? '', teacher: c?.teacher ?? '', credits: c?.credits?.toString() ?? '' })
-  const work = snap.assessments.filter((a) => a.courseId === id && a.status !== 'dropped').sort((a, b) => (a.due ?? '9').localeCompare(b.due ?? '9')), classes = snap.events.filter((e) => e.courseId === id), mark = marks(work)
-  const changed = !c || f.name !== c.name || f.term !== c.term || f.teacher !== c.teacher || num(f.credits) !== c.credits
-  const save = async () => (!f.name.trim() || !changed ? true : run(act.saveCourse(id, { name: f.name, term: f.term, teacher: f.teacher, credits: num(f.credits) })))
+export function CourseSheet({ id, group }: { id: string | null; group?: string }) {
+  const { snap } = useBloom(), c = snap.courses.find((x) => x.id === id); return c ? <OneCourse c={c} /> : id ? null : <NewLearning group={group} />
+}
+function OneCourse({ c }: { c: Course }) {
+  const { snap, today, open } = useBloom(), id = c.id, [f, set] = useState({ name: c.name, term: c.term, teacher: c.teacher, credits: c.credits?.toString() ?? '', hours: c.hours?.toString() ?? '', url: c.url ?? '' }), link = c.url ? web(c.url) : null
+  const work = snap.assessments.filter((a) => a.courseId === id && a.status !== 'dropped').sort((a, b) => (a.due ?? '9').localeCompare(b.due ?? '9')), classes = snap.events.filter((e) => e.courseId === id), mark = marks(work), held = snap.assessments.some((a) => a.courseId === id) || classes.length > 0
+  const changed = f.name !== c.name || f.term !== c.term || f.teacher !== c.teacher || num(f.credits) !== c.credits || num(f.hours) !== (c.hours ?? null) || f.url !== (c.url ?? '')
+  const save = async () => (!f.name.trim() || !changed ? true : run(act.saveCourse(id, { name: f.name, term: f.term, teacher: f.teacher, credits: num(f.credits), hours: num(f.hours), url: f.url.trim().slice(0, 500) })))
   return (
-    <Dialog title={c ? c.name : 'Add a module'} lead={<Sticker name="book" size={48} />} onClose={() => void (c ? save() : Promise.resolve()).then(() => open(null))}>
-      {c && <>
-        <section aria-label="Assignments"><h3 className="text-xl">Assignments and exams</h3>{work.length > 0 && <ul className="card mt-2 divide-y divide-hair py-1">{work.map((a) => <li key={a.id}><button className="flex min-h-12 w-full items-center justify-between gap-3 py-2 text-left" onClick={() => open({ kind: 'assessment', id: a.id })}><span className="min-w-0 break-words">{a.title}</span><span className="flex-none text-[15px] text-soft">{a.status === 'done' ? 'Handed in' : a.due ? dueText(a.due, today) : ''}</span></button></li>)}</ul>}<button className="btn btn-soft mt-2" onClick={() => open({ kind: 'assessment', id: null, courseId: c.id })}>Add an assignment</button></section>
-        {mark && <p>Your marks so far average {mark.mark}%, from {mark.weight}% of the module.</p>}
-        <section aria-label="Classes"><h3 className="text-xl">Classes and meetings</h3>{classes.length > 0 && <ul className="card mt-2 divide-y divide-hair py-1">{classes.map((e) => <li key={e.id}><button className="flex min-h-12 w-full items-center justify-between gap-3 py-2 text-left" onClick={() => open({ kind: 'event', id: e.id })}><span className="min-w-0 break-words">{e.title}</span><span className="flex-none text-[15px] text-soft">{e.weekly ? `${fromYmd(e.date).toLocaleDateString('en-GB', { weekday: 'long' })}s` : shortDay(e.date)}{e.start ? `, ${at(e.start)}` : ''}</span></button></li>)}</ul>}<button className="btn btn-soft mt-2" onClick={() => open({ kind: 'event', id: null, courseId: c.id })}>Add a class</button></section>
-      </>}
-      <form className="flex flex-col gap-4" onSubmit={(e) => { e.preventDefault(); void save().then((ok) => ok && open(null)) }}>
-        <Field label="Name"><input className="field" value={f.name} maxLength={120} required placeholder="Research methods" onChange={(e) => set({ ...f, name: e.target.value })} /></Field>
-        <div className="grid grid-cols-2 gap-3"><Field label="Semester"><input className="field" value={f.term} maxLength={80} placeholder="Semester 1" onChange={(e) => set({ ...f, term: e.target.value })} /></Field><Field label="Credits"><input className="field" inputMode="decimal" value={f.credits} onChange={(e) => set({ ...f, credits: e.target.value })} /></Field></div>
-        <Field label="Lecturer"><input className="field" value={f.teacher} maxLength={200} onChange={(e) => set({ ...f, teacher: e.target.value })} /></Field>
-        <div className="flex flex-wrap gap-2.5">{changed && <button className="btn btn-main">{c ? 'Save' : 'Add it'}</button>}
-          {c && <button type="button" className="btn btn-soft" onClick={() => run(act.saveCourse(c.id, { finished: !c.finished })).then(() => open(null))}>{c.finished ? 'I’m taking this again' : 'I finished this module'}</button>}
-          {c && work.length === 0 && classes.length === 0 && !snap.assessments.some((a) => a.courseId === c.id) && <button type="button" className="btn-text" onClick={() => run(act.removeCourse(c.id)).then(() => open(null))}>Remove</button>}</div>
-      </form>
+    <Dialog title={c.name} lead={<Sticker name="book" size={48} />} onClose={() => void save().then(() => open(null))}>
+      {c.group && <button type="button" className="btn-text -my-2 -ml-2.5 self-start text-left" onClick={() => void save().then(() => open({ kind: 'programme', name: c.group! }))}>Part of {c.group}</button>}
+      <Modules c={c} />
+      {link && <a className="btn btn-soft self-start" href={link} target="_blank" rel="noreferrer">Open the course</a>}
+      <Fold title="Assignments and classes" open={held}>
+        <section aria-label="Assignments">{work.length > 0 && <ul className="divide-y divide-hair">{work.map((a) => <li key={a.id}><button className="flex min-h-12 w-full items-center justify-between gap-3 py-2 text-left" onClick={() => open({ kind: 'assessment', id: a.id })}><span className="min-w-0 break-words">{a.title}</span><span className="flex-none text-[15px] text-soft">{a.status === 'done' ? 'Handed in' : a.due ? dueText(a.due, today) : ''}</span></button></li>)}</ul>}<button className="btn btn-soft mt-2" onClick={() => open({ kind: 'assessment', id: null, courseId: id })}>Add an assignment</button></section>
+        {mark && <p>Your marks so far average {mark.mark}%, from {mark.weight}% of the course.</p>}
+        <section aria-label="Classes">{classes.length > 0 && <ul className="divide-y divide-hair">{classes.map((e) => <li key={e.id}><button className="flex min-h-12 w-full items-center justify-between gap-3 py-2 text-left" onClick={() => open({ kind: 'event', id: e.id })}><span className="min-w-0 break-words">{e.title}</span><span className="flex-none text-[15px] text-soft">{e.weekly ? `${fromYmd(e.date).toLocaleDateString('en-GB', { weekday: 'long' })}s` : shortDay(e.date)}{e.start ? `, ${at(e.start)}` : ''}</span></button></li>)}</ul>}<button className="btn btn-soft mt-2" onClick={() => open({ kind: 'event', id: null, courseId: id })}>Add a class</button></section>
+      </Fold>
+      <Fold title="Name and details"><form className="flex flex-col gap-4" onSubmit={(e) => { e.preventDefault(); void save() }}>
+        <Field label="Name"><input className="field" value={f.name} maxLength={120} required onChange={(e) => set({ ...f, name: e.target.value })} /></Field>
+        <div className="grid grid-cols-2 gap-3"><Field label="Hours"><input className="field" inputMode="decimal" value={f.hours} onChange={(e) => set({ ...f, hours: e.target.value.replace(',', '.') })} /></Field><Field label="Credits"><input className="field" inputMode="decimal" value={f.credits} onChange={(e) => set({ ...f, credits: e.target.value })} /></Field></div>
+        <Field label="Link"><input className="field" type="url" inputMode="url" autoCapitalize="off" placeholder="https://" value={f.url} maxLength={500} onChange={(e) => set({ ...f, url: e.target.value })} /></Field>
+        <div className="grid grid-cols-2 gap-3"><Field label="Semester"><input className="field" value={f.term} maxLength={80} placeholder="Semester 1" onChange={(e) => set({ ...f, term: e.target.value })} /></Field><Field label="Teacher"><input className="field" value={f.teacher} maxLength={200} onChange={(e) => set({ ...f, teacher: e.target.value })} /></Field></div>
+        <InProgramme c={c} />{changed && <button className="btn btn-main self-start">Save</button>}
+      </form></Fold>
+      <div className="flex flex-wrap gap-2.5"><button type="button" className="btn btn-soft" onClick={() => void save().then(() => run(act.finishCourse(id, c.finished ? null : undefined))).then((ok) => { if (ok && !c.finished) celebrate() })}>{c.finished ? 'I’m taking this again' : 'I finished this course'}</button>
+        {!held && <button type="button" className="btn-text" onClick={() => run(act.removeCourse(id)).then(() => open(null))}>Remove</button>}</div>
     </Dialog>
   )
 }
