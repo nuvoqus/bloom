@@ -125,7 +125,7 @@ function Data() {
   const { snap } = useBloom(), [said, say] = useState(''), file = useRef<HTMLInputElement>(null)
   const [pass, setPass] = useState(''), [shut, setShut] = useState<string | null>(null), [open2, setOpen2] = useState('')
   const save = async () => { const text = await exportAll(); if (await handOver(`bloom-backup-${ymd()}${pass ? '-locked' : ''}.json`, pass ? await seal(text, pass) : text, 'application/json')) { setPass(''); say(pass ? 'Locked backup made. Keep the password somewhere safe: nobody can open the file without it.' : 'Backup file made.'); await run(act.backedUp()) } }
-  const take = async (text: string) => { const n = await importAll(text); say(n ? `Brought in ${n} ${n === 1 ? 'thing' : 'things'}.` : 'Everything in that file is already here.') }
+  const take = async (text: string) => { const n = await importAll(text); say(n ? `Brought in ${n} ${n === 1 ? 'thing' : 'things'}.` : 'Everything in that file is here.') }
   const bring = async (f: File | undefined) => { if (!f) return; try { if (f.size > 50_000_000) throw new Error('That file is too large.'); const t = await f.text(); if (lockedFile(t)) { setShut(t); setOpen2(''); say('') } else await take(t) } catch (e) { say((e as Error).message) } }
   const unlock = async () => { try { await take(await unseal(lockedFile(shut!)!, open2)); setShut(null) } catch (e) { say((e as Error).message) } }
   return <>

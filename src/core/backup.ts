@@ -1,7 +1,7 @@
 import type { Assessment, Course, EventRow, Prefs, Session, Task } from './types.ts'
 import { validWheel } from './wheel.ts'
 import { validBlocksOfDay } from './blocks.ts'
-import { db, freshPrefs, init, load } from './db.ts'
+import { db, firstBasics, freshPrefs, init, load } from './db.ts'
 import { change, clearNotice } from './change.ts'
 import { blockById, validBlocks } from './compose.ts'
 import { NOTE_MAX, TIMER_MAX, timerLength } from './day.ts'
@@ -22,7 +22,7 @@ const list = (v: unknown): Raw[] => (Array.isArray(v) ? v.filter(isObj).slice(0,
 export async function exportAll(): Promise<string> {
   // Recordings stay on the device: they would make the file huge. Their words are in it once saved.
   const { voice: _, ...rest } = await load()
-  return JSON.stringify({ app: 'bloom', version: 6, exportedAt: new Date().toISOString(), ...rest }, null, 2)
+  return JSON.stringify({ app: 'bloom', version: 6, exportedAt: new Date().toISOString(), ...rest, items: await db.items.toArray() }, null, 2)
 }
 
 function readTask(r: Raw, now: number): Task | null {
@@ -83,6 +83,13 @@ function readPrefs(r: Raw): Partial<Prefs> {
   return out
 }
 
+const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
+/** Takes from a backup only the settings still as Bloom first set them here. A choice made on this device stays. */
+function fillIn(p: Prefs, look: Partial<Prefs>): Prefs {
+  const first = freshPrefs(), { timerMin, timerByHand, ...rest } = look, out: Prefs = { ...p, ...(!p.timerByHand && timerMin !== undefined && { timerMin, timerByHand: timerByHand ?? false }) }
+  const take = (to: Raw, from: Raw, was: Raw) => { for (const [k, v] of Object.entries(from)) { if (to[k] === undefined || same(to[k], was[k])) to[k] = v; else if (isObj(to[k]) && isObj(v) && isObj(was[k])) { to[k] = { ...(to[k] as Raw) }; take(to[k] as Raw, v, was[k] as Raw) } } }
+  take(out as unknown as Raw, rest, first as unknown as Raw); return out
+}
 /** Bloom was called Twynd for its first day, so that name still works. Adds what is missing and takes the newer copy of what is here. Never removes anything. */
 export async function importAll(json: string, now = Date.now()): Promise<number> {
   let file: unknown; try { file = JSON.parse(json) } catch { file = null }
@@ -105,11 +112,11 @@ export async function importAll(json: string, now = Date.now()): Promise<number>
     for (const t of tasks) { const had = await db.tasks.get(t.id); if (!had || (own && had.updatedAt < t.updatedAt)) { await w.put('tasks', t); n++ } }
     if (own) {
       for (const s of list(f.sessions).map(readSession)) if (s && !(await db.sessions.get(s.id)) && (await db.tasks.get(s.taskId))) await w.put('sessions', s)
-      for (const r of list(f.basics)) { const id = text(r.id, 120), words = text(r.text, 80).trim(); if (id && words && !(await db.basics.get(id))) await w.put('basics', { id, text: words, order: num(r.order, now) }) }
+      for (const r of list(f.basics)) { const id = text(r.id, 120), words = text(r.text, 80).trim(); if (id && words && ((had) => !had || (had.text !== words && firstBasics.some((b) => b.id === id && b.text === had.text)))(await db.basics.get(id))) await w.put('basics', { id, text: words, order: num(r.order, now) }) }
       for (const r of list(f.modules)) { const id = text(r.id, 20); if (moduleById(id) && !(await db.modules.get(id)) && (r.size === 'simple' || r.size === 'tucked')) await w.put('modules', { id, size: r.size, changedAt: num(r.changedAt, now), ...(text(r.name, 30).trim() && { name: text(r.name, 30).trim() }) }) }
     }
-    const p = { ...freshPrefs(), ...(await db.prefs.get('prefs')) }, look = own && isObj(f.prefs) && !p.welcomed ? readPrefs(f.prefs) : {}
-    if (!p.welcomed) await w.put('prefs', { ...p, ...look, welcomed: true })
+    const p = { ...freshPrefs(), ...(await db.prefs.get('prefs')) }, next = own && isObj(f.prefs) ? fillIn(p, readPrefs(f.prefs)) : p
+    if (!p.welcomed || !same(p, next)) await w.put('prefs', { ...next, welcomed: true })
     return n
   })
 }
