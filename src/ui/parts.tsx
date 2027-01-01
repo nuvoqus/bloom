@@ -84,6 +84,22 @@ export function Choice<T extends string | number>({ label, about, value, options
 export const Fold = ({ title, children, open, plain }: { title: string; children: ReactNode; open?: boolean; plain?: boolean }) => (
   <details className={`group/f ${plain ? 'mt-3' : 'card'}`} open={open}><summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 font-title text-lg [&::-webkit-details-marker]:hidden">{title}<span aria-hidden="true" className="text-2xl leading-none text-soft transition-transform group-open/f:rotate-90">›</span></summary><div className="mt-1.5 flex flex-col gap-3 pb-1">{children}</div></details>
 )
+/** Hours and minutes, any length up to `max`. Minutes over 59 are fine: 90 means an hour and a half. */
+export function Length({ title, from, min = 1, max, button = 'Set the time', left, save, onClose }: { title: string; from: number; min?: number; max: number; button?: string; /** The boxes say what is left. */ left?: boolean; save: (n: number) => Promise<unknown>; onClose: () => void }) {
+  const [h, setH] = useState(String(Math.floor(from / 60))), [m, setM] = useState(String(from % 60)), box = useRef<HTMLInputElement>(null), id = useId(), whole = (x: string) => x === '' || /^\d+$/.test(x)
+  const n = Number(h) * 60 + Number(m), ok = whole(h) && whole(m) && n >= min && n <= max
+  useEffect(() => { box.current?.focus(); box.current?.select() }, [])
+  const by = (d: number) => { const x = Math.min(max, Math.max(min, (ok ? n : from) + d)); setH(String(Math.floor(x / 60))); setM(String(x % 60)) }
+  const cell = (name: string, v: string, set: (x: string) => void, ref?: typeof box) => <label className="min-w-0 flex-1 text-center"><input ref={ref} className="field px-1 text-center font-title text-2xl" aria-label={left ? `${name} left` : name} inputMode="numeric" autoComplete="off" maxLength={4} value={v} aria-invalid={!ok} aria-describedby={id} onFocus={(e) => e.target.select()} onChange={(e) => set(e.target.value.trim())} /><span aria-hidden="true" className="text-[15px] text-soft">{name.toLowerCase()}</span></label>
+  return (
+    <form className="card" aria-label={title} onSubmit={(e) => { e.preventDefault(); if (ok) void run(save(n)).then((saved) => { if (saved) onClose() }) }}>
+      <p className="font-title text-lg">{title}</p>
+      <div className="mt-1.5 flex items-start gap-2"><button type="button" className="btn btn-soft w-12 flex-none px-0 text-2xl" aria-label="One less" onClick={() => by(-1)}>−</button>{cell('Hours', h, setH)}{cell('Minutes', m, setM, box)}<button type="button" className="btn btn-soft w-12 flex-none px-0 text-2xl" aria-label="One more" onClick={() => by(1)}>+</button></div>
+      <p id={id} className="mt-1 text-[15px] text-soft">{ok ? 'Any length is fine.' : `Whole numbers, up to ${Math.floor(max / 60)} hours.`}</p>
+      <div className="mt-2 flex gap-2.5"><button className="btn btn-main" disabled={!ok}>{button}</button><button type="button" className="btn btn-soft" onClick={onClose}>Never mind</button></div>
+    </form>
+  )
+}
 /** An ordinary on and off switch, with its name and what it does. */
 export function Switch({ name, about, on, disabled, onClick }: { name: string; about?: string; on: boolean; disabled?: boolean; onClick: () => void }) {
   return <li className="flex min-h-14 items-center justify-between gap-3 py-2"><span className="min-w-0"><span className="block font-extrabold">{name}</span>{about && <span className="block text-[15px] text-soft">{about}</span>}</span><button role="switch" aria-checked={on} aria-label={name} disabled={disabled} className="grid h-11 w-14 flex-none place-items-center" onClick={onClick}><span className={`flex h-8 w-13 items-center rounded-full p-1 transition-colors ${on ? 'justify-end bg-accent' : 'justify-start bg-line'}`}><span className="size-6 rounded-full bg-card" /></span></button></li>

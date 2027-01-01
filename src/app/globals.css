@@ -95,6 +95,9 @@
   .columns > * { min-width: 0; display: flex; flex-direction: column; gap: 20px; }
   @media (min-width: 1024px) { .columns { display: grid; grid-template-columns: 1fr 1fr; gap: 40px; align-items: start; } }
   .field { width: 100%; min-width: 0; min-height: 48px; padding: 8px 14px; border-radius: 16px; background: var(--card); box-shadow: inset 0 0 0 2px var(--line); }
+  /* iPhones give date and time boxes their own width and centre the words. This keeps them inside the page like every other box. */
+  input[type=date].field, input[type=time].field { -webkit-appearance: none; appearance: none; display: block; max-width: 100%; min-inline-size: 0; text-align: left; }
+  input[type=date].field::-webkit-date-and-time-value, input[type=time].field::-webkit-date-and-time-value { text-align: left; min-height: 1.5em; }
   select.field { appearance: none; padding-right: 42px; background: var(--card) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8' fill='none' stroke='%238b77ab' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M1 1.5l5 5 5-5'/%3E%3C/svg%3E") no-repeat right 16px center / 13px; }
   textarea.field { padding-block: 11px; }
   .sticker { filter: drop-shadow(0 2px 2px rgb(53 38 77 / .22)); }

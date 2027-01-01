@@ -1,0 +1,22 @@
+import { expect, test, type Page } from '@playwright/test'
+import AxeBuilder from '@axe-core/playwright'
+import { anchor, begin, shut, tab } from './help.ts'
+const clean = async (page: Page) => { await page.waitForTimeout(500); const r = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa']).analyze(); expect(r.violations.map((v) => `${v.id}: ${v.nodes[0]?.html}`)).toEqual([]); expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true) }
+const shot = async (page: Page, n: string, full = false) => { if (process.env.SHOTS) { await page.waitForTimeout(600); await page.screenshot({ path: `${process.env.SHOTS}/${n}.png`, fullPage: full }) } }
+test.beforeEach(async ({ page }) => { page.on('pageerror', (e) => { throw e }); await page.setViewportSize({ width: 393, height: 852 }) })
+
+test('a clock on the task: start, pause, be asked, carry on, past an hour, finish, and put the time right', async ({ page }) => {
+  await page.clock.install({ time: new Date(2027, 0, 5, 9, 40) }); await begin(page); await anchor(page, 'Clean the house'); await page.getByTestId('next-card').getByRole('button').first().click()
+  await clean(page); await shot(page, 'clock-task'); await page.getByRole('button', { name: 'Start the clock' }).click(); const face = page.getByRole('timer'); await page.clock.runFor(300_000); await expect(face).toHaveText(/5:0\d/); await clean(page); await shot(page, 'clock-now')
+  await tab(page, 'Plan'); const strip = page.getByRole('region', { name: 'Running clock' }); await expect(strip).toContainText('Clean the house'); await clean(page); await shot(page, 'clock-strip'); await strip.getByRole('button', { name: 'Pause' }).click()
+  await page.clock.runFor(660_000); const ask = page.getByRole('dialog', { name: 'Ready to carry on?' }); await expect(ask).toContainText('You paused Clean the house 11 minutes ago'); await clean(page); await shot(page, 'clock-ask')
+  await ask.getByRole('button', { name: '10 more minutes' }).click(); await expect(ask).toHaveCount(0); await page.clock.runFor(630_000); await ask.getByRole('button', { name: 'Back to Clean the house' }).click(); await expect(face).toHaveText(/5:[01]\d/)
+  await page.getByRole('button', { name: 'Change the time' }).click(); await page.getByLabel('Hours').fill('1'); await page.getByLabel('Minutes', { exact: true }).fill('10'); await page.getByRole('button', { name: 'Set the time' }).click(); await expect(face).toHaveText(/1:10:0\d/); await shot(page, 'clock-hours')
+  await page.getByRole('button', { name: 'Done' }).click(); await expect(page.getByText('You planned 15 min. It took 1 h 10 min.')).toBeVisible(); await clean(page); await shot(page, 'clock-finish'); await page.getByRole('button', { name: 'Back to Today' }).click()
+  await page.getByRole('button', { name: 'Clean the house is done' }).click(); await page.getByRole('button', { name: /How long did it really take/ }).click(); await page.getByLabel('Hours').fill('3'); await page.getByLabel('Minutes', { exact: true }).fill(''); await clean(page); await shot(page, 'clock-took'); await page.getByRole('button', { name: 'Save the time' }).click(); await expect(page.getByRole('dialog')).toContainText('3 h'); await shut(page)
+})
+test('a break that is over asks on any page; any length can be planned', async ({ page }) => {
+  await page.clock.install({ time: new Date(2027, 0, 5, 9, 40) }); await begin(page); await anchor(page, 'Essay'); await page.getByTestId('next-card').getByRole('button').first().click(); await page.getByRole('button', { name: 'Other', exact: true }).click(); await page.getByLabel('Hours').fill('4'); await page.getByLabel('Minutes', { exact: true }).fill('30'); await page.getByRole('button', { name: 'Set the time' }).click(); await page.getByRole('button', { name: 'Count down 4 h 30 min' }).click()
+  await expect(page.getByRole('timer')).toHaveText(/4:\d\d:\d\d/); await page.getByRole('button', { name: 'Break' }).click(); await page.getByRole('button', { name: '5 min', exact: true }).click(); await page.getByRole('link', { name: 'Now' }).click(); await page.clock.runFor(330_000)
+  const ask = page.getByRole('dialog', { name: 'Your break is over' }); await clean(page); await shot(page, 'clock-break'); await ask.getByRole('button', { name: 'Back to Essay' }).click(); await expect(page.getByRole('button', { name: 'Pause' })).toBeVisible()
+})

@@ -16,7 +16,7 @@ import { POST as typing } from '../src/app/api/ai/typing/route.ts'
 beforeEach(async () => { await db.transaction('rw', db.tables, async () => { for (const t of db.tables) await t.clear() }); await init(); vi.unstubAllEnvs(); vi.unstubAllGlobals() })
 
 describe('timer', () => {
-  it('takes any whole number of minutes', () => expect([0, 7, 7.4, 999, NaN].map(timerLength)).toEqual([5, 7, 7, 180, 5]))
+  it('takes any whole number of minutes', () => expect([0, 7, 7.4, 9999, NaN].map(timerLength)).toEqual([5, 7, 7, 1440, 5]))
   it('changes the time left, running or paused, and keeps what already ran', async () => {
     const t = (await act.capture('Essay'))[0]!, at = 1_000_000, now = async () => liveSession((await load()).sessions)!
     await act.startTimer(t.id, 25, at); await act.setTimeLeft(40, at + 10 * 60_000); expect(leftOf(await now(), at + 10 * 60_000)).toBe(40 * 60_000); expect((await now()).plannedMin).toBe(50)
