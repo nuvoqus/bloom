@@ -16,6 +16,7 @@ import { BloomContext, useDevice, useNow, useTab, type Sheet, type Tab } from '.
 import { MusicDock } from './Music.tsx'
 import { SpendSheet } from './screens/Money.tsx'
 import { celebrate, Sky } from './Sky.tsx'
+import { BlocksSheet } from './screens/Blocks.tsx'
 import { GoalSheet, PlantSheet } from './screens/Year.tsx'
 import { TargetSheet } from './screens/Dash.tsx'
 import { Toast } from './parts.tsx'
@@ -96,7 +97,7 @@ export function App() {
         {nav.slice(2).map(link)}
       </nav>
       <main ref={main} className={`mx-auto flex max-w-xl flex-col gap-5 px-5 pt-[calc(22px+env(safe-area-inset-top))] pb-[calc(var(--bar)+7rem)] lg:pb-24 ${['now', 'reset', 'settings', 'step', 'began', 'rest', 'finish'].includes(tab) ? '' : 'lg:max-w-[min(62rem,calc(100vw-17rem))]'}`}><Screen />{player && <MusicDock key={player.id} link={player} />}</main>
-      {sheet?.kind === 'stuck' && <StuckSheet />}{sheet?.kind === 'capture' && <CaptureSheet />}{sheet?.kind === 'target' && <TargetSheet key={sheet.role} role={sheet.role} />}{sheet?.kind === 'goal' && <GoalSheet key={sheet.id} id={sheet.id} />}{sheet?.kind === 'plant' && <PlantSheet slot={sheet.slot} />}{sheet?.kind === 'adjust' && <AdjustSheet />}{sheet?.kind === 'pick' && <PickSheet to={sheet.for} />}{sheet?.kind === 'task' && <TaskSheet key={sheet.id} id={sheet.id} />}
+      {sheet?.kind === 'stuck' && <StuckSheet />}{sheet?.kind === 'capture' && <CaptureSheet />}{sheet?.kind === 'target' && <TargetSheet key={sheet.role} role={sheet.role} />}{sheet?.kind === 'goal' && <GoalSheet key={sheet.id} id={sheet.id} />}{sheet?.kind === 'blocks' && <BlocksSheet />}{sheet?.kind === 'plant' && <PlantSheet slot={sheet.slot} />}{sheet?.kind === 'adjust' && <AdjustSheet />}{sheet?.kind === 'pick' && <PickSheet to={sheet.for} />}{sheet?.kind === 'task' && <TaskSheet key={sheet.id} id={sheet.id} />}
       {sheet?.kind === 'assessment' && (sheet.id ? <AssessmentSheet key={sheet.id} id={sheet.id} /> : <NewAssessmentSheet courseId={sheet.courseId} />)}{sheet?.kind === 'course' && <CourseSheet key={sheet.id} id={sheet.id} />}{sheet?.kind === 'event' && <EventSheet key={sheet.id} id={sheet.id} date={sheet.date} courseId={sheet.courseId} />}{sheet?.kind === 'search' && <SearchSheet />}{sheet?.kind === 'plan' && <PlanSheet />}{sheet?.kind === 'item' && <ItemSheet key={sheet.id} id={sheet.id} />}{sheet?.kind === 'cards' && <CardsSheet topic={sheet.topic} />}{sheet?.kind === 'spend' && <SpendSheet key={sheet.id} id={sheet.id} />}
       {help && <SupportSheet own={help.own} onClose={() => setHelp(null)} onOther={() => { const r = help.retry; setHelp(null); r() }} />}
       {!sheet && !help && <Still />}

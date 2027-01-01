@@ -34,13 +34,13 @@ export function Vision() {
   )
 }
 function AddDream({ onDone }: { onDone: () => void }) {
-  const [name, setName] = useState(''), [file, setFile] = useState<File | null>(null), [busy, setBusy] = useState(false)
-  const save = async () => { if (!name.trim() || busy) return; setBusy(true); const pic = file ? await shrink(file) : null; setBusy(false); if (await run(act.addDream(name, pic))) onDone() }
+  const [name, setName] = useState(''), [file, setFile] = useState<File | null>(null), [busy, setBusy] = useState(false), [said, say] = useState('')
+  const save = async () => { if (!name.trim() || busy) return; setBusy(true); const pic = file ? await shrink(file) : null; setBusy(false); if (pic && pic.data.byteLength > act.FILE_MAX) { say('That picture is larger than 15 MB. Try a smaller one, or add the words alone.'); return } if (await run(act.addDream(name, pic))) onDone() }
   return (
     <form className="card flex flex-col gap-3" onSubmit={(e) => { e.preventDefault(); void save() }}>
       <label className="flex flex-col gap-1.5"><span className="font-title text-lg">What is it?</span><input className="field" required maxLength={120} placeholder="A week by the sea" value={name} onChange={(e) => setName(e.target.value)} /></label>
-      <label className="btn btn-soft inline-flex cursor-pointer items-center self-start focus-within:outline-3 focus-within:outline-offset-2"><span className="max-w-60 truncate">{file ? file.name : 'Choose a picture'}</span><input type="file" accept="image/*" className="sr-only" onChange={(e) => setFile(e.target.files?.[0] ?? null)} /></label>
-      <p className="text-[15px] text-soft">A picture is optional. It stays on this device, and is not in backups.</p>
+      <label className="btn btn-soft inline-flex cursor-pointer items-center self-start focus-within:outline-3 focus-within:outline-offset-2"><span className="max-w-60 truncate">{file ? file.name : 'Choose a picture'}</span><input type="file" accept="image/*" className="sr-only" onChange={(e) => { say(''); setFile(e.target.files?.[0] ?? null) }} /></label>
+      <p role="status" className="text-[15px] text-soft">{said || 'A picture is optional. It stays on this device, and is not in backups.'}</p>
       <div className="flex gap-2"><button className="btn btn-main" disabled={busy}>{busy ? 'Adding…' : 'Add'}</button><button type="button" className="btn-text" onClick={onDone}>Never mind</button></div>
     </form>
   )

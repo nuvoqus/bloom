@@ -48,3 +48,4 @@ describe('bingo', () => {
     expect((await load()).items.map((i) => i.title)).toEqual(['A'])
   })
 })
+it('says so when a picture is too large, and saves nothing', async () => { await expect(act.addDream('Sea', { name: 'a.bin', mime: 'image/png', data: new ArrayBuffer(act.FILE_MAX + 1) })).rejects.toThrow(); expect((await load()).items).toEqual([]) })

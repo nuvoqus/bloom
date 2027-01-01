@@ -15,12 +15,14 @@ const covered = (page: Page, root: string) => page.evaluate((root) => {
   const bad: string[] = [], box = document.querySelector(root)!, all = [...box.querySelectorAll<HTMLElement>('button, a[href], input, select, textarea, summary')].filter((e) => e.checkVisibility() && e.getClientRects().length && !e.classList.contains('sr-only'))
   const say = (e: Element) => (e.getAttribute('aria-label') || e.textContent || e.tagName).slice(0, 40)
   const nav = document.querySelector('nav[aria-label="Main"]')!, bar = nav.checkVisibility() ? nav.getBoundingClientRect() : { top: innerHeight }
+  // What a sheet has scrolled out of sight is not on top of anything.
+  const seen = (e: Element) => { const r = e.getBoundingClientRect(), s = e.closest('.overflow-y-auto')?.getBoundingClientRect(); return s ? { left: r.left, right: r.right, top: Math.max(r.top, s.top), bottom: Math.min(r.bottom, s.bottom) } : r }
   for (const e of all) {
     e.scrollIntoView({ block: 'center', behavior: 'instant' }); const r = e.getBoundingClientRect()
     for (const [x, y] of [[r.left + r.width / 2, r.top + r.height / 2], [r.left + r.width / 2, r.top + 5], [r.left + r.width / 2, r.bottom - 5]] as const) { const hit = document.elementFromPoint(x, y); if (hit && !e.contains(hit) && !hit.contains(e) && !e.closest('label')?.contains(hit)) { bad.push(`${say(e)} is under ${say(hit)}`); break } }
     if (r.right > innerWidth + 1 || r.left < -1) bad.push(`${say(e)} runs off the side`)
     if (root === 'main' && r.bottom > bar.top) bad.push(`${say(e)} can only be seen behind the tab bar`)
-    for (const o of all) { if (o === e || o.contains(e) || e.contains(o)) continue; const q = o.getBoundingClientRect(); if (Math.min(r.right, q.right) - Math.max(r.left, q.left) > 2 && Math.min(r.bottom, q.bottom) - Math.max(r.top, q.top) > 2) bad.push(`${say(e)} overlaps ${say(o)}`) }
+    for (const o of all) { if (o === e || o.contains(e) || e.contains(o)) continue; const q = seen(o); if (Math.min(r.right, q.right) - Math.max(r.left, q.left) > 2 && Math.min(r.bottom, q.bottom) - Math.max(r.top, q.top) > 2) bad.push(`${say(e)} overlaps ${say(o)}`) }
   }
   window.scrollTo(0, 0); return bad
 }, root)
@@ -46,6 +48,7 @@ for (const s of sizes) for (const large of [false, true]) test(`nothing covers a
   for (const t of ['Today', 'Plan', 'My Life']) { await tab(t); await look(`${t.toLowerCase().replace(' ', '')}-tab`) }
   await page.getByRole('link', { name: /^Inbox/ }).click(); await look('inbox'); await page.goto('/#settings'); await look('settings')
   await page.goto('/#life/year'); await page.getByRole('button', { name: 'Plant a goal: A skill' }).click(); await page.getByLabel('What would you like this year?').fill('Learn to make bread that my neighbours ask for'); await page.getByLabel('One tiny first step').fill('Buy flour'); await look('plant', 'dialog[open]'); await page.getByRole('button', { name: 'Plant it' }).click(); await page.getByRole('button', { name: 'Book 30 minutes a week' }).click(); await look('goal', 'dialog[open]'); await page.getByRole('button', { name: 'Close' }).click(); await page.getByRole('button', { name: 'Fill it with ideas' }).click(); await page.locator('.flip').first().click(); await page.getByRole('button', { name: 'Add to my board' }).click(); await look('year')
+  await tab('Plan'); await page.getByRole('button', { name: /Give my day a shape/ }).click(); await look('shape-start', 'dialog[open]'); await page.getByRole('button', { name: 'Start from this' }).click(); await look('shape-edit', 'dialog[open]'); await page.getByRole('button', { name: 'Close', exact: true }).click()
   for (const g of ['look', 'today', 'timer', 'calendar', 'data']) { await page.goto(`/#settings/${g}`); await look(`settings-${g}`) }
   await tab('Today'); await page.getByRole('button', { name: 'I’m stuck' }).click(); await look('stuck', 'dialog[open]'); await page.getByRole('button', { name: /Start fresh/ }).click(); await look('reset'); await page.getByRole('button', { name: 'Go through them one by one' }).click(); await look('reset-one'); await page.getByRole('button', { name: /^Choose a new day/ }).click(); await look('reset-day'); await page.getByRole('button', { name: /^Ask for help/ }).click(); await look('reset-help')
 })
