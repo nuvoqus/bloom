@@ -1,6 +1,7 @@
 'use client'
 import { useEffect, useRef, useState } from 'react'
 import * as act from '../../core/actions.ts'
+import { habitDone, reads, tickedByBook } from '../../core/books.ts'
 import { dayWords } from '../../core/dates.ts'
 import { setDevice } from '../../core/device.ts'
 import { alarmTimes, byPart, countOf, countOn, COUNT_MAX, doneOn, faceOf, FACES, guess, onlyFace, type Part, PARTS, pieceOf, ROUTINES, sumOf, timeFor, unitFor } from '../../core/habits.ts'
@@ -14,6 +15,7 @@ import { handOver } from '../files.ts'
 import { Choice, DayBack, Field, Fold, Switch } from '../parts.tsx'
 import { celebrate } from '../Sky.tsx'
 import { TopBack } from '../Top.tsx'
+import { FromBook } from './Reading.tsx'
 import { nameOf } from './Space.tsx'
 
 const grown = (n: number) => (n === 0 ? 0 : n < 3 ? 1 : n < 8 ? 2 : n < 20 ? 3 : 4)
@@ -32,13 +34,14 @@ export function Counter({ i, onOpen, date }: { i: Item; onOpen?: () => void; /**
       {edit !== null ? <form className="flex items-center gap-2" onSubmit={(e) => { e.preventDefault(); if (/^\d+$/.test(edit)) save() }}><input className="field" autoFocus inputMode="numeric" maxLength={4} aria-label={`${c.unit} ${dayWords(today, now)}`} value={edit} onFocus={(e) => e.target.select()} onChange={(e) => setEdit(e.target.value.trim())} /><button className="btn btn-main flex-none" disabled={!/^\d+$/.test(edit)}>Save</button></form>
         : <div className="flex flex-wrap items-center gap-2">{few ? <><button className="btn btn-go flex-1" aria-label={`Add a ${unitFor(c.unit, 1)}: ${name}`} onClick={() => add(1)}>+ 1 {unitFor(c.unit, 1)}</button><button className="btn btn-soft w-12 flex-none px-0 text-2xl" aria-label={`Take one back: ${name}`} disabled={!n} onClick={() => run(act.addCount(i.id, -1, today))}>−</button></>
           : <>{[1, 5, 10].map((by) => <button key={by} className="btn btn-soft min-w-0 flex-1 px-1" aria-label={`Add ${by}: ${name}`} onClick={() => add(by)}>+{by}</button>)}<button className="btn btn-soft flex-none px-3" aria-label={`Type how many: ${name}`} onClick={() => setEdit(String(n))}>Type</button></>}</div>}
+      {reads(i) && <FromBook date={today} />}
       {!c.goal && all > n && <p className="text-[15px] text-soft">{all} {unitFor(c.unit, all)} so far</p>}
     </div>
   )
 }
 function Tap({ i }: { i: Item }) {
-  const { snap, today } = useBloom(), on = ticked(snap, i.id, today)
-  return <button aria-pressed={on} aria-label={`${nameOf(i)}: ${on ? 'done today' : 'I did it'}`} onClick={() => run(act.tick(i.id))} className={`card flex h-full min-h-24 w-full flex-col items-center gap-1 px-1.5 text-center ${on ? 'bg-deep! text-on-deep' : ''}`}><span key={String(on)} className={`relative grid size-11 place-items-center rounded-full bg-rest ${on ? 'pop' : ''}`}><Face i={i} />{on && <span className="absolute -right-1.5 -bottom-1 grid size-6 place-items-center rounded-full bg-accent text-bg"><Icon name="check" size={16} bold /></span>}</span><span className="line-clamp-2 max-w-full text-[15px] leading-tight break-words">{nameOf(i)}</span></button>
+  const { snap, today, go } = useBloom(), book = tickedByBook(i, snap, today), on = book || ticked(snap, i.id, today)
+  return <button aria-pressed={on} aria-label={`${nameOf(i)}: ${book ? 'done today, from your books' : on ? 'done today' : 'I did it'}`} onClick={() => (book ? go('life', 'reading') : run(act.tick(i.id)))} className={`card flex h-full min-h-24 w-full flex-col items-center gap-1 px-1.5 text-center ${on ? 'bg-deep! text-on-deep' : ''}`}><span key={String(on)} className={`relative grid size-11 place-items-center rounded-full bg-rest ${on ? 'pop' : ''}`}><Face i={i} />{on && <span className="absolute -right-1.5 -bottom-1 grid size-6 place-items-center rounded-full bg-accent text-bg"><Icon name="check" size={16} bold /></span>}</span><span className="line-clamp-2 max-w-full text-[15px] leading-tight break-words">{nameOf(i)}</span></button>
 }
 /** On Today: a tap each, with the part of the day that fits the hour first. */
 export function HabitTaps() {
@@ -46,7 +49,7 @@ export function HabitTaps() {
   return <div className="mt-2 flex flex-col gap-3">{groups.map((g) => { const num = g.list.filter((i) => countOf(i)), plain = g.list.filter((i) => !countOf(i)); return <div key={g.id} className="flex flex-col gap-2">{(groups.length > 1 || g.id) && <h3 className="text-[15px] font-normal text-soft">{g.name}</h3>}{num.map((i) => <Counter key={i.id} i={i} />)}{plain.length > 0 && <ul className="grid grid-cols-3 gap-2 sm:grid-cols-4">{plain.map((i) => <li key={i.id}><Tap i={i} /></li>)}</ul>}</div> })}</div>
 }
 /** The small row on the habits tile: clear once done, pale until then. */
-export const HabitDots = ({ list }: { list: Item[] }) => { const { snap, today } = useBloom(); return <><span className="sr-only">{list.filter((i) => doneOn(i, snap.ticks, today)).length} of {list.length} done</span><span aria-hidden="true" className="flex flex-wrap gap-1.5">{list.slice(0, 6).map((i) => { const on = doneOn(i, snap.ticks, today); return <i key={`${i.id}${on}`} className={`grid size-8 place-items-center rounded-full bg-card not-italic ${on ? 'pop outline-2 outline-accent' : 'opacity-60'}`}><Face i={i} size={18} /></i> })}</span></> }
+export const HabitDots = ({ list }: { list: Item[] }) => { const { snap, today } = useBloom(); return <><span className="sr-only">{list.filter((i) => habitDone(i, snap, today)).length} of {list.length} done</span><span aria-hidden="true" className="flex flex-wrap gap-1.5">{list.slice(0, 6).map((i) => { const on = habitDone(i, snap, today); return <i key={`${i.id}${on}`} className={`grid size-8 place-items-center rounded-full bg-card not-italic ${on ? 'pop outline-2 outline-accent' : 'opacity-60'}`}><Face i={i} size={18} /></i> })}</span></> }
 
 type F = Record<string, string>
 const GAPS = [60, 90, 120, 180]
@@ -99,10 +102,10 @@ function Routine({ part, onClose }: { part: Part; onClose: () => void }) {
 }
 
 export function HabitGarden() {
-  const { snap, today, now, open } = useBloom(), all = snap.items.filter((i) => i.kind === 'habit'), groups = byPart(snap.items, new Date(now).getHours()), on = groups.flatMap((g) => g.list), off = all.filter((i) => i.state !== 'on'), [adding, setAdding] = useState<'one' | Part | null>(null), pinned = snap.prefs.pins.includes('garden'), [date, setDate] = useState(today), then = dayWords(date, today)
-  const row = (i: Item) => { if (countOf(i)) return <li key={i.id}><Counter key={date} date={date} i={i} onOpen={() => open({ kind: 'item', id: i.id })} /></li>; const done = ticked(snap, i.id, date); return (
+  const { snap, today, now, open, go } = useBloom(), all = snap.items.filter((i) => i.kind === 'habit'), groups = byPart(snap.items, new Date(now).getHours()), on = groups.flatMap((g) => g.list), off = all.filter((i) => i.state !== 'on'), [adding, setAdding] = useState<'one' | Part | null>(null), pinned = snap.prefs.pins.includes('garden'), [date, setDate] = useState(today), then = dayWords(date, today)
+  const row = (i: Item) => { if (countOf(i)) return <li key={i.id}><Counter key={date} date={date} i={i} onOpen={() => open({ kind: 'item', id: i.id })} /></li>; const book = tickedByBook(i, snap, date), done = book || ticked(snap, i.id, date); return (
     <li key={i.id} className="card flex items-center gap-3"><button className="flex min-h-11 min-w-0 flex-1 items-center gap-3 text-left" onClick={() => open({ kind: 'item', id: i.id })}><Face i={i} /><span className="min-w-0"><span className="block font-extrabold break-words">{nameOf(i)}</span>{i.fields.tiny && <span className="block text-[15px] break-words text-soft">Small version: {i.fields.tiny}</span>}</span></button>
-      <button className={`btn flex-none ${done ? 'btn-on' : 'btn-soft'}`} aria-pressed={done} aria-label={`${nameOf(i)}: ${done ? `done ${then}` : 'I did it'}`} onClick={() => run(act.tick(i.id, date))}>{done ? (date === today ? 'Done today' : 'Done') : 'I did it'}</button></li>) }
+      <button className={`btn flex-none ${done ? 'btn-on' : 'btn-soft'}`} aria-pressed={done} aria-label={`${nameOf(i)}: ${done ? `done ${then}` : 'I did it'}`} onClick={() => (book ? go('life', 'reading') : run(act.tick(i.id, date)))}>{done ? (date === today ? 'Done today' : 'Done') : 'I did it'}</button></li>) }
   return (
     <>
       <TopBack title="Habit garden" to="life" label="My Life" />

@@ -1,5 +1,6 @@
 // The wheel of life: a few parts of a life on one board, each with a 1 to 10 that fills from what the person logs. Pure.
 import { linesOf } from './become.ts'
+import { readingDays, reads } from './books.ts'
 import { addDays, ymd } from './dates.ts'
 import { hintFor } from './guess.ts'
 import { doneOn, guess, onlyFace } from './habits.ts'
@@ -69,6 +70,10 @@ export function scores(s: Logs, areas: Area[], from: string, to: string): { by: 
     if (a) time.set(a.id, time.get(a.id)! + worked)
   }
   for (const t of s.ticks) { const i = items.get(t.itemId); if (i && within(t.date) && (i.kind === 'become' || (i.kind === 'habit' && doneOn(i, s.ticks, t.date)))) put(areaOf(i, areas, s.items), { key: t.id, date: t.date, text: i.kind === 'become' ? i.fields.day || i.title : i.title, points: 1 }) }
+  // A day of reading is one point, however many books, and only when the reading habit has not given that day its point already.
+  const reader = s.items.filter(reads), home = (b?: Item) => (b?.fields.area ? areaOf(b, areas) : null) ?? (reader[0] && areaOf(reader[0], areas, s.items)) ?? areas.find((a) => a.id === 'growth') ?? null
+  for (const [date, titles] of readingDays(s)) if (within(date) && !reader.some((h) => doneOn(h, s.ticks, date))) put(home(s.items.find((i) => i.kind === 'book' && i.title === titles[0])), { key: `read/${date}`, date, text: `Read ${titles.join(', ')}`, points: 1 })
+  for (const i of s.items) if (i.kind === 'book' && i.state === 'done' && i.fields.ended && within(i.fields.ended)) put(home(i), { key: i.id, date: i.fields.ended, text: `Finished ${i.title}`, points: 1 })
   for (const i of s.items) if ((i.kind === 'goal' || i.kind === 'dream') && i.state === 'done') { const d = i.fields.reached ?? ymd(i.updatedAt); if (within(d)) put(areaOf(i, areas, s.items), { key: i.id, date: d, text: i.title, points: MILESTONE }) }
   return { loose, by: new Map(areas.map((a) => {
     const list = filled.get(a.id)!.sort((x, y) => y.date.localeCompare(x.date)), halves = Math.floor(time.get(a.id)! / HALF_HOUR); if (halves) list.push({ key: 'time', date: '', text: 'Time you logged', points: halves })

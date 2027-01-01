@@ -7,6 +7,7 @@ import { cleanTags, countWords, circles, nextGap, pageOf, readCards, type Recall
 import { COUNT_MAX } from './habits.ts'
 import { TOOK_MAX } from './honest.ts'
 import { type DoneStep, doneSteps, leftSteps, putDone, putLeft, STEPS_MAX } from './steps.ts'
+import { CHAPTERS_MAX, chaptersOf, COVER_MAX, validGoals } from './books.ts'
 import { validWheel } from './wheel.ts'
 import { validBlocksOfDay } from './blocks.ts'
 import { firstState, kindById } from './kinds.ts'
@@ -406,7 +407,7 @@ export const lockLayout = (blocks: Block[] | null) => change(blocks ? 'Layout lo
 export const setAnchorView = (anchorView: AnchorView) => change(null, async (w) => w.put('prefs', { ...(await prefs()), anchorView }))
 export const setStudyView = (studyView: StudyView) => change(null, async (w) => w.put('prefs', { ...(await prefs()), studyView }))
 export const setCalendarView = (calendarView: Prefs['calendarView']) => change(null, async (w) => w.put('prefs', { ...(await prefs()), calendarView }))
-export const setLook = (p: Partial<Pick<Prefs, 'theme' | 'mode' | 'calm' | 'moving' | 'glance' | 'targets' | 'weekends' | 'letters' | 'size' | 'offers'>>) => change(null, async (w) => w.put('prefs', { ...(await prefs()), ...p }))
+export const setLook = (p: Partial<Pick<Prefs, 'theme' | 'mode' | 'calm' | 'moving' | 'glance' | 'targets' | 'shelf' | 'weekends' | 'letters' | 'size' | 'offers'>>) => change(null, async (w) => w.put('prefs', { ...(await prefs()), ...p }))
 
 // ---- study
 /** Keeps the person's own words about where they got to. null = asked, and they skipped. */
@@ -494,7 +495,7 @@ export async function removeEvent(id: string) {
 const item = async (id: string): Promise<Item> => { const i = await db.items.get(id); if (!i) throw new Error('That is not here any more.'); return i }
 export type ItemEdit = Partial<Pick<Item, 'title' | 'body' | 'date' | 'state' | 'fields' | 'tags' | 'courseId'>>
 const shaped = (p: ItemEdit): ItemEdit => ({ ...p, ...(p.title !== undefined && { title: tidy(p.title, 500) }), ...(p.body !== undefined && { body: p.body.slice(0, 400_000) }), ...(p.tags && { tags: cleanTags(p.tags) }), ...(p.fields && { fields: Object.fromEntries(Object.entries(p.fields).filter(([, v]) => v !== '').map(([k, v]) => [k, v.slice(0, 50_000)])) }) })
-const typed = (p: ItemEdit) => [p.title, p.body, ...Object.values(p.fields ?? {})]
+const typed = (p: ItemEdit) => [p.title, p.body, ...Object.entries(p.fields ?? {}).flatMap(([k, v]) => (k === 'cover' ? [] : [v]))]
 const made = (kind: string, p: ItemEdit, now: number, page?: string): Item => ({ id: uid(), kind, ...(page && page !== kindById(kind)?.page && { page }), title: '', body: '', date: null, state: firstState(kind), fields: {}, tags: [], links: [], courseId: null, ...shaped(p), createdAt: now, updatedAt: now })
 export async function newItem(kind: string, p: ItemEdit, linkTo: string | null = null, now = Date.now(), page?: string): Promise<Item | null> {
   const k = kindById(kind), i = made(kind, p, now, page); if (!k || (!i.title && !i.body)) return null
@@ -581,6 +582,36 @@ export const plantHabits = (list: ItemEdit[], now = Date.now()) => vetted(list.f
   for (const [n, x] of list.entries()) await w.put('items', made('habit', x, now + n))
 }), true)
 export const tick = (itemId: string, date = ymd(), now = Date.now()) => change(null, async (w) => { const id = `${itemId}/${date}`; if (await db.ticks.get(id)) await w.remove('ticks', id); else { await item(itemId); await w.put('ticks', { id, itemId, date, createdAt: now, updatedAt: now }) } })
+// ---- books
+export interface BookEdit { title?: string; author?: string; chapters?: number | null; cover?: string; form?: string; stars?: number | null; began?: string; ended?: string; body?: string }
+const bookFields = (p: BookEdit): Record<string, string> => Object.fromEntries(Object.entries({
+  author: p.author === undefined ? undefined : tidy(p.author, 200), chapters: p.chapters === undefined ? undefined : p.chapters ? String(Math.min(CHAPTERS_MAX, Math.max(1, Math.round(p.chapters)))) : '', cover: p.cover !== undefined && p.cover.length <= COVER_MAX ? p.cover : undefined, form: p.form, stars: p.stars === undefined ? undefined : p.stars ? String(p.stars) : '', began: p.began, ended: p.ended,
+}).filter((e): e is [string, string] => e[1] !== undefined))
+const book = async (id: string) => { const i = await item(id); if (i.kind !== 'book') throw new Error('That is not a book.'); return i }
+export const addBook = (p: BookEdit & { title: string }, state = 'now', now = Date.now()) => vetted([p.title, p.author], () => change('Book added', async (w) => {
+  const i = made('book', { title: p.title, state, fields: bookFields({ ...p, ended: state === 'done' ? p.ended : undefined }) }, now); if (!i.title) return null
+  await w.put('items', i); return i
+}))
+export const editBook = (id: string, p: BookEdit, now = Date.now()) => vetted([p.title, p.author, p.body], () => change(null, async (w) => {
+  const i = await book(id), title = p.title === undefined ? i.title : tidy(p.title, 500) || i.title; await w.put('items', { ...i, ...shaped({ title, body: p.body ?? i.body, fields: { ...i.fields, ...bookFields(p) } }), updatedAt: now })
+}), true)
+/** The chapter they stopped at on a day. Reading something again, or the same chapter for days, is fine. Logging a book that was waiting starts it. */
+export const logChapter = (id: string, n: number, date = ymd(), now = Date.now()) => change((to: number) => `Chapter ${to} logged ${dayWords(date, ymd(now))}`, async (w) => {
+  const i = await book(id), key = `${id}/${date}`, had = await db.ticks.get(key), to = Math.min(chaptersOf(i) ?? CHAPTERS_MAX, Math.max(1, Math.round(n) || 1))
+  await w.put('ticks', { id: key, itemId: id, date, createdAt: had?.createdAt ?? now, updatedAt: now, n: to }); await w.put('items', { ...i, state: i.state === 'done' ? 'done' : 'now', updatedAt: now }); return to
+})
+export const dropLog = (id: string, date: string) => change('Taken off the log', async (w) => { if (await db.ticks.get(`${id}/${date}`)) await w.remove('ticks', `${id}/${date}`) })
+/** Finished on a day. A book that was logged along the way gets its last chapter on that day too. */
+export const finishBook = (id: string, date = ymd(), now = Date.now()) => change('Finished. Well read.', async (w) => {
+  const i = await book(id), of = chaptersOf(i), key = `${id}/${date}`, was = i.fields.ended, old = was && was !== date ? await db.ticks.get(`${id}/${was}`) : undefined; if (old && old.n === of && old.date > date) await w.remove('ticks', old.id)
+  const log = await db.ticks.where('itemId').equals(id).toArray()
+  if (of && log.length && log.every((t) => t.date <= date) && log.every((t) => (t.n ?? 1) < of)) { const had = log.find((t) => t.date === date); await w.put('ticks', { id: key, itemId: id, date, createdAt: had?.createdAt ?? now, updatedAt: now, n: of }) }
+  await w.put('items', { ...i, state: 'done', fields: { ...i.fields, ended: date }, updatedAt: now })
+})
+export const setBookState = (id: string, state: 'want' | 'now' | 'rest', now = Date.now()) => change({ want: 'Moved to up next', now: 'Happy reading', rest: 'Put down. Not every book is for you.' }[state], async (w) => { const i = await book(id), { ended: _, ...fields } = i.fields; await w.put('items', { ...i, state, fields, updatedAt: now }) })
+/** Something saved to read that turns out to be a book. Its link and the reason it was saved come along. */
+export const makeBook = (id: string, now = Date.now()) => change('Moved to your books', async (w) => { const i = await item(id); if (i.kind === 'reading') await w.put('items', { ...i, kind: 'book', updatedAt: now }) })
+export const setBookGoal = (year: string, n: number | null) => change(n ? 'Goal saved' : 'Goal taken away', async (w) => { const p = await prefs(), { [year]: _, ...rest } = p.books ?? {}; await w.put('prefs', { ...p, books: validGoals(n ? { ...rest, [year]: Math.round(n) } : rest) }) })
 /** The steps of a routine, or a shopping list, as tasks. Ones still open under the same name are not added twice. */
 export const linesToTasks = (itemId: string, lines: string[], now = Date.now()) => change((n: number) => (n === 0 ? 'Already on your list' : n === 1 ? 'Added 1 task' : `Added ${n} tasks`), async (w) => {
   const i = await item(itemId), page = pageOf(i), had = new Set((await db.tasks.where('itemId').equals(itemId).toArray()).filter((t) => t.status === 'open').map((t) => t.title)), fresh = [...new Set(lines.map((l) => tidy(l)).filter(Boolean))].filter((l) => !had.has(l)).slice(0, 50)

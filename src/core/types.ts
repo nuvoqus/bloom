@@ -237,11 +237,15 @@ export interface Prefs {
   /** The tiles at the top of Today, and the three targets. Shown unless false. */
   glance?: boolean
   targets?: boolean
+  /** The bookshelf on Today. Shown unless false. */
+  shelf?: boolean
   /** The coloured parts of a day, and whether weekends have them. */
   blocks?: DayBlock[]
   weekends?: boolean
   /** The parts of life on the board: renamed, left out or added, and the three that feed the rest. Missing = the usual eight. */
   wheel?: AreaSet[]
+  /** Books hoped for in a year, by year. Only if the person sets it. */
+  books?: Record<string, number>
   /** What to set up before starting, in the person's words. Missing = Bloom's own four. */
   setup?: string[]
   letters: 'clear' | 'airy' | 'story'

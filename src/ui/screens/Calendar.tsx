@@ -1,4 +1,5 @@
 'use client'
+import { readOn, sayRead } from '../../core/books.ts'
 import { useState } from 'react'
 import type { EventRow } from '../../core/types.ts'
 import { brandName, CalendarError } from '../../calendar/types.ts'
@@ -63,7 +64,7 @@ export function Calendar() {
   const line = (x: string) => { const items = itemsOn(snap, x), f = fromYmd(x), full = f.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' }); return (
     <li key={x} aria-label={full} className="flex items-start gap-3 py-1">
       <div className={`flex w-11 flex-none flex-col items-center rounded-2xl py-1 leading-tight ${x === today ? 'bg-accent text-bg' : ''}`}><span className="text-[15px]">{f.toLocaleDateString('en-GB', { weekday: 'short' })}</span><span className="font-title text-xl">{f.getDate()}</span></div>
-      <div className="min-w-0 flex-1">{items.length ? <ul className="flex flex-col gap-1.5">{items.map((i) => <WeekItem key={`${i.kind}${i.id}`} i={i} />)}</ul> : (x >= today || (!finishedOn(snap.tasks, x).length && !steppedOn(snap.tasks, x).length)) && <p className="flex min-h-12 items-center text-soft">{x < today ? '' : 'Free'}</p>}<DoneThen date={x} /></div>
+      <div className="min-w-0 flex-1">{items.length ? <ul className="flex flex-col gap-1.5">{items.map((i) => <WeekItem key={`${i.kind}${i.id}`} i={i} />)}</ul> : (x >= today || (!finishedOn(snap.tasks, x).length && !steppedOn(snap.tasks, x).length && !readOn(snap, x).length)) && <p className="flex min-h-12 items-center text-soft">{x < today ? '' : 'Free'}</p>}<DoneThen date={x} /></div>
       <button className="btn-text min-w-11 flex-none text-2xl" aria-label={`Add on ${full}`} onClick={() => open({ kind: 'event', id: null, date: x })}>+</button>
     </li>) }
   return (
@@ -96,8 +97,8 @@ export function Calendar() {
 
 /** What was finished that day, so a day gone by is not only what was planned. */
 function DoneThen({ date }: { date: string }) {
-  const { snap, open } = useBloom(), list = finishedOn(snap.tasks, date), part = steppedOn(snap.tasks, date); if (!list.length && !part.length) return null
-  return <ul aria-label="Done" className="mt-1.5 flex flex-wrap gap-1.5">{list.map((t) => <li key={t.id} className="max-w-full"><button aria-label={`${t.title}, done`} className="flex min-h-11 max-w-full items-center gap-2 rounded-2xl bg-rest px-3 py-1 text-left" onClick={() => open({ kind: 'task', id: t.id })}><span className="flex-none text-accent"><Icon name="check" size={18} bold /></span><span className="min-w-0 break-words">{t.title}</span></button></li>)}{part.map(({ task: t, steps }) => <li key={t.id} className="max-w-full"><button aria-label={`${steps.join(', ')}, done, part of ${t.title}`} className="flex min-h-11 max-w-full items-center gap-2 rounded-2xl bg-rest px-3 py-1 text-left" onClick={() => open({ kind: 'task', id: t.id })}><span className="flex-none text-accent"><Icon name="check" size={18} bold /></span><span className="min-w-0 break-words">{steps.join(', ')}<span className="block text-[15px] text-soft">{t.title}</span></span></button></li>)}</ul>
+  const { snap, open } = useBloom(), list = finishedOn(snap.tasks, date), part = steppedOn(snap.tasks, date), read = readOn(snap, date); if (!list.length && !part.length && !read.length) return null
+  return <ul aria-label="Done" className="mt-1.5 flex flex-wrap gap-1.5">{list.map((t) => <li key={t.id} className="max-w-full"><button aria-label={`${t.title}, done`} className="flex min-h-11 max-w-full items-center gap-2 rounded-2xl bg-rest px-3 py-1 text-left" onClick={() => open({ kind: 'task', id: t.id })}><span className="flex-none text-accent"><Icon name="check" size={18} bold /></span><span className="min-w-0 break-words">{t.title}</span></button></li>)}{part.map(({ task: t, steps }) => <li key={t.id} className="max-w-full"><button aria-label={`${steps.join(', ')}, done, part of ${t.title}`} className="flex min-h-11 max-w-full items-center gap-2 rounded-2xl bg-rest px-3 py-1 text-left" onClick={() => open({ kind: 'task', id: t.id })}><span className="flex-none text-accent"><Icon name="check" size={18} bold /></span><span className="min-w-0 break-words">{steps.join(', ')}<span className="block text-[15px] text-soft">{t.title}</span></span></button></li>)}{read.map((r) => <li key={r.book.id} className="max-w-full"><button aria-label={`${sayRead(r)}, done`} className="flex min-h-11 max-w-full items-center gap-2 rounded-2xl bg-rest px-3 py-1 text-left" onClick={() => open({ kind: 'item', id: r.book.id })}><span className="flex-none text-accent"><Icon name="book" size={18} /></span><span className="min-w-0 break-words">{sayRead(r)}</span></button></li>)}</ul>
 }
 /** Something from the person's other calendar. It is changed there, so Bloom can never spoil it. */
 function OutSheet({ e }: { e: EventRow }) {
