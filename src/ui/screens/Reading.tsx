@@ -1,7 +1,7 @@
 'use client'
 import { useEffect, useRef, useState } from 'react'
 import * as act from '../../core/actions.ts'
-import { booksOf, type BookYear, CHAPTERS_MAX, chaptersOf, COVER_MAX, coverOf, factsOf, filled, FORMS, logOf, monthsFrom, onShelf, planned, planOf, readOn, starsOf, yearOf } from '../../core/books.ts'
+import { booksOf, type BookYear, CHAPTERS_MAX, chaptersOf, COVER_MAX, coverOf, factsOf, filled, FORMS, genreOf, GENRES, logOf, monthsFrom, onShelf, planned, planOf, readOn, starsOf, yearOf } from '../../core/books.ts'
 import { dayWords, fromYmd } from '../../core/dates.ts'
 import type { Item } from '../../core/types.ts'
 import { Icon } from '../art.tsx'
@@ -62,6 +62,7 @@ export function MonthShelf() {
   const { snap, today, go } = useBloom(), month = today.slice(0, 7), here = onShelf(snap.items, month, true), hoped = planned(snap.items, today).get(month) ?? [], some = hoped.slice(0, Math.max(0, 7 - here.length)), more = hoped.length - some.length
   return <section aria-labelledby="month-shelf"><div className="flex items-center justify-between gap-2"><h2 id="month-shelf" className="text-xl">{monthName(month, today.slice(0, 4))} bookshelf</h2><button className="btn-text -mr-2.5" onClick={() => go('life', 'reading')}>All books</button></div><Shelves list={[...here, ...some]} n={Number(month.slice(5)) - 1} add={() => go('life', 'new-book')} />{more > 0 && <button className="btn-text -ml-2.5" onClick={() => go('life', 'reading')}>{more} more planned</button>}</section>
 }
+const PickGenre = ({ value, onPick }: { value: string; onPick: (v: string) => void }) => <Choice label="What kind of book?" value={value} options={GENRES.map((x) => ({ value: x as string, label: x }))} onPick={(v) => onPick(v === value ? '' : v)} />
 /** A month to read it in, or any time. */
 function PickMonth({ value, onPick }: { value: string; onPick: (m: string) => void }) {
   const { today } = useBloom(), list = monthsFrom(today), here = today.slice(0, 4)
@@ -115,14 +116,15 @@ function NowCard({ i }: { i: Item }) {
 
 /** Only the name is needed. */
 function NewBook({ onDone }: { onDone: () => void }) {
-  const { today } = useBloom(), [title, setTitle] = useState(''), [author, setAuthor] = useState(''), [n, setN] = useState(''), [cover, setCover] = useState(''), [state, setState] = useState('now'), [form, setForm] = useState(''), [ended, setEnded] = useState<string | null>(null), [plan, setPlan] = useState(''), busy = useRef(false)
-  const save = async () => { if (!title.trim() || busy.current) return; busy.current = true; const ok = await run(act.addBook({ title, author, chapters: Number(n) || null, cover, form, ...(ended && { ended }), ...(state === 'want' && plan && { plan }) }, state)); busy.current = false; if (ok) onDone() }
+  const { today } = useBloom(), [title, setTitle] = useState(''), [author, setAuthor] = useState(''), [n, setN] = useState(''), [cover, setCover] = useState(''), [state, setState] = useState('now'), [form, setForm] = useState(''), [ended, setEnded] = useState<string | null>(null), [plan, setPlan] = useState(''), [genre, setGenre] = useState(''), busy = useRef(false)
+  const save = async () => { if (!title.trim() || busy.current) return; busy.current = true; const ok = await run(act.addBook({ title, author, chapters: Number(n) || null, cover, form, genre, ...(ended && { ended }), ...(state === 'want' && plan && { plan }) }, state)); busy.current = false; if (ok) onDone() }
   return (
     <form aria-label="Add a book" className="card flex flex-col gap-4" onSubmit={(e) => { e.preventDefault(); void save() }}>
       <Field label="Which book?"><input className="field" required autoFocus maxLength={300} placeholder="Title" value={title} onChange={(e) => setTitle(e.target.value)} /></Field>
       <div className="grid grid-cols-[1fr_auto] gap-3"><Field label="Author"><input className="field" maxLength={200} placeholder="Optional" value={author} onChange={(e) => setAuthor(e.target.value)} /></Field><Field label="Chapters"><input className="field w-24!" inputMode="numeric" maxLength={3} placeholder="20" value={n} onChange={(e) => setN(e.target.value.replace(/\D/g, ''))} /></Field></div>
       <PickCover cover={cover || null} onPick={setCover} />
       <Choice label="Where are you with it?" value={state} options={[{ value: 'now', label: 'Reading now' }, { value: 'want', label: 'Up next' }, { value: 'done', label: 'Finished' }]} onPick={setState} />
+      <PickGenre value={genre} onPick={setGenre} />
       {state === 'want' && <PickMonth value={plan} onPick={setPlan} />}
       {state === 'done' && <DayBack label="When did you finish?" value={ended} onPick={setEnded} />}
       <Choice label="How?" value={form} options={FORMS.map((x) => ({ value: x, label: x }))} onPick={(v) => setForm(v === form ? '' : v)} />
@@ -151,18 +153,22 @@ export function Reading() {
   )
 }
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
+type GoalKey = 'all' | (typeof GENRES)[number]
+const GOALS: [GoalKey, string][] = [['all', 'All books'], ['Fiction', 'Fiction'], ['Non-fiction', 'Non-fiction']]
 function InYear() {
-  const { snap, today } = useBloom(), here = today.slice(0, 4), years = [...new Set([here, ...booksOf(snap.items, 'done').flatMap((i) => i.fields.ended?.slice(0, 4) ?? [])])].sort(), [year, setYear] = useState(here), at = years.indexOf(year), y = yearOf(snap, year), goal = snap.prefs.books?.[year] ?? null, [edit, setEdit] = useState<string | null>(null), n = y.list.length
+  const { snap, today } = useBloom(), here = today.slice(0, 4), years = [...new Set([here, ...booksOf(snap.items, 'done').flatMap((i) => i.fields.ended?.slice(0, 4) ?? [])])].sort(), [year, setYear] = useState(here), at = years.indexOf(year), y = yearOf(snap, year), goal = snap.prefs.books?.[year] ?? null, [edit, setEdit] = useState<Record<GoalKey, string> | null>(null), n = y.list.length, goalFor = (k: GoalKey) => snap.prefs.books?.[k === 'all' ? year : `${year}/${k}`] ?? null, any = GOALS.some(([k]) => goalFor(k))
   return (
     <section aria-labelledby="in-year" className="card flex flex-col gap-3.5">
       <div className="flex items-center justify-between gap-2"><h2 id="in-year" className="text-xl">My {year} in books</h2>{years.length > 1 && <div className="flex flex-none"><button className="btn-text min-w-11 text-xl" aria-label="The year before" disabled={at <= 0} onClick={() => setYear(years[at - 1]!)}>‹</button><button className="btn-text min-w-11 text-xl" aria-label="The year after" disabled={at >= years.length - 1} onClick={() => setYear(years[at + 1]!)}>›</button></div>}</div>
       <div><p><span className="font-title text-4xl leading-none">{n}</span> {goal ? `of ${goal} books` : n === 1 ? 'book read' : 'books read'}</p>{goal && <div aria-hidden="true" className="mt-2 h-3 overflow-hidden rounded-full bg-rest"><div className="h-full rounded-full bg-accent" style={{ width: `${Math.min(100, (n / goal) * 100)}%` }} /></div>}{goal && n >= goal && <p className="mt-1.5">You got there{n > goal ? `, and ${n - goal} more` : ''}.</p>}</div>
+      <ul className="grid grid-cols-2 gap-2.5">{y.genres.map((g, k) => { const of = goalFor(g.name as GoalKey); return <li key={g.name} className="flex flex-col justify-between gap-2 rounded-[18px] p-3" style={{ background: `var(--${k ? 'mint' : 'lilac'})` }}><p>{g.name}<span className="block"><b className="font-title text-2xl leading-none">{g.n}</b>{of ? ` of ${of}` : ''}</span></p>{of && <div aria-hidden="true" className="h-2.5 overflow-hidden rounded-full bg-card"><div className="h-full rounded-full bg-accent" style={{ width: `${Math.min(100, (g.n / of) * 100)}%` }} /></div>}</li> })}</ul>
+      {y.unmarked > 0 && <p className="text-[15px] text-soft">{y.unmarked === 1 ? 'One finished book has no kind yet.' : `${y.unmarked} finished books have no kind yet.`} Tap it on its shelf to choose one, if you like.</p>}
       {n > 0 && <div><p className="sr-only">{y.months.flatMap((l, m) => (l.length ? `${MONTHS[m]}: ${l.length}` : [])).join(', ')}</p><div aria-hidden="true" className="grid h-28 grid-cols-12 items-end gap-1">{y.months.map((l, m) => <div key={m} className="flex flex-col items-stretch gap-[3px]">{l.slice(0, 9).map((i) => <i key={i.id} className="h-2 rounded-[3px]" style={{ background: `color-mix(in srgb, var(--${tintOf(i)}) 55%, var(--accent))` }} />)}<span className="text-center text-[15px] leading-tight text-soft">{MONTHS[m]![0]}</span></div>)}</div></div>}
       {y.span !== null && <p>A book takes you <b className="font-extrabold">{days(near(y.span))}</b> from start to finish, on average.</p>}
       {y.days !== null && y.chapters !== null && <p>About <b className="font-extrabold">{days(Math.max(1, near(y.days)))} of reading</b> for a book of {chaps(near(y.chapters))}.</p>}
       <More y={y} />
-      {edit !== null ? <form className="flex items-center gap-2" onSubmit={(e) => { e.preventDefault(); void run(act.setBookGoal(year, Number(edit) || null)).then((ok) => { if (ok) setEdit(null) }) }}><input className="field" autoFocus inputMode="numeric" maxLength={3} aria-label={`Books I’d like to read in ${year}`} placeholder="How many?" value={edit} onChange={(e) => setEdit(e.target.value.replace(/\D/g, ''))} /><button className="btn btn-main flex-none">Save</button></form>
-        : year === here && <button className="btn-text -my-1.5 -ml-2.5 self-start" onClick={() => setEdit(goal ? String(goal) : '')}>{goal ? 'Change the goal' : 'Set a goal, if you like'}</button>}
+      {edit ? <form aria-label={`Goals for ${year}`} className="flex flex-col gap-3" onSubmit={(e) => { e.preventDefault(); void run(act.setBookGoals(year, Object.fromEntries(GOALS.map(([k]) => [k, Number(edit[k]) || null])))).then((ok) => { if (ok) setEdit(null) }) }}><p>How many would you like to read in {year}? Fill in any, or none.</p><div className="grid grid-cols-3 items-end gap-2.5">{GOALS.map(([k, label], x) => <Field key={k} label={label}><input className="field" autoFocus={!x} inputMode="numeric" maxLength={3} value={edit[k]} onChange={(e) => setEdit({ ...edit, [k]: e.target.value.replace(/\D/g, '') })} /></Field>)}</div><div className="flex gap-2"><button className="btn btn-main">Save</button><button type="button" className="btn-text" onClick={() => setEdit(null)}>Never mind</button></div></form>
+        : year === here && <button className="btn-text -my-1.5 -ml-2.5 self-start" onClick={() => setEdit(Object.fromEntries(GOALS.map(([k]) => [k, String(goalFor(k) ?? '')])) as Record<GoalKey, string>)}>{any ? 'Change the goals' : 'Set a goal, if you like'}</button>}
     </section>
   )
 }
@@ -186,6 +192,7 @@ export function BookSheet({ i }: { i: Item }) {
       {!done && <div className="card flex flex-col gap-4"><LogIt key={date} i={i} date={date} /><DayBack label="Which day?" value={date} onPick={setDate} /></div>}
       {done || ending ? <DayBack label="When did you finish?" value={f.to} onPick={(d) => { setEnding(false); if (done) void run(act.finishBook(i.id, d)); else finish(i, d) }} /> : <div className="flex flex-wrap gap-2"><button className="btn btn-main" onClick={() => setEnding(true)}>I finished it</button>{i.state === 'now' && <button className="btn btn-soft" onClick={() => run(act.setBookState(i.id, 'rest'))}>Put it down</button>}{i.state !== 'now' && <button className="btn btn-soft" onClick={() => run(act.setBookState(i.id, 'now'))}>{i.state === 'rest' ? 'Pick it up again' : 'Start reading'}</button>}</div>}
       {done && <fieldset><legend className="mb-1.5 font-title text-lg">How was it?</legend><div className="flex">{[1, 2, 3, 4, 5].map((n) => <button key={n} type="button" aria-pressed={stars === n} aria-label={`${n} ${n === 1 ? 'star' : 'stars'}`} className={`grid size-12 place-items-center text-[30px] leading-none text-accent ${n <= (stars ?? 0) ? '' : 'opacity-35'}`} onClick={() => run(act.editBook(i.id, { stars: stars === n ? null : n }))}>★</button>)}</div></fieldset>}
+      <PickGenre value={genreOf(i) ?? ''} onPick={(genre) => void run(act.editBook(i.id, { genre }))} />
       <Field label="What I took from it"><textarea className="field max-h-80 [field-sizing:content]" rows={2} maxLength={50_000} placeholder="A line is plenty" value={t.body} onChange={(e) => set({ body: e.target.value })} onBlur={() => void flush()} /></Field>
       {log.length > 0 && <Fold title={`Reading days (${log.length})`}><ul className="divide-y divide-hair">{log.map((l, k) => ({ ...l, more: k ? l.n - log[k - 1]!.n : 0 })).reverse().map((l) => <li key={l.date} className="flex min-h-12 items-center justify-between gap-3"><span className="min-w-0"><b className="font-extrabold">{short(l.date, today)}</b>: stopped at chapter {l.n}{l.more > 1 && <span className="text-soft"> ({l.more} on)</span>}</span><button className="btn-text flex-none" aria-label={`Remove ${short(l.date, today)}`} onClick={() => run(act.dropLog(i.id, l.date))}>Remove</button></li>)}</ul></Fold>}
       <Fold title="About the book" open={!i.fields.chapters && !done}>

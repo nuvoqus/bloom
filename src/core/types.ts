@@ -248,7 +248,7 @@ export interface Prefs {
   weekends?: boolean
   /** The parts of life on the board: renamed, left out or added, and the three that feed the rest. Missing = the usual eight. */
   wheel?: AreaSet[]
-  /** Books hoped for in a year, by year. Only if the person sets it. */
+  /** Books hoped for in a year, by year, or by year and kind as in 2027/Fiction. Only if the person sets it. */
   books?: Record<string, number>
   /** What to set up before starting, in the person's words. Missing = Bloom's own four. */
   setup?: string[]

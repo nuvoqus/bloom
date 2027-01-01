@@ -6,6 +6,8 @@ import type { Item, Snapshot, Tick } from './types.ts'
 
 export const CHAPTERS_MAX = 999, COVER_MAX = 48_000
 export const FORMS = ['Kindle', 'Paper', 'Audio']
+export const GENRES = ['Fiction', 'Non-fiction'] as const
+export const genreOf = (i: Pick<Item, 'fields'>) => GENRES.find((g) => g === i.fields.genre) ?? null
 export const booksOf = (items: Item[], state?: string) => items.filter((i) => i.kind === 'book' && (!state || i.state === state)).sort((a, b) => b.updatedAt - a.updatedAt)
 const number = (v: string | undefined, max: number) => { const n = Math.round(Number(v)); return n >= 1 ? Math.min(max, n) : null }
 export const chaptersOf = (i: Pick<Item, 'fields'>) => number(i.fields.chapters, CHAPTERS_MAX)
@@ -55,7 +57,7 @@ export function readingDays(s: Read): Map<string, string[]> {
 }
 
 // ---- a year in books
-export interface BookYear { list: Item[]; months: Item[][]; /** From first page to last, on average. */ span: number | null; /** Days of reading, on average, and the chapters they held. */ days: number | null; chapters: number | null; stars: number | null; author: { name: string; n: number } | null; longest: { book: Item; n: number } | null; forms: { name: string; n: number }[] }
+export interface BookYear { list: Item[]; months: Item[][]; /** From first page to last, on average. */ span: number | null; /** Days of reading, on average, and the chapters they held. */ days: number | null; chapters: number | null; stars: number | null; author: { name: string; n: number } | null; longest: { book: Item; n: number } | null; forms: { name: string; n: number }[]; /** Finished books of each kind, and the ones nobody has marked. */ genres: { name: string; n: number }[]; unmarked: number }
 const mean = (l: number[]) => (l.length ? l.reduce((a, b) => a + b, 0) / l.length : null)
 export function yearOf(s: Read, year: string): BookYear {
   const list = booksOf(s.items, 'done').filter((i) => i.fields.ended?.startsWith(`${year}-`)).sort((a, b) => b.fields.ended!.localeCompare(a.fields.ended!)), facts = list.map((i) => factsOf(i, s.ticks))
@@ -66,6 +68,7 @@ export function yearOf(s: Read, year: string): BookYear {
     span: mean(facts.flatMap((f) => f.span ?? [])), days: mean(logged.map((f) => f.days)), chapters: mean(logged.map((f) => f.of!)), stars: mean(list.flatMap((i) => starsOf(i) ?? [])),
     author: author && author.n > 1 ? author : null, longest: long && chaptersOf(long) && list.length > 1 ? { book: long, n: chaptersOf(long)! } : null,
     forms: FORMS.map((name) => ({ name, n: list.filter((i) => i.fields.form === name).length })).filter((f) => f.n),
+    genres: GENRES.map((name) => ({ name, n: list.filter((i) => genreOf(i) === name).length })), unmarked: list.filter((i) => !genreOf(i)).length,
   }
 }
-export const validGoals = (v: unknown): Record<string, number> => Object.fromEntries(Object.entries(typeof v === 'object' && v && !Array.isArray(v) ? v : {}).filter((e): e is [string, number] => /^[12]\d{3}$/.test(e[0]) && Number.isInteger(e[1]) && e[1] >= 1 && e[1] <= 999).slice(-40))
+export const validGoals = (v: unknown): Record<string, number> => Object.fromEntries(Object.entries(typeof v === 'object' && v && !Array.isArray(v) ? v : {}).filter((e): e is [string, number] => /^[12]\d{3}(\/(Fiction|Non-fiction))?$/.test(e[0]) && Number.isInteger(e[1]) && e[1] >= 1 && e[1] <= 999).slice(-120))

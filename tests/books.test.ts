@@ -35,10 +35,10 @@ it('adds up a year', async () => {
   const y = today.slice(0, 4), one = async (title: string, d: string, chapters: number, author: string, stars: number) => { const id = await add({ title, chapters, author, form: 'Kindle' }); await act.logChapter(id, 1, `${d.slice(0, 8)}01`); await act.finishBook(id, d); await act.editBook(id, { stars }); return id }
   await one('A', '2025-03-05', 10, 'Ann Lee', 4); await one('B', '2025-03-11', 30, 'ann lee', 5); await one('C', '2025-07-02', 5, 'Bo', 3); await add({ title: 'D', ended: '2024-07-02' }, 'done')
   const r = yearOf(await load(), '2025'); expect(r.list.map((i) => i.title)).toEqual(['C', 'B', 'A']); expect(r.months.map((m) => m.length)).toEqual([0, 0, 2, 0, 0, 0, 1, 0, 0, 0, 0, 0]); expect(r.span).toBe(6); expect(r.days).toBe(2); expect(r.chapters).toBe(15); expect(r.stars).toBe(4); expect(r.author).toMatchObject({ n: 2 }); expect(r.longest).toMatchObject({ n: 30 }); expect(r.forms).toEqual([{ name: 'Kindle', n: 3 }])
-  await act.setBookGoal(y, 12); expect((await load()).prefs.books).toEqual({ [y]: 12 }); await act.setBookGoal(y, null); expect((await load()).prefs.books).toEqual({}); expect(validGoals({ 2025: 4, x: 3, 2026: -1, 2027: 'a' })).toEqual({ 2025: 4 }); expect(validGoals(null)).toEqual({})
+  await act.setBookGoals(y, { all: 12 }); expect((await load()).prefs.books).toEqual({ [y]: 12 }); await act.setBookGoals(y, { all: null }); expect((await load()).prefs.books).toEqual({}); expect(validGoals({ 2025: 4, x: 3, 2026: -1, 2027: 'a' })).toEqual({ 2025: 4 }); expect(validGoals(null)).toEqual({})
 })
 it('brings the log, the goal and the cover back from a backup', async () => {
-  const id = await add({ cover, author: 'Ann' }); await act.logChapter(id, 3, ago(1)); await act.logChapter(id, 5); await act.setBookGoal('2027', 9); const file = await exportAll(), was = await get(id)
+  const id = await add({ cover, author: 'Ann' }); await act.logChapter(id, 3, ago(1)); await act.logChapter(id, 5); await act.setBookGoals('2027', { all: 9 }); const file = await exportAll(), was = await get(id)
   await db.delete(); await db.open(); await init(); await importAll(file); expect(await get(id)).toMatchObject({ fields: was.fields, state: 'now' }); expect(coverOf(await get(id))).toBe(cover); expect(await facts(id)).toMatchObject({ at: 5, days: 2 }); expect((await load()).prefs.books).toEqual({ 2027: 9 })
 })
 it('shows only its own small pictures, and never searches inside one', async () => {
@@ -59,4 +59,10 @@ it('plans a book for a month, and lets a month go by without a word', async () =
   expect(await names('2027-01-10')).toEqual([['2027-01', ['B']], ['2027-03', ['The long river']]]); expect(await names('2027-03-01')).toEqual([['2027-03', ['B', 'The long river']]]); expect(await names('2027-06-30')).toEqual([['2027-06', ['B', 'The long river']]]); expect(planOf(await get(c), today)).toBeNull()
   await act.editBook(a, { plan: '' }); expect((await get(a)).fields.plan).toBeUndefined(); await act.editBook(c, { plan: '2031-13' }); expect(planOf(await get(c), today)).toBeNull(); await act.logChapter(b, 1); expect(planOf(await get(b), today)).toBeNull()
   expect(monthsFrom('2027-11-30', 4)).toEqual(['2027-11', '2027-12', '2028-01', '2028-02']); await act.editBook(a, { plan: '2027-05' }); const file = await exportAll(); await db.delete(); await db.open(); await init(); await importAll(file); expect((await get(a)).fields.plan).toBe('2027-05')
+})
+it('splits a year into fiction and non-fiction, each with a goal of its own', async () => {
+  const a = await add({ ended: '2025-02-01', genre: 'Fiction' }, 'done'), b = await add({ title: 'B', ended: '2025-02-02' }, 'done'); await add({ title: 'C', genre: 'Fiction' }); let y = yearOf(await load(), '2025'); expect(y.genres).toEqual([{ name: 'Fiction', n: 1 }, { name: 'Non-fiction', n: 0 }]); expect(y.unmarked).toBe(1)
+  await act.editBook(b, { genre: 'Non-fiction' }); await act.editBook(a, { genre: '' }); y = yearOf(await load(), '2025'); expect(y.genres.map((g) => g.n)).toEqual([0, 1]); expect(y.unmarked).toBe(1)
+  await act.setBookGoals('2026', { all: 20 }); await act.setBookGoals('2027', { all: null, Fiction: 12, 'Non-fiction': 6 }); const books = { 2026: 20, '2027/Fiction': 12, '2027/Non-fiction': 6 }; expect((await load()).prefs.books).toEqual(books); const file = await exportAll(); await db.delete(); await db.open(); await init(); await importAll(file); expect((await load()).prefs.books).toEqual(books); expect((await get(b)).fields.genre).toBe('Non-fiction')
+  await act.setBookGoals('2027', { Fiction: null, 'Non-fiction': 7 }); expect((await load()).prefs.books).toEqual({ 2026: 20, '2027/Non-fiction': 7 }); expect(validGoals({ '2027/Poetry': 3 })).toEqual({})
 })

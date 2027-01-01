@@ -7,7 +7,7 @@ import { cleanTags, countWords, circles, nextGap, pageOf, readCards, type Recall
 import { COUNT_MAX } from './habits.ts'
 import { TOOK_MAX } from './honest.ts'
 import { type DoneStep, doneSteps, keepSubs, leftSteps, LEVELS, putDone, putLeft, putSubs, STEPS_MAX, SUBS_MAX, subsOf, undone, within } from './steps.ts'
-import { CHAPTERS_MAX, chaptersOf, COVER_MAX, validGoals } from './books.ts'
+import { CHAPTERS_MAX, chaptersOf, COVER_MAX, type GENRES, validGoals } from './books.ts'
 import { validWheel } from './wheel.ts'
 import { validBlocksOfDay } from './blocks.ts'
 import { firstState, kindById } from './kinds.ts'
@@ -594,9 +594,9 @@ export const plantHabits = (list: ItemEdit[], now = Date.now()) => vetted(list.f
 }), true)
 export const tick = (itemId: string, date = ymd(), now = Date.now()) => change(null, async (w) => { const id = `${itemId}/${date}`; if (await db.ticks.get(id)) await w.remove('ticks', id); else { await item(itemId); await w.put('ticks', { id, itemId, date, createdAt: now, updatedAt: now }) } })
 // ---- books
-export interface BookEdit { title?: string; author?: string; chapters?: number | null; cover?: string; form?: string; stars?: number | null; began?: string; ended?: string; /** YYYY-MM, or '' for any time. */ plan?: string; body?: string }
+export interface BookEdit { title?: string; author?: string; chapters?: number | null; cover?: string; form?: string; stars?: number | null; began?: string; ended?: string; genre?: string; /** YYYY-MM, or '' for any time. */ plan?: string; body?: string }
 const bookFields = (p: BookEdit): Record<string, string> => Object.fromEntries(Object.entries({
-  author: p.author === undefined ? undefined : tidy(p.author, 200), chapters: p.chapters === undefined ? undefined : p.chapters ? String(Math.min(CHAPTERS_MAX, Math.max(1, Math.round(p.chapters)))) : '', cover: p.cover !== undefined && p.cover.length <= COVER_MAX ? p.cover : undefined, form: p.form, stars: p.stars === undefined ? undefined : p.stars ? String(p.stars) : '', began: p.began, ended: p.ended, plan: p.plan,
+  author: p.author === undefined ? undefined : tidy(p.author, 200), chapters: p.chapters === undefined ? undefined : p.chapters ? String(Math.min(CHAPTERS_MAX, Math.max(1, Math.round(p.chapters)))) : '', cover: p.cover !== undefined && p.cover.length <= COVER_MAX ? p.cover : undefined, form: p.form, stars: p.stars === undefined ? undefined : p.stars ? String(p.stars) : '', began: p.began, ended: p.ended, plan: p.plan, genre: p.genre,
 }).filter((e): e is [string, string] => e[1] !== undefined))
 const book = async (id: string) => { const i = await item(id); if (i.kind !== 'book') throw new Error('That is not a book.'); return i }
 export const addBook = (p: BookEdit & { title: string }, state = 'now', now = Date.now()) => vetted([p.title, p.author], () => change('Book added', async (w) => {
@@ -622,7 +622,11 @@ export const finishBook = (id: string, date = ymd(), now = Date.now()) => change
 export const setBookState = (id: string, state: 'want' | 'now' | 'rest', now = Date.now()) => change({ want: 'Moved to up next', now: 'Happy reading', rest: 'Put down. Not every book is for you.' }[state], async (w) => { const i = await book(id), { ended: _, ...fields } = i.fields; await w.put('items', { ...i, state, fields, updatedAt: now }) })
 /** Something saved to read that turns out to be a book. Its link and the reason it was saved come along. */
 export const makeBook = (id: string, now = Date.now()) => change('Moved to your books', async (w) => { const i = await item(id); if (i.kind === 'reading') await w.put('items', { ...i, kind: 'book', updatedAt: now }) })
-export const setBookGoal = (year: string, n: number | null) => change(n ? 'Goal saved' : 'Goal taken away', async (w) => { const p = await prefs(), { [year]: _, ...rest } = p.books ?? {}; await w.put('prefs', { ...p, books: validGoals(n ? { ...rest, [year]: Math.round(n) } : rest) }) })
+/** Goals for a year: for all books, for each kind, or for none. Each stands alone. */
+export const setBookGoals = (year: string, g: Partial<Record<'all' | (typeof GENRES)[number], number | null>>) => change(Object.values(g).some(Boolean) ? 'Goal saved' : 'Goal taken away', async (w) => {
+  const p = await prefs(), out: Record<string, number> = { ...p.books }; for (const [k, n] of Object.entries(g)) { const key = k === 'all' ? year : `${year}/${k}`; if (n) out[key] = Math.round(n); else delete out[key] }
+  await w.put('prefs', { ...p, books: validGoals(out) })
+})
 /** The steps of a routine, or a shopping list, as tasks. Ones still open under the same name are not added twice. */
 export const linesToTasks = (itemId: string, lines: string[], now = Date.now()) => change((n: number) => (n === 0 ? 'Already on your list' : n === 1 ? 'Added 1 task' : `Added ${n} tasks`), async (w) => {
   const i = await item(itemId), page = pageOf(i), had = new Set((await db.tasks.where('itemId').equals(itemId).toArray()).filter((t) => t.status === 'open').map((t) => t.title)), fresh = [...new Set(lines.map((l) => tidy(l)).filter(Boolean))].filter((l) => !had.has(l)).slice(0, 50)
