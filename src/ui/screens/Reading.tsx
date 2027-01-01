@@ -1,7 +1,7 @@
 'use client'
 import { useEffect, useRef, useState } from 'react'
 import * as act from '../../core/actions.ts'
-import { booksOf, type BookYear, CHAPTERS_MAX, chaptersOf, COVER_MAX, coverOf, factsOf, filled, FORMS, logOf, onShelf, readOn, starsOf, yearOf } from '../../core/books.ts'
+import { booksOf, type BookYear, CHAPTERS_MAX, chaptersOf, COVER_MAX, coverOf, factsOf, filled, FORMS, logOf, monthsFrom, onShelf, planned, planOf, readOn, starsOf, yearOf } from '../../core/books.ts'
 import { dayWords, fromYmd } from '../../core/dates.ts'
 import type { Item } from '../../core/types.ts'
 import { Icon } from '../art.tsx'
@@ -45,7 +45,7 @@ const Decor = ({ n }: { n: number }) => n % 3 === 0
 function Plank({ list, n, last, add }: { list: Item[]; n: number; /** The end of this month’s books: there may be room for something nice. */ last: boolean; add?: () => void }) {
   const { snap, open } = useBloom(), room = 4 - list.length - (add ? 1 : 0)
   return (
-    <li><ul className="grid grid-cols-4 items-end px-1">{list.map((i) => { const f = factsOf(i, snap.ticks), mark = i.state === 'done' ? (f.span ? days(f.span) : 'Done') : f.at ? (f.of ? `${f.at} of ${f.of}` : `Ch. ${f.at}`) : 'New', say = i.state === 'done' ? `finished${f.span ? ` in ${days(f.span)}` : ''}` : f.at ? `chapter ${f.at}${f.of ? ` of ${f.of}` : ''}` : 'not started'
+    <li><ul className="grid grid-cols-4 items-end px-1">{list.map((i) => { const f = factsOf(i, snap.ticks), mark = i.state === 'done' ? (f.span ? days(f.span) : 'Done') : f.at ? (f.of ? `${f.at} of ${f.of}` : `Ch. ${f.at}`) : i.state === 'want' ? 'Planned' : 'New', say = i.state === 'done' ? `finished${f.span ? ` in ${days(f.span)}` : ''}` : f.at ? `chapter ${f.at}${f.of ? ` of ${f.of}` : ''}` : i.state === 'want' ? 'planned' : 'not started'
       return <li key={i.id} className="min-w-0"><button className="flex w-full flex-col items-center" aria-label={`${i.title}, ${say}${i.fields.form ? `, ${i.fields.form}` : ''}`} onClick={() => open({ kind: 'item', id: i.id })}>{i.fields.form && i.fields.form !== 'Paper' && <span className="mb-1 rounded-full bg-card px-2 text-[15px] leading-snug">{i.fields.form}</span>}<Rising i={i} className="aspect-[2/3] w-[90%] max-w-28" /><span className="plank grid h-8 w-full place-items-center text-[15px] leading-none font-bold whitespace-nowrap">{mark}</span></button></li> })}
       {add && <li className="min-w-0"><button className="flex w-full flex-col items-center" aria-label="Add a book" onClick={add}><span aria-hidden="true" className="grid aspect-[2/3] w-[90%] max-w-28 place-items-center rounded-[8px] border-2 border-dashed border-line text-3xl">+</span><span className="plank grid h-8 w-full place-items-center text-[15px] leading-none font-bold">Add</span></button></li>}
       {room > 0 && <li className="flex flex-col items-end" style={{ gridColumn: `span ${room}` }}><span className="flex w-full justify-end gap-3 pr-1">{last && <Decor n={n} />}{last && room > 1 && <Decor n={n + 1} />}</span><span aria-hidden="true" className="plank h-8 w-full" /></li>}</ul>
@@ -59,8 +59,13 @@ function Shelves({ list, n = 0, add }: { list: Item[]; n?: number; add?: () => v
 const monthName = (m: string, here: string) => `${MONTHS[Number(m.slice(5, 7)) - 1]}${m.slice(0, 4) === here ? '' : ` ${m.slice(0, 4)}`}`
 /** On Today: this month’s books. Tapping one logs a chapter, and its colour rises. */
 export function MonthShelf() {
-  const { snap, today, go } = useBloom(), month = today.slice(0, 7)
-  return <section aria-labelledby="month-shelf"><div className="flex items-center justify-between gap-2"><h2 id="month-shelf" className="text-xl">{monthName(month, today.slice(0, 4))} bookshelf</h2><button className="btn-text -mr-2.5" onClick={() => go('life', 'reading')}>All books</button></div><Shelves list={onShelf(snap.items, month, true)} n={Number(month.slice(5))- 1} add={() => go('life', 'new-book')} /></section>
+  const { snap, today, go } = useBloom(), month = today.slice(0, 7), here = onShelf(snap.items, month, true), hoped = planned(snap.items, today).get(month) ?? [], some = hoped.slice(0, Math.max(0, 7 - here.length)), more = hoped.length - some.length
+  return <section aria-labelledby="month-shelf"><div className="flex items-center justify-between gap-2"><h2 id="month-shelf" className="text-xl">{monthName(month, today.slice(0, 4))} bookshelf</h2><button className="btn-text -mr-2.5" onClick={() => go('life', 'reading')}>All books</button></div><Shelves list={[...here, ...some]} n={Number(month.slice(5)) - 1} add={() => go('life', 'new-book')} />{more > 0 && <button className="btn-text -ml-2.5" onClick={() => go('life', 'reading')}>{more} more planned</button>}</section>
+}
+/** A month to read it in, or any time. */
+function PickMonth({ value, onPick }: { value: string; onPick: (m: string) => void }) {
+  const { today } = useBloom(), list = monthsFrom(today), here = today.slice(0, 4)
+  return <Field label="Which month would you like to read it?"><select className="field" value={value} onChange={(e) => onPick(e.target.value)}><option value="">Any time</option>{(value && !list.includes(value) ? [...list, value] : list).map((m) => <option key={m} value={m}>{monthName(m, here)}</option>)}</select></Field>
 }
 function PickCover({ cover, onPick }: { cover: string | null; onPick: (url: string) => void }) {
   const [said, say] = useState(''), [busy, setBusy] = useState(false)
@@ -110,14 +115,15 @@ function NowCard({ i }: { i: Item }) {
 
 /** Only the name is needed. */
 function NewBook({ onDone }: { onDone: () => void }) {
-  const { today } = useBloom(), [title, setTitle] = useState(''), [author, setAuthor] = useState(''), [n, setN] = useState(''), [cover, setCover] = useState(''), [state, setState] = useState('now'), [form, setForm] = useState(''), [ended, setEnded] = useState<string | null>(null), busy = useRef(false)
-  const save = async () => { if (!title.trim() || busy.current) return; busy.current = true; const ok = await run(act.addBook({ title, author, chapters: Number(n) || null, cover, form, ...(ended && { ended }) }, state)); busy.current = false; if (ok) onDone() }
+  const { today } = useBloom(), [title, setTitle] = useState(''), [author, setAuthor] = useState(''), [n, setN] = useState(''), [cover, setCover] = useState(''), [state, setState] = useState('now'), [form, setForm] = useState(''), [ended, setEnded] = useState<string | null>(null), [plan, setPlan] = useState(''), busy = useRef(false)
+  const save = async () => { if (!title.trim() || busy.current) return; busy.current = true; const ok = await run(act.addBook({ title, author, chapters: Number(n) || null, cover, form, ...(ended && { ended }), ...(state === 'want' && plan && { plan }) }, state)); busy.current = false; if (ok) onDone() }
   return (
     <form aria-label="Add a book" className="card flex flex-col gap-4" onSubmit={(e) => { e.preventDefault(); void save() }}>
       <Field label="Which book?"><input className="field" required autoFocus maxLength={300} placeholder="Title" value={title} onChange={(e) => setTitle(e.target.value)} /></Field>
       <div className="grid grid-cols-[1fr_auto] gap-3"><Field label="Author"><input className="field" maxLength={200} placeholder="Optional" value={author} onChange={(e) => setAuthor(e.target.value)} /></Field><Field label="Chapters"><input className="field w-24!" inputMode="numeric" maxLength={3} placeholder="20" value={n} onChange={(e) => setN(e.target.value.replace(/\D/g, ''))} /></Field></div>
       <PickCover cover={cover || null} onPick={setCover} />
       <Choice label="Where are you with it?" value={state} options={[{ value: 'now', label: 'Reading now' }, { value: 'want', label: 'Up next' }, { value: 'done', label: 'Finished' }]} onPick={setState} />
+      {state === 'want' && <PickMonth value={plan} onPick={setPlan} />}
       {state === 'done' && <DayBack label="When did you finish?" value={ended} onPick={setEnded} />}
       <Choice label="How?" value={form} options={FORMS.map((x) => ({ value: x, label: x }))} onPick={(v) => setForm(v === form ? '' : v)} />
       <div className="flex gap-2"><button className="btn btn-main" disabled={!title.trim()}>Add the book</button><button type="button" className="btn-text" onClick={onDone}>Never mind</button></div>
@@ -127,14 +133,15 @@ function NewBook({ onDone }: { onDone: () => void }) {
 }
 
 export function Reading() {
-  const { snap, today, open, go, part } = useBloom(), now = booksOf(snap.items, 'now').sort((a, b) => a.createdAt - b.createdAt), next = booksOf(snap.items, 'want').sort((a, b) => a.createdAt - b.createdAt), done = booksOf(snap.items, 'done').sort((a, b) => (b.fields.ended ?? '').localeCompare(a.fields.ended ?? '')), rest = booksOf(snap.items, 'rest'), here = today.slice(0, 4), months = [...new Set(done.flatMap((i) => i.fields.ended?.slice(0, 7) ?? []))], undated = done.filter((i) => !i.fields.ended), none = !now.length && !next.length && !done.length && !rest.length, [adding, setAdding] = useState(part === 'new-book'), [all, setAll] = useState(false)
+  const { snap, today, open, go, part } = useBloom(), now = booksOf(snap.items, 'now').sort((a, b) => a.createdAt - b.createdAt), next = booksOf(snap.items, 'want').sort((a, b) => a.createdAt - b.createdAt), done = booksOf(snap.items, 'done').sort((a, b) => (b.fields.ended ?? '').localeCompare(a.fields.ended ?? '')), rest = booksOf(snap.items, 'rest'), here = today.slice(0, 4), months = [...new Set(done.flatMap((i) => i.fields.ended?.slice(0, 7) ?? []))], undated = done.filter((i) => !i.fields.ended), ahead = planned(snap.items, today), this7 = today.slice(0, 7), soon = [...(ahead.get(this7) ?? []), ...next.filter((i) => !planOf(i, today))], later = [...ahead].filter(([m]) => m !== this7), none = !now.length && !next.length && !done.length && !rest.length, [adding, setAdding] = useState(part === 'new-book'), [all, setAll] = useState(false)
   return (
     <>
       <TopBack title="Books" to="life" label="My Life" />
       {none && !adding && <p className="text-center">Add what you’re reading, then log the chapter you stop at. Bloom works out how many days a book takes you.</p>}
       {now.length > 0 && <section aria-labelledby="now-reading"><h2 id="now-reading" className="text-xl">Reading now</h2><ul className="mt-2 flex flex-col gap-3">{now.map((i) => <NowCard key={i.id} i={i} />)}</ul></section>}
       {adding ? <NewBook onDone={() => { setAdding(false); if (part === 'new-book') go('life', 'reading') }} /> : <button className={`btn ${now.length ? 'btn-soft' : 'btn-main'}`} onClick={() => setAdding(true)}>Add a book</button>}
-      {next.length > 0 && <section aria-labelledby="next-reading"><h2 id="next-reading" className="text-xl">Up next</h2><ul className="card mt-2 divide-y divide-hair py-1">{next.map((i) => <li key={i.id} className="flex items-center gap-3 py-2"><button className="flex min-h-12 min-w-0 flex-1 items-center gap-3 text-left" onClick={() => open({ kind: 'item', id: i.id })}><Cover i={i} className="h-16 w-11" /><span className="min-w-0"><span className="block font-extrabold break-words">{i.title}</span>{i.fields.author && <span className="block text-[15px] text-soft">{i.fields.author}</span>}</span></button><button className="btn btn-soft flex-none" aria-label={`Start ${i.title}`} onClick={() => run(act.setBookState(i.id, 'now'))}>Start</button></li>)}</ul></section>}
+      {soon.length > 0 && <section aria-labelledby="next-reading"><h2 id="next-reading" className="text-xl">Up next</h2><ul className="card mt-2 divide-y divide-hair py-1">{soon.map((i) => <li key={i.id} className="flex items-center gap-3 py-2"><button className="flex min-h-12 min-w-0 flex-1 items-center gap-3 text-left" onClick={() => open({ kind: 'item', id: i.id })}><Cover i={i} className="h-16 w-11" /><span className="min-w-0"><span className="block font-extrabold break-words">{i.title}</span>{i.fields.author && <span className="block text-[15px] text-soft">{i.fields.author}</span>}{planOf(i, today) && <span className="block text-[15px] text-soft">For {monthName(this7, here)}</span>}</span></button><button className="btn btn-soft flex-none" aria-label={`Start ${i.title}`} onClick={() => run(act.setBookState(i.id, 'now'))}>Start</button></li>)}</ul></section>}
+      {later.map(([m, list], k) => <section key={m} aria-label={`Planned for ${monthName(m, here)}`}><h2 className="text-xl">Planned for {monthName(m, here)}</h2><Shelves list={list} n={k + 1} /></section>)}
       {!none && <InYear />}
       {months.slice(0, all ? undefined : 4).map((m, k) => <section key={m} aria-label={`${monthName(m, here)} shelf`}><h2 className="text-xl">{monthName(m, here)}</h2><Shelves list={onShelf(snap.items, m)} n={k} /></section>)}
       {!all && months.length > 4 && <button className="btn-text -ml-2.5 self-start" onClick={() => setAll(true)}>Show {months.length - 4} more {months.length === 5 ? 'month' : 'months'}</button>}
@@ -175,6 +182,7 @@ export function BookSheet({ i }: { i: Item }) {
   return (
     <Dialog title="Book" onClose={() => void flush().then((ok) => ok && open(null))}>
       <div className="flex items-center gap-4"><Rising i={i} words={false} className="h-36 w-24" /><div className="flex min-w-0 flex-1 flex-col gap-1.5"><p className="font-title text-xl leading-tight break-words">{i.title}</p>{i.fields.author && <p className="text-[15px] text-soft">{i.fields.author}</p>}{done ? <p>Finished{f.to ? ` ${dayWords(f.to, today)}` : ''}</p> : <Where i={i} />}<Took i={i} /></div></div>
+      {i.state === 'want' && <PickMonth value={planOf(i, today) ?? ''} onPick={(plan) => void run(act.editBook(i.id, { plan }))} />}
       {!done && <div className="card flex flex-col gap-4"><LogIt key={date} i={i} date={date} /><DayBack label="Which day?" value={date} onPick={setDate} /></div>}
       {done || ending ? <DayBack label="When did you finish?" value={f.to} onPick={(d) => { setEnding(false); if (done) void run(act.finishBook(i.id, d)); else finish(i, d) }} /> : <div className="flex flex-wrap gap-2"><button className="btn btn-main" onClick={() => setEnding(true)}>I finished it</button>{i.state === 'now' && <button className="btn btn-soft" onClick={() => run(act.setBookState(i.id, 'rest'))}>Put it down</button>}{i.state !== 'now' && <button className="btn btn-soft" onClick={() => run(act.setBookState(i.id, 'now'))}>{i.state === 'rest' ? 'Pick it up again' : 'Start reading'}</button>}</div>}
       {done && <fieldset><legend className="mb-1.5 font-title text-lg">How was it?</legend><div className="flex">{[1, 2, 3, 4, 5].map((n) => <button key={n} type="button" aria-pressed={stars === n} aria-label={`${n} ${n === 1 ? 'star' : 'stars'}`} className={`grid size-12 place-items-center text-[30px] leading-none text-accent ${n <= (stars ?? 0) ? '' : 'opacity-35'}`} onClick={() => run(act.editBook(i.id, { stars: stars === n ? null : n }))}>★</button>)}</div></fieldset>}

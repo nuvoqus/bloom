@@ -1,7 +1,7 @@
 import { beforeEach, expect, it } from 'vitest'
 import * as act from '../src/core/actions.ts'
 import { exportAll, importAll } from '../src/core/backup.ts'
-import { coverOf, factsOf, filled, habitDone, onShelf, readOn, tickedByBook, validGoals, yearOf } from '../src/core/books.ts'
+import { coverOf, factsOf, filled, habitDone, monthsFrom, onShelf, planned, planOf, readOn, tickedByBook, validGoals, yearOf } from '../src/core/books.ts'
 import { proofsOf } from '../src/core/become.ts'
 import { addDays, ymd } from '../src/core/dates.ts'
 import { db, init, load } from '../src/core/db.ts'
@@ -53,4 +53,10 @@ it('fills a cover as far as the book is read, and keeps an unfinished book on th
   const a = await add(), b = await add({ title: 'No number', chapters: null }), up = async (id: string) => filled(await get(id), (await load()).ticks); expect(await up(a)).toBe(0); await act.logChapter(a, 5, ago(60)); expect(await up(a)).toBe(.25); await act.logChapter(a, 20); expect(await up(a)).toBe(1)
   await act.logChapter(b, 3); const low = await up(b); await act.logChapter(b, 300); expect(await up(b)).toBe(.85); expect(low).toBeGreaterThan(0); expect(low).toBeLessThan(.3); const names = async (m: string, now = false) => onShelf((await load()).items, m, now).map((i) => i.title)
   expect(await names(today.slice(0, 7), true)).toHaveLength(2); expect(await names(ago(60).slice(0, 7))).toEqual([]); await act.finishBook(b, ago(60)); expect(await up(b)).toBe(1); expect(await names(ago(60).slice(0, 7))).toEqual(['No number']); expect(await names(today.slice(0, 7), true)).toEqual(['The long river'])
+})
+it('plans a book for a month, and lets a month go by without a word', async () => {
+  const a = await add({ plan: '2027-03' }, 'want'), b = await add({ title: 'B', plan: '2027-01' }, 'want'), c = await add({ title: 'C' }, 'want'), names = async (day: string) => [...planned((await load()).items, day)].map(([m, l]) => [m, l.map((i) => i.title)])
+  expect(await names('2027-01-10')).toEqual([['2027-01', ['B']], ['2027-03', ['The long river']]]); expect(await names('2027-03-01')).toEqual([['2027-03', ['B', 'The long river']]]); expect(await names('2027-06-30')).toEqual([['2027-06', ['B', 'The long river']]]); expect(planOf(await get(c), today)).toBeNull()
+  await act.editBook(a, { plan: '' }); expect((await get(a)).fields.plan).toBeUndefined(); await act.editBook(c, { plan: '2031-13' }); expect(planOf(await get(c), today)).toBeNull(); await act.logChapter(b, 1); expect(planOf(await get(b), today)).toBeNull()
+  expect(monthsFrom('2027-11-30', 4)).toEqual(['2027-11', '2027-12', '2028-01', '2028-02']); await act.editBook(a, { plan: '2027-05' }); const file = await exportAll(); await db.delete(); await db.open(); await init(); await importAll(file); expect((await get(a)).fields.plan).toBe('2027-05')
 })

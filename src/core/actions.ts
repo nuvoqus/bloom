@@ -594,9 +594,9 @@ export const plantHabits = (list: ItemEdit[], now = Date.now()) => vetted(list.f
 }), true)
 export const tick = (itemId: string, date = ymd(), now = Date.now()) => change(null, async (w) => { const id = `${itemId}/${date}`; if (await db.ticks.get(id)) await w.remove('ticks', id); else { await item(itemId); await w.put('ticks', { id, itemId, date, createdAt: now, updatedAt: now }) } })
 // ---- books
-export interface BookEdit { title?: string; author?: string; chapters?: number | null; cover?: string; form?: string; stars?: number | null; began?: string; ended?: string; body?: string }
+export interface BookEdit { title?: string; author?: string; chapters?: number | null; cover?: string; form?: string; stars?: number | null; began?: string; ended?: string; /** YYYY-MM, or '' for any time. */ plan?: string; body?: string }
 const bookFields = (p: BookEdit): Record<string, string> => Object.fromEntries(Object.entries({
-  author: p.author === undefined ? undefined : tidy(p.author, 200), chapters: p.chapters === undefined ? undefined : p.chapters ? String(Math.min(CHAPTERS_MAX, Math.max(1, Math.round(p.chapters)))) : '', cover: p.cover !== undefined && p.cover.length <= COVER_MAX ? p.cover : undefined, form: p.form, stars: p.stars === undefined ? undefined : p.stars ? String(p.stars) : '', began: p.began, ended: p.ended,
+  author: p.author === undefined ? undefined : tidy(p.author, 200), chapters: p.chapters === undefined ? undefined : p.chapters ? String(Math.min(CHAPTERS_MAX, Math.max(1, Math.round(p.chapters)))) : '', cover: p.cover !== undefined && p.cover.length <= COVER_MAX ? p.cover : undefined, form: p.form, stars: p.stars === undefined ? undefined : p.stars ? String(p.stars) : '', began: p.began, ended: p.ended, plan: p.plan,
 }).filter((e): e is [string, string] => e[1] !== undefined))
 const book = async (id: string) => { const i = await item(id); if (i.kind !== 'book') throw new Error('That is not a book.'); return i }
 export const addBook = (p: BookEdit & { title: string }, state = 'now', now = Date.now()) => vetted([p.title, p.author], () => change('Book added', async (w) => {
