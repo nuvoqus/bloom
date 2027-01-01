@@ -15,6 +15,7 @@ import { isDo, kept, unsorted } from '../../core/guess.ts'
 import { over, pageOf } from '../../core/items.ts'
 import { Kept, KIND_NAMES, Sort } from './Sort.tsx'
 import { Greenhouse, HabitGarden, Joys, Manual } from './Tools.tsx'
+import { Year, YearCard } from './Year.tsx'
 import { SpacePage } from './SpacePage.tsx'
 
 export function TaskRow({ t, side }: { t: Task; side?: string }) {
@@ -45,6 +46,7 @@ export function Life() {
   if (part === 'kept') return <Kept />
   if (part === 'habits') return <HabitGarden />
   if (part === 'joys') return <Joys />
+  if (part === 'year') return <Year />
   if (part === 'ideas') return <Greenhouse />
   if (part === 'manual') return <Manual />
   if (isPage(part)) return <SpacePage key={part} id={part} />
@@ -56,6 +58,7 @@ export function Life() {
     <>
       <Top title="My Life" gear />
       {!d.knowsSettings && snap.tasks.some((t) => t.createdAt < MOVED) && <p className="flex items-center justify-between gap-2 rounded-[18px] bg-rest py-2 pr-2 pl-4"><span>“How Bloom fits you” is now Settings, the wheel at the top. Spaces and your Inbox live here.</span><button className="btn-text flex-none" onClick={() => setDevice({ knowsSettings: true })}>Got it</button></p>}
+      <YearCard />
       <a href="#life/inbox" className="card flex min-h-14 items-center gap-3 py-2"><span className="text-accent"><Icon name="box" size={24} /></span><span className="min-w-0 flex-1 font-extrabold">Inbox</span><span className="text-[15px] text-soft">{waiting ? `${waiting} to sort, no rush` : 'Empty'}</span><Icon name="next" size={20} /></a>
       <section aria-labelledby="pages"><h2 id="pages" className="sr-only">Your spaces</h2><div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">{shape.pages.filter((m) => m.id !== 'journal').map((m) => <PageTile key={m.id} m={m} about={about(m)} onClick={() => open({ kind: 'page', id: m.id })} />)}{habits > 0 && <button onClick={() => go('life', 'habits')} className="flex min-h-[92px] flex-col items-start justify-center gap-0.5 rounded-[18px] px-3.5 py-2.5 text-left" style={{ background: 'var(--mint)' }}><Icon name="sprout" size={24} /><span className="font-title text-[17px]">Habits</span><span className="text-[15px]">{habits === 1 ? '1 plant' : `${habits} plants`}</span></button>}</div></section>
       <section aria-labelledby="more"><h2 id="more" className="text-xl">More for you</h2><ul className="card mt-2 divide-y divide-hair py-1">

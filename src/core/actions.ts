@@ -463,6 +463,27 @@ export const linkItems = (a: string, b: string, on: boolean, now = Date.now()) =
   if (on) { if (!x.links.includes(b) && !y.links.includes(a)) await w.put('items', { ...x, links: [...x.links, b], updatedAt: now }) }
   else { if (x.links.includes(b)) await w.put('items', { ...x, links: x.links.filter((l) => l !== b), updatedAt: now }); if (y.links.includes(a)) await w.put('items', { ...y, links: y.links.filter((l) => l !== a), updatedAt: now }) }
 })
+// ---- my year
+const blankTask = (title: string, areaId: string, itemId: string, now: number): Task => ({ id: uid(), title, step: null, note: '', areaId, status: 'open', minutes: 15, due: null, anchorDate: null, anchoredAt: now, createdAt: now, updatedAt: now, completedAt: null, assessmentId: null, aim: null, leftOff: '', leftAt: null, itemId, repeat: null, wakes: null, after: null, star: false })
+/** A goal and its first tiny step, together, so a goal is never only a wish on a wall. The step may be left out. */
+export const plantGoal = (slot: string, title: string, first: string, now = Date.now()) => vetted([title, first], () => change('Planted', async (w) => {
+  const i = made('goal', { title, fields: { slot } }, now), step = tidy(first); if (!i.title) return null
+  await w.put('items', i); await openPage(w, 'goals', now); if (step) await w.put('tasks', blankTask(step, 'goals', i.id, now)); return i
+}))
+/** The season's one question. Letting go needs no reason, and Undo brings it back. */
+export const answerSeason = (id: string, season: string, keep: boolean, now = Date.now()) => change(keep ? 'Kept. See you next season.' : 'Let go. That makes room.', async (w) => { const i = await item(id); await w.put('items', { ...i, state: keep ? i.state : 'gone', fields: { ...i.fields, checked: season }, updatedAt: now }) })
+export const setGoalState = (id: string, state: 'on' | 'rest' | 'done', now = Date.now()) => change({ on: 'Growing again', rest: 'Resting. It keeps every petal.', done: 'You did it' }[state], async (w) => w.put('items', { ...(await item(id)), state, updatedAt: now }))
+/** Writes bingo squares. Empty words clear a square that is not done. */
+export const writeSquares = (card: string, list: { at: number; text: string }[], now = Date.now()) => vetted(list.map((x) => x.text), () => change(list.length > 1 ? 'Your card is ready' : null, async (w) => {
+  const had = (await db.items.where('kind').equals('square').toArray()).filter((i) => i.fields.card === card)
+  for (const x of list) { const i = had.find((h) => h.fields.at === String(x.at)), title = tidy(x.text, 60); if (i && !title) { if (i.state !== 'done') await w.remove('items', i.id) } else if (title && i?.title !== title) await w.put('items', i ? { ...i, title, updatedAt: now } : made('square', { title, fields: { card, at: String(x.at) } }, now)) }
+}))
+export const flipSquare = (id: string, now = Date.now()) => change(null, async (w) => { const i = await item(id); await w.put('items', { ...i, state: i.state === 'done' ? 'open' : 'done', updatedAt: now }) })
+/** A dream with its picture, in one go. */
+export const addDream = (title: string, pic: { name: string; mime: string; data: ArrayBuffer } | null, now = Date.now()) => vetted([title], () => change('On your board', async (w) => {
+  const i = made('dream', { title }, now); if (!i.title || (pic && pic.data.byteLength > FILE_MAX)) return; await w.put('items', i); await openPage(w, 'dreams', now)
+  if (pic) { const id = uid(); await w.put('files', { id, itemId: i.id, name: pic.name.slice(0, 200), mime: pic.mime.slice(0, 120), size: pic.data.byteLength, createdAt: now, updatedAt: now }); await w.put('blobs', { id, data: pic.data }) }
+}))
 /** Did it, or said hello. A second tap takes it back. */
 export const tick = (itemId: string, date = ymd(), now = Date.now()) => change(null, async (w) => { const id = `${itemId}/${date}`; if (await db.ticks.get(id)) await w.remove('ticks', id); else { await item(itemId); await w.put('ticks', { id, itemId, date, createdAt: now, updatedAt: now }) } })
 /** The steps of a routine, or a shopping list, as tasks. Ones still open under the same name are not added twice. */

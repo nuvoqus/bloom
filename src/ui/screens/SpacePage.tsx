@@ -14,7 +14,9 @@ import { HealthSpace } from './Health.tsx'
 import { TaskList } from './Life.tsx'
 import { MoneySpace } from './Money.tsx'
 import { ResearchTools } from './Research.tsx'
-import { Board, Shelf, SpaceRow } from './Space.tsx'
+import { Shelf, SpaceRow } from './Space.tsx'
+import { YearCard } from './Year.tsx'
+import { Vision } from './Vision.tsx'
 import { StudyBlock, StudySpace } from './Study.tsx'
 
 /** Kinds that move along are projects. These have a state too, but people look them up more than they work on them. */
@@ -31,13 +33,14 @@ function shelvesOf(page: string): { projects: KindDef[]; notes: KindDef[] } {
 
 export function SpacePage({ id }: { id: string }) {
   const { shape } = useBloom(), m = [...shape.pages, ...shape.waiting].find((x) => x.id === id)!, first: Part = id === 'body' || id === 'money' ? 'own' : 'next', [part, setPart] = useState<Part>(first)
-  if (PLAIN.includes(id)) return <><TopBack title={m.name} to="life" label="My Life" />{id === 'dreams' && <Board />}{kindsOn(id).map((k, n) => <Shelf key={k.id} k={k} page={id} open={n === 0} />)}{(id !== 'journal' || shape.busy.includes(id)) && <Tasks id={id} name={m.name} quiet />}</>
+  if (PLAIN.includes(id)) return <><TopBack title={m.name} to="life" label="My Life" />{id === 'dreams' && <Vision />}{kindsOn(id).map((k, n) => <Shelf key={k.id} k={k} page={id} open={n === 0} />)}{(id !== 'journal' || shape.busy.includes(id)) && <Tasks id={id} name={m.name} quiet />}</>
   const { projects, notes } = shelvesOf(id), tabs: [Part, string][] = [...(first === 'own' ? [['own', id === 'money' ? 'Money' : 'Check in'] as [Part, string]] : []), ['next', 'Next'], ...(first === 'own' ? [] : [['projects', 'Projects'] as [Part, string]]), ['notes', first === 'own' ? 'More' : 'Notes']]
   return (
     <>
       <TopBack title={m.name} to="life" label="My Life" />
       <div role="group" aria-label={`Parts of ${m.name}`} className="flex rounded-full bg-rest p-1">{tabs.map(([p, label]) => <button key={p} aria-pressed={part === p} className={`min-h-11 flex-1 rounded-full px-1 text-[15px] ${part === p ? 'bg-card font-extrabold shadow-sm' : ''}`} onClick={() => setPart(p)}>{label}</button>)}</div>
       {part === 'own' && (id === 'money' ? <MoneySpace /> : <HealthSpace />)}
+      {id === 'goals' && part === 'next' && <YearCard />}
       {part === 'next' && <Next id={id} name={m.name} />}
       {part === 'projects' && <>{id === 'study' && <StudySpace />}{projects.map((k, n) => <Shelf key={k.id} k={k} page={id} open={n === 0 && id !== 'study'} />)}</>}
       {part === 'notes' && <><Thoughts id={id} />{first === 'own' && projects.map((k) => <Shelf key={k.id} k={k} page={id} open={false} />)}{notes.map((k, n) => <Shelf key={k.id} k={k} page={id} open={n === 0} />)}{id === 'research' && <ResearchTools />}{id === 'study' && <CardsFold />}</>}
