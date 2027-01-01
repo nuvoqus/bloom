@@ -23,6 +23,7 @@ import { GoalSheet, PlantSheet } from './screens/Year.tsx'
 import { TargetSheet } from './screens/Dash.tsx'
 import { Toast } from './parts.tsx'
 import { PartSheet } from './screens/Part.tsx'
+import { parted } from '../core/guess.ts'
 import { areaOfTask, areasOf } from '../core/wheel.ts'
 import { Icon, type IconName } from './art.tsx'
 import { Calendar, EventSheet, SearchSheet } from './screens/Calendar.tsx'
@@ -79,8 +80,7 @@ export function App() {
   const value = useMemo(() => {
     if (!snap || !boot || boot === 'broken') return null
     // Only for showing. What is saved, backed up and learned from stays Bloom's own.
-    const all = calId ? { ...snap, events: together(snap.events, seen(), others) } : snap
-    const day = snap.days.find((d) => d.id === today) ?? blankDay(today), list = todayOf(snap.tasks, day, live?.taskId ?? snap.prefs.nowTaskId), nowTask = list.next ?? undefined
+    const day = snap.days.find((d) => d.id === today) ?? blankDay(today), split = parted(snap.tasks, (id) => id === live?.taskId || id === snap.prefs.nowTaskId || day.plan.includes(id)), all = { ...snap, ...split, ...(calId && { events: together(snap.events, seen(), others) }) }, list = todayOf(split.tasks, day, live?.taskId ?? snap.prefs.nowTaskId), nowTask = list.next ?? undefined
     return { snap: all, today, now, day, live, list, nowTask, ...wheel!, shape: shapeOf(all, day, now), awayDays: daysBetween(boot.last, today) }
   }, [snap, wheel, boot, today, now, live, calId, others, readAt])
 

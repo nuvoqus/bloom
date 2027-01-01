@@ -1,5 +1,6 @@
 // Courses with their modules, alone or together in a programme, and how far along they are. Pure.
-import type { Course, CoursePart, Track } from './types.ts'
+import { doneSteps, leftSteps, subsOf } from './steps.ts'
+import type { Course, CoursePart, Sub, Task, Track } from './types.ts'
 
 export const PARTS_MAX = 80, HOURS_MAX = 2000
 /** Where a course belongs. One that was never sorted is a degree course if it has a semester, teacher or credits, and a certificate if it has modules, hours, a link or a programme. */
@@ -87,4 +88,21 @@ export function readPage(text: string): Found {
     if (!name) return []; seen.add(m.no); return [{ name, hours: m.hours ?? (named || under ? hoursIn(next.slice(0, 3).join(' ')) : null) }]
   })
   return { what: kind, title, rows: rows.slice(0, PARTS_MAX) }
+}
+
+// ---- a task that was a certificate all along
+/** Words that name a certificate, or subtasks that hold to-dos of their own in the Learning space. */
+export const looksLikeOne = (t: Task) => t.status === 'open' && !t.assessmentId && !t.repeat && (!t.kind || t.kind === 'task') && (/\b(?:certificat\w*|certification|speciali[sz]ation|nanodegree|micromasters|bootcamp|diploma)\b/i.test(t.title) || (t.areaId === 'study' && (t.subs ?? []).some((x) => x.list.length > 0)))
+/** Subtasks with to-dos inside are courses with modules. Without any, only the person knows which of the two they are. */
+export const unclear = (t: Task) => leftSteps(t).length + doneSteps(t).length > 0 && ![...leftSteps(t), ...doneSteps(t).map((s) => s.text)].some((x) => subsOf(t, x).length)
+export interface Turned { name: string; courses: { name: string; finished: boolean; ended?: string; parts: { name: string; on?: string }[] }[]; /** Its subtasks are courses, so it is a programme. */ programme: boolean; /** Words that have no place on a course. */ note: string }
+const NAME = 120, short = (x: string) => x.replace(/\s+/g, ' ').trim().slice(0, NAME)
+/** The task as a certificate. Everything in it goes somewhere: names, ticks and days on the courses, the rest in a note. */
+export function asCertificate(t: Task, as: 'courses' | 'modules' = 'courses'): Turned {
+  const steps = [...doneSteps(t).map((s) => ({ text: s.text, done: true, on: s.on })), ...leftSteps(t).map((text) => ({ text, done: false, on: '' }))], extra: string[] = [], used = new Set<string>()
+  const lines = (l: Sub[], pad: string): string[] => l.flatMap((x) => [`${pad}${x.on ? '✓' : '-'} ${x.text}`, ...lines(x.subs ?? [], `${pad}  `)]), keep = (x: string) => { if (x.length > NAME) extra.push(x); return short(x) }, under = (text: string) => { if (used.has(text)) return []; used.add(text); return subsOf(t, text) }
+  const name = keep(t.title), deeper = (x: Sub) => { if (x.subs?.length) extra.push([x.text, ...lines(x.subs, '')].join('\n')) }
+  if (as === 'modules' || !steps.length) { const parts = steps.slice(0, PARTS_MAX).map((s) => { const l = under(s.text); if (l.length) extra.push([s.text, ...lines(l, '')].join('\n')); return { name: keep(s.text), ...(s.done && { on: s.on || '?' }) } }); return { name, programme: false, courses: [{ name, finished: false, parts }], note: [t.note, ...extra].filter(Boolean).join('\n\n') } }
+  const courses = steps.map((s) => ({ name: keep(s.text), finished: s.done, ...(s.on && { ended: s.on }), parts: under(s.text).map((x) => { deeper(x); return { name: keep(x.text), ...(x.on && { on: x.on }) } }) }))
+  return { name, programme: true, courses, note: [t.note, ...extra].filter(Boolean).join('\n\n') }
 }

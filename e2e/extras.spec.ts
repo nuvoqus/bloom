@@ -3,7 +3,7 @@ import { expect, test, type Page } from '@playwright/test'
 import { begin as start, inbox, settings, shut, tab } from './help.ts'
 
 const begin = async (page: Page, to = 'Inbox') => { await start(page); if (to === 'Inbox') await inbox(page); else await tab(page, to) }
-const add = async (page: Page, text: string) => { await page.getByLabel('Add a thought').fill(text); await page.getByRole('button', { name: 'Save', exact: true }).click(); await expect(page.getByLabel('Add a thought')).toHaveValue('') }
+const add = async (page: Page, text: string) => { await page.getByLabel('Add to your Inbox').fill(text); await page.getByRole('button', { name: 'Save', exact: true }).click(); await expect(page.getByLabel('Add to your Inbox')).toHaveValue('') }
 /** Voice notes are out of sight on purpose, so the tests switch them on underneath. */
 const voiceOn = async (page: Page) => { await page.evaluate(() => new Promise<void>((yes) => { const o = indexedDB.open('bloom'); o.onsuccess = () => { const t = o.result.transaction('modules', 'readwrite'); t.objectStore('modules').put({ id: 'voice', size: 'simple', changedAt: Date.now() }); t.oncomplete = () => { o.result.close(); yes() } } })); await page.reload() }
 const clean = async (page: Page) => { await page.waitForTimeout(300); const r = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa']).exclude('iframe').analyze(); expect(r.violations.map((v) => `${v.id}: ${v.nodes[0]?.html}`)).toEqual([]); expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true) }
@@ -19,7 +19,7 @@ test('any timer length, before and during, and it stays after a reload', async (
 })
 
 test('finishes words from what was saved, by tap and by key', async ({ page }) => {
-  await begin(page); await add(page, 'Email Dr Uwase about robotics'); const box = page.getByLabel('Add a thought')
+  await begin(page); await add(page, 'Email Dr Uwase about robotics'); const box = page.getByLabel('Add to your Inbox')
   await box.pressSequentially('email d'); await page.getByRole('group', { name: 'Finish your words' }).getByRole('button').first().click(); await expect(box).toHaveValue('email dr Uwase about robotics'); await expect(box).toBeFocused()
   await box.fill(''); await box.pressSequentially('Wash the d'); await expect(page.getByRole('group', { name: 'Finish your words' })).toBeVisible(); await clean(page); await box.press('ArrowRight'); await expect(box).toHaveValue('Wash the dishes')
   await box.fill(''); await box.pressSequentially('Water t'); await box.press('Escape'); await expect(page.getByRole('group', { name: 'Finish your words' })).toHaveCount(0); await expect(box).toHaveValue('Water t')
@@ -27,7 +27,7 @@ test('finishes words from what was saved, by tap and by key', async ({ page }) =
 
 test('smarter typing help sends nothing until it is turned on', async ({ page }) => {
   const sent: string[] = []; await page.route('**/api/ai/typing', async (r) => { sent.push(r.request().postDataJSON().text); await r.fulfill({ json: { ending: 'nd post it to Kigali' } }) }); await page.route('**/api/ai', (r) => r.fulfill(r.request().headers()['x-bloom-passcode'] === 'long-enough-passcode' ? { json: { voice: true, typing: true } } : { status: 401, json: { error: 'passcode' } }))
-  await begin(page); const box = page.getByLabel('Add a thought'); await box.pressSequentially('Wrap the present a'); await page.waitForTimeout(900); expect(sent).toEqual([]); await box.fill('')
+  await begin(page); const box = page.getByLabel('Add to your Inbox'); await box.pressSequentially('Wrap the present a'); await page.waitForTimeout(900); expect(sent).toEqual([]); await box.fill('')
   await expect(page.getByRole('button', { name: 'Speak instead' })).toHaveCount(0); await voiceOn(page); await settings(page, 'help'); await page.getByText('Use my own paid keys').click(); await page.getByLabel('Your Bloom passcode').fill('wrong-passcode-1'); await page.getByRole('button', { name: 'Connect' }).click(); await expect(page.getByText('That passcode did not match.')).toBeVisible()
   await page.getByLabel('Your Bloom passcode').fill('long-enough-passcode'); await page.getByRole('button', { name: 'Connect' }).click(); await page.getByRole('group', { name: 'Smarter typing help' }).getByRole('button', { name: 'On' }).click(); await clean(page); await inbox(page)
   await box.pressSequentially('I want to kill myself a'); await page.waitForTimeout(900); expect(sent).toEqual([]); await box.fill('')
@@ -40,7 +40,7 @@ test('a voice note becomes text, and a failure never loses it', async ({ page })
   await page.getByRole('button', { name: 'Speak instead' }).click(); await expect(page.getByText('Every recording is saved on this device first.')).toBeVisible(); await clean(page); await page.getByRole('button', { name: /Most accurate/ }).click()
   await expect(page.getByRole('heading', { name: 'I’m listening' })).toBeVisible(); await clean(page); await page.waitForTimeout(1500); await page.getByRole('button', { name: 'I’m finished' }).click(); await expect(page.getByText(/The recording is safe in My Life/)).toBeVisible(); expect(size).toBeGreaterThan(1000)
   ok = true; await tab(page, 'My Life'); await page.reload(); await page.getByRole('button', { name: /^Turn .* into text$/ }).click(); await expect(page.getByLabel('What you said')).toHaveValue('Buy a cake for Amina on Friday.'); await page.getByRole('button', { name: /^Play/ }).click(); await expect(page.locator('audio')).toBeVisible(); await clean(page); await inbox(page)
-  await page.getByRole('button', { name: 'Speak instead' }).first().click(); await page.waitForTimeout(1200); await page.getByRole('button', { name: 'I’m finished' }).click(); await expect(page.getByLabel('Add a thought')).toHaveValue('Buy a cake for Amina on Friday.')
+  await page.getByRole('button', { name: 'Speak instead' }).first().click(); await page.waitForTimeout(1200); await page.getByRole('button', { name: 'I’m finished' }).click(); await expect(page.getByLabel('Add to your Inbox')).toHaveValue('Buy a cake for Amina on Friday.')
   await page.getByRole('button', { name: 'Save', exact: true }).first().click(); await expect(page.getByRole('button', { name: /Buy a cake for Amina/ })).toBeVisible()
 })
 

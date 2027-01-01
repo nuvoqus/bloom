@@ -69,7 +69,7 @@ export function Now() {
           </div>
         )}
       {!live && <SetUp />}
-      {shape.catcher && <Fold title="Park a stray thought"><Capture label="Park a thought" placeholder="Park the thought here" button="Park" /><p className="text-[15px] text-soft">It goes to your Inbox.{live ? ' The timer keeps going.' : ''}</p></Fold>}
+      {shape.catcher && <Fold title="Park a stray thought"><Capture label="Park a thought" placeholder="Park the thought here" button="Park" more={{ kind: 'thought', sorted: true }} /><p className="text-[15px] text-soft">It goes to your brain dump.{live ? ' The timer keeps going.' : ''}</p></Fold>}
       {shape.music && (!shape.quiet || !!snap.prefs.music.length) && <Music />}
     </>
   )

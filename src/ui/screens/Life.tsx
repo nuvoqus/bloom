@@ -16,14 +16,14 @@ import { Top, TopBack } from '../Top.tsx'
 import { VoiceNotes } from '../Voice.tsx'
 import { Capture } from '../parts.tsx'
 import { isPage } from '../../core/modules.ts'
-import { isDo, kept, unsorted } from '../../core/guess.ts'
+import { dumped, inboxOf, isDo, isTask, kept } from '../../core/guess.ts'
 import { over, pageOf } from '../../core/items.ts'
 import { Kept, KIND_NAMES, Sort } from './Sort.tsx'
 import { HabitGarden } from './Habits.tsx'
 import { Papers } from './Papers.tsx'
 import { Jar, JarCard } from './Jar.tsx'
 import { Reading } from './Reading.tsx'
-import { Greenhouse, Joys, Manual } from './Tools.tsx'
+import { BrainDump, Joys, Manual } from './Tools.tsx'
 import { Year, YearCard } from './Year.tsx'
 import { SpacePage } from './SpacePage.tsx'
 import { PartMark, PartName, PartPage } from './Part.tsx'
@@ -64,7 +64,7 @@ function Tiles({ list }: { list: Tile[] }) {
 }
 /** Every part of life in one place: what is not sorted yet, then a space for each part. */
 export function Life() {
-  const { snap, shape, today, part, open, go } = useBloom(), d = useDevice(), waiting = unsorted(snap.tasks).length, loose = kept(snap.tasks).length, habits = snap.items.filter((i) => i.kind === 'habit' && i.state === 'on').length, ideas = snap.tasks.filter((t) => t.status === 'open' && t.kind === 'idea').length, shelf = snap.tasks.filter(shelved).length, books = snap.items.filter((i) => i.kind === 'book'), now = books.filter((i) => i.state === 'now').length
+  const { snap, shape, today, part, open, go } = useBloom(), d = useDevice(), waiting = inboxOf(snap).length, loose = kept(snap.tasks).length, habits = snap.items.filter((i) => i.kind === 'habit' && i.state === 'on').length, ideas = dumped(snap.thoughts ?? []).length, shelf = [...snap.tasks, ...(snap.thoughts ?? [])].filter(shelved).length, books = snap.items.filter((i) => i.kind === 'book'), now = books.filter((i) => i.state === 'now').length
   if (part === 'inbox') return <Inbox />
   if (part?.startsWith('part-')) return <PartPage key={part} id={part.slice(5)} />
   if (part === 'archive') return <Archive />
@@ -76,7 +76,8 @@ export function Life() {
   if (part === 'jar' || part?.startsWith('jar-')) return <Jar part={part} />
   if (part === 'joys') return <Joys />
   if (part === 'year') return <Year />
-  if (part === 'ideas') return <Greenhouse />
+  if (part === 'ideas') return <BrainDump key="ideas" first="idea" />
+  if (part === 'thoughts') return <BrainDump />
   if (part === 'manual') return <Manual />
   if (isPage(part)) return <SpacePage key={part} id={part} />
   const about = (m: ModuleDef) => {
@@ -94,7 +95,7 @@ export function Life() {
       <YearCard />
       <JarCard />
       <section aria-labelledby="more"><h2 id="more" className="text-xl">More for you</h2><ul className="card mt-2 divide-y divide-hair py-1">
-        <More icon="pencil" name="Journal" href="#life/journal" />{!books.length && <More icon="book" name="Books" side="Log chapters" href="#life/reading" />}<More icon="search" name="Research papers" href="#life/papers" />{!habits && <More icon="sprout" name="Habit garden" href="#life/habits" />}<More icon="bulb" name="Idea greenhouse" side={ideas ? String(ideas) : undefined} href="#life/ideas" /><More icon="star" name="Little joys" href="#life/joys" /><More icon="heart" name="How I work best" href="#life/manual" />{loose > 0 && <More icon="wind" name="Kept thoughts" side={String(loose)} href="#life/kept" />}{shelf > 0 && <More icon="box" name="Archive" side={String(shelf)} href="#life/archive" />}</ul></section>
+        <More icon="pencil" name="Journal" href="#life/journal" />{!books.length && <More icon="book" name="Books" side="Log chapters" href="#life/reading" />}<More icon="search" name="Research papers" href="#life/papers" />{!habits && <More icon="sprout" name="Habit garden" href="#life/habits" />}<More icon="wind" name="Brain dump" side={ideas ? String(ideas) : undefined} href="#life/thoughts" /><More icon="star" name="Little joys" href="#life/joys" /><More icon="heart" name="How I work best" href="#life/manual" />{loose > 0 && <More icon="box" name="Kept tasks" side={String(loose)} href="#life/kept" />}{shelf > 0 && <More icon="box" name="Archive" side={String(shelf)} href="#life/archive" />}</ul></section>
       <button className="btn btn-soft" onClick={() => go('settings', 'spaces')}>Add a space</button>
       <VoiceNotes />
     </>
@@ -102,23 +103,23 @@ export function Life() {
 }
 const More = ({ icon, name, side, href }: { icon: IconName; name: string; side?: string; href: string }) => <li><a href={href} className="flex min-h-13 items-center gap-3 py-2"><span className="text-accent"><Icon name={icon} size={22} /></span><span className="min-w-0 flex-1">{name}</span>{side && <span className="text-[15px] text-soft">{side}</span>}<Icon name="next" size={18} /></a></li>
 function Inbox() {
-  const { snap, today, list } = useBloom(), [all, setAll] = useState(false), inbox = unsorted(snap.tasks), some = all || inbox.length <= 12 ? inbox : inbox.slice(0, 10)
-  const side = (t: Task) => (list.all.includes(t) ? 'Today' : t.withWho ? `With ${t.withWho}` : t.due ? dueText(t.due, today) : t.kind ? KIND_NAMES[t.kind] : '')
+  const { snap, today, list } = useBloom(), [all, setAll] = useState(false), inbox = inboxOf(snap), some = all || inbox.length <= 12 ? inbox : inbox.slice(0, 10)
+  const side = (t: Task) => (list.all.includes(t) ? 'Today' : t.withWho ? `With ${t.withWho}` : t.due ? dueText(t.due, today) : t.kind ? KIND_NAMES[t.kind] : isTask(t) ? '' : 'Maybe a thought')
   return (
     <>
       <TopBack title="Inbox" to="life" label="My Life" />
       <p className="text-center text-[15px] text-soft">Nothing here is urgent. Sort one, some or none.</p>
       {inbox.length > 0 && <a href="#life/sort" className="btn btn-main flex items-center justify-center">Sort one at a time</a>}
-      <Capture label="Add a thought" placeholder="What’s on your mind?" button="Save" />
+      <Capture label="Add to your Inbox" placeholder="What’s on your mind?" button="Save" />
       {inbox.length ? <TaskList name="Inbox" list={some} side={side} /> : <p className="text-center">Empty. What you save with + lands here.</p>}
       {some.length < inbox.length && <button className="btn-text -ml-2.5 self-start" onClick={() => setAll(true)}>Show all {inbox.length}</button>}
     </>
   )
 }
 /** Steps of a dropped assignment stay with that assignment. */
-const shelved = (t: Task) => t.status === 'dropped' && !t.assessmentId
+const shelved = (t: Task) => t.status === 'dropped' && !t.assessmentId && !t.turned
 function Archive() {
-  const { snap, open } = useBloom(), list = snap.tasks.filter(shelved).sort((a, b) => b.updatedAt - a.updatedAt)
+  const { snap, open } = useBloom(), list = [...snap.tasks, ...(snap.thoughts ?? [])].filter(shelved).sort((a, b) => b.updatedAt - a.updatedAt)
   return (
     <>
       <TopBack title="Archive" to="life" label="My Life" />

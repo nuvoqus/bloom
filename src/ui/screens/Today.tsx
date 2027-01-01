@@ -32,7 +32,8 @@ import { StudyBlock } from './Study.tsx'
 import { TaskRow } from './Life.tsx'
 import { Fed, PartChip, PartMark, PartName } from './Part.tsx'
 import { hellos } from '../../core/items.ts'
-import { WaitingCard } from './Tools.tsx'
+import { ThoughtRow, WaitingCard } from './Tools.tsx'
+import { dumped } from '../../core/guess.ts'
 import { MoneyToday } from './Money.tsx'
 import { CheckInBlock, MedsToday } from './Health.tsx'
 import { pauseOrGo, reading } from './Clock.tsx'
@@ -150,10 +151,11 @@ const Rows = ({ list, side }: { list: Task[]; side?: (t: Task) => string }) => <
 
 /** What is due or booked after today. Today's own are on the list itself, so nothing shows twice. */
 function Due() { const { snap, today } = useBloom(), soon = coming(snap, today).filter((i) => i.date > today); return soon.length ? <section aria-label="Coming up"><Title>Coming up</Title><ul className="card mt-2 divide-y divide-hair py-1">{soon.map((i) => <ItemRow key={`${i.kind}${i.id}${i.date}`} i={i} side={when(i, today)} />)}</ul></section> : null }
-function Dump() { return <section aria-label="Brain dump"><Title>Get it out of your head</Title><div className="mt-2"><Capture label="Brain dump" placeholder="Anything at all. One line each." button="Save" /></div></section> }
+/** What goes in here is a thought, never a task. */
+function Dump() { return <section aria-label="Brain dump"><Title>Get it out of your head</Title><div className="mt-2"><Capture label="Brain dump" placeholder="Anything at all" button="Save" more={{ kind: 'thought', sorted: true }} /></div></section> }
 /** Due things already sit at the top, so they are not repeated lower down. */
 const notDue = (tasks: Task[], today: string) => { const due = dueSoon(tasks, today); return tasks.filter((t) => !due.includes(t)) }
-function Ideas() { const { snap, today } = useBloom(), list = notDue(snap.tasks, today).filter((t) => t.status === 'open' && !t.areaId && !t.sorted).sort((a, b) => b.createdAt - a.createdAt).slice(0, 5); return <section aria-label="Latest thoughts"><Title>Latest thoughts</Title>{list.length ? <Rows list={list} /> : <p className="mt-1 text-soft">Nothing in the Inbox yet.</p>}</section> }
+function Ideas() { const { snap } = useBloom(), list = dumped(snap.thoughts ?? []).slice(0, 5), [on, set] = useState<string | null>(null); return <section aria-label="Latest thoughts"><Title>Latest thoughts</Title>{list.length ? <ul className="mt-2 flex flex-col gap-2.5">{list.map((t) => <ThoughtRow key={t.id} t={t} on={on === t.id} toggle={() => set(on === t.id ? null : t.id)} />)}</ul> : <p className="mt-1 text-soft">Nothing in your brain dump yet.</p>}</section> }
 function Small() {
   const { snap, today, day, now } = useBloom(), free = freeNow(day, now), list = fits(snap.tasks, today, free).slice(0, day.energy === 'low' || day.attention === 'scattered' ? 2 : 5)
   return <section aria-label="Small jobs"><Title>{free ? `Fits in ${free} minutes` : 'Small jobs'}</Title>{list.length ? <Rows list={list} side={(t) => minutes(t.minutes)} /> : <p className="mt-1 text-soft">{free ? `Nothing else saved fits in ${free} minutes. Resting is a fine use of it.` : 'Nothing of fifteen minutes or less.'}</p>}</section>
