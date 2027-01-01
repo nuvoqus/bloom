@@ -2,7 +2,7 @@
 import { useId, useRef, useState } from 'react'
 import * as act from '../../core/actions.ts'
 import { dayWords } from '../../core/dates.ts'
-import { alone, counts, type Found, hoursOf, type Learnt, nextUp, partDone, partsOf, PARTS_MAX, percent, programmes, readPage, type Row, sayFar, shareOf, shareOfAll, stones } from '../../core/learn.ts'
+import { alone, counts, type Found, hoursOf, type Learnt, nextUp, onTrack, partDone, partsOf, PARTS_MAX, percent, programmes, readPage, type Row, sayFar, shareOf, shareOfAll, stones, trackOf } from '../../core/learn.ts'
 import type { Course, CoursePart } from '../../core/types.ts'
 import { useArrange } from '../arrange.ts'
 import { Arranger } from '../Arranger.tsx'
@@ -45,18 +45,26 @@ function Card({ name, list, tap }: { name: string; list: Course[]; tap: () => vo
   return <li className="card flex flex-col gap-2"><button className="flex min-h-11 w-full items-center justify-between gap-3 text-left" onClick={tap}><span className="min-w-0 font-title text-lg leading-tight break-words">{name}</span><Icon name="next" size={20} /></button><Trail list={list} /><Far list={list} /><NextOne list={list} /></li>
 }
 const isPath = (c: Course) => partsOf(c).length > 0 || !!c.hours
-/** Everything being learnt, in the Learning space. */
-export function Courses() {
-  const { snap, open } = useBloom(), groups = programmes(snap.courses), one = alone(snap.courses).filter((c) => !c.finished || snap.assessments.some((a) => a.courseId === c.id && a.status === 'open')), paths = one.filter(isPath), plain = one.filter((c) => !isPath(c)), going = groups.filter((g) => g.list.some((c) => !c.finished)), over = groups.filter((g) => !going.includes(g))
+/** Certificates: programmes and courses that lead towards work. */
+export function Certificates() {
+  const { snap, open } = useBloom(), mine = onTrack(snap.courses, 'career'), groups = programmes(mine), busy = (c: Course) => !c.finished || snap.assessments.some((a) => a.courseId === c.id && a.status === 'open'), one = alone(mine).filter(busy), paths = one.filter(isPath), plain = one.filter((c) => !isPath(c)), going = groups.filter((g) => g.list.some(busy)), over = [...groups.filter((g) => !going.includes(g)).map((g) => ({ name: g.name, tap: () => open({ kind: 'programme', name: g.name }) })), ...alone(mine).filter((c) => !busy(c)).map((c) => ({ name: c.name, tap: () => open({ kind: 'course', id: c.id }) }))]
   return (
-    <section aria-label="Courses"><h2 className="text-xl">Courses</h2>
+    <section aria-label="Certificates"><h2 className="text-xl">Certificates</h2><p className="text-[15px] text-soft">For your career. What you finish here counts there.</p>
       {going.length + paths.length > 0 && <ul className="mt-2 flex flex-col gap-3">{going.map((g) => <Card key={g.name} {...g} tap={() => open({ kind: 'programme', name: g.name })} />)}{paths.map((c) => <Card key={c.id} name={c.name} list={[c]} tap={() => open({ kind: 'course', id: c.id })} />)}</ul>}
-      {plain.length > 0 && <ul className="card mt-2 divide-y divide-hair py-1">{plain.map((c) => { const n = snap.assessments.filter((a) => a.courseId === c.id && a.status === 'open').length; return <li key={c.id}><button className="flex min-h-12 w-full items-center justify-between gap-3 py-2 text-left" onClick={() => open({ kind: 'course', id: c.id })}><span className="min-w-0 break-words"><span className="block">{c.name}</span>{c.term && <span className="block text-[15px] text-soft">{c.term}</span>}</span><span className="flex-none text-[15px] text-soft">{n ? `${n} open` : ''}</span></button></li> })}</ul>}
-      {!one.length && !going.length && <p className="mt-1 text-soft">Put in a course with its modules, and watch the way fill up.</p>}
-      <button className="btn btn-soft mt-2" onClick={() => open({ kind: 'course', id: null })}>Add a course</button>
-      {over.length > 0 && <Fold plain title={`Finished programmes (${over.length})`}><ul className="divide-y divide-hair">{over.map((g) => <li key={g.name}><button className="min-h-12 w-full text-left break-words" onClick={() => open({ kind: 'programme', name: g.name })}>🎓 {g.name}</button></li>)}</ul></Fold>}
+      {plain.length > 0 && <ul className="card mt-2 divide-y divide-hair py-1">{plain.map((c) => <li key={c.id}><button className="flex min-h-12 w-full items-center justify-between gap-3 py-2 text-left" onClick={() => open({ kind: 'course', id: c.id })}><span className="min-w-0 break-words">{c.name}</span><Icon name="next" size={18} /></button></li>)}</ul>}
+      <button className="btn btn-soft mt-2" onClick={() => open({ kind: 'course', id: null, track: 'career' })}>Add a certificate or course</button>
+      {over.length > 0 && <Fold plain title={`Finished (${over.length})`}><ul className="divide-y divide-hair">{over.map((g) => <li key={g.name}><button className="min-h-12 w-full text-left break-words" onClick={g.tap}>🎓 {g.name}</button></li>)}</ul></Fold>}
     </section>
   )
+}
+/** On the Career page: how far each certificate is, with the way in. */
+export function TowardsCareer() {
+  const { snap, open } = useBloom(), mine = onTrack(snap.courses, 'career'), list = [...programmes(mine).map((g) => ({ ...g, tap: () => open({ kind: 'programme', name: g.name }) })), ...alone(mine).map((c) => ({ name: c.name, list: [c], tap: () => open({ kind: 'course', id: c.id }) }))].filter((g) => g.list.some((c) => !c.finished))
+  return list.length ? <section aria-label="Certificates"><h2 className="text-xl">Certificates</h2><ul className="card mt-2 divide-y divide-hair py-1">{list.map((g) => <li key={g.name}><button className="flex min-h-14 w-full items-center gap-3 py-2 text-left" onClick={g.tap}><span className="min-w-0 flex-1"><span className="mb-1 block font-extrabold break-words">{g.name}</span><Far list={g.list} bar /></span><Icon name="next" size={18} /></button></li>)}</ul></section> : null
+}
+/** Which side a course is on, and the way to the other. */
+export function Belongs({ c, first = async () => true }: { c: Course; first?: () => Promise<boolean> }) {
+  return <Choice label="What is it for?" {...(c.group && { about: `Moves all of ${c.group}` })} value={trackOf(c)} options={[{ value: 'career', label: 'Certificate, for my career' }, { value: 'degree', label: 'My degree' }]} onPick={(t) => { if (t !== trackOf(c)) void first().then((ok) => { if (ok) void run(act.setTrack(c.id, t)) }) }} />
 }
 /** On Today, when learning is what there is: only the next module. */
 export function LearnNow() {
@@ -85,11 +93,11 @@ function BringIn({ what, rows, set, onFound }: { what: 'course' | 'module'; rows
 export function NewLearning({ group }: { group?: string }) {
   const { open } = useBloom(), [programme, setProgramme] = useState(!!group), [name, setName] = useState(group ?? ''), [rows, set] = useState<Row[] | null>(null), busy = useRef(false), what = programme ? 'course' : 'module'
   const found = (f: Found) => { if (group) return; if (f.title && !name.trim()) setName(f.title); if (f.what || f.title) setProgramme(f.what ? f.what === 'course' : true) }
-  const save = async () => { if (!name.trim() || busy.current || (programme && !rows?.some((r) => r.name.trim()))) return; busy.current = true; try { let id: string | null = null; const ok = await run(act.addLearning({ name, rows: rows ?? [], programme }).then((r) => { id = r })); if (ok && id) open(programme ? { kind: 'programme', name: name.trim().replace(/\s+/g, ' ').slice(0, 120) } : { kind: 'course', id }) } finally { busy.current = false } }
+  const save = async () => { if (!name.trim() || busy.current || (programme && !rows?.some((r) => r.name.trim()))) return; busy.current = true; try { let id: string | null = null; const ok = await run(act.addLearning({ name, rows: rows ?? [], programme, track: 'career' }).then((r) => { id = r })); if (ok && id) open(programme ? { kind: 'programme', name: name.trim().replace(/\s+/g, ' ').slice(0, 120) } : { kind: 'course', id }) } finally { busy.current = false } }
   return (
-    <Dialog title={group ? 'Add courses' : 'Add a course'} lead={<Sticker name="book" size={48} />} onClose={() => open(group ? { kind: 'programme', name: group } : null)}>
+    <Dialog title={group ? 'Add courses' : 'Add a certificate'} lead={<Sticker name="book" size={48} />} onClose={() => open(group ? { kind: 'programme', name: group } : null)}>
       <form className="flex flex-col gap-4" onSubmit={(e) => { e.preventDefault(); void save() }}>
-        {!group && <><Choice label="What is it?" value={programme ? 'many' : 'one'} options={[{ value: 'one', label: 'One course' }, { value: 'many', label: 'Several courses together' }]} onPick={(v) => setProgramme(v === 'many')} /><Field label={programme ? 'Name of the programme' : 'Name of the course'}><input className="field" maxLength={120} required value={name} onChange={(e) => setName(e.target.value)} /></Field></>}
+        {!group && <><Choice label="What is it?" value={programme ? 'many' : 'one'} options={[{ value: 'one', label: 'One course' }, { value: 'many', label: 'A programme of courses' }]} onPick={(v) => setProgramme(v === 'many')} /><Field label={programme ? 'Name of the programme' : 'Name of the course'}><input className="field" maxLength={120} required value={name} onChange={(e) => setName(e.target.value)} /></Field></>}
         <BringIn what={what} rows={rows} set={set} onFound={found} />
         <button className="btn btn-main" disabled={!name.trim() || (programme && !rows?.some((r) => r.name.trim()))}>{programme ? (group ? 'Add them' : 'Add the programme') : 'Add the course'}</button>
       </form>
@@ -125,13 +133,14 @@ export function ProgrammeSheet({ name }: { name: string }) {
       <Trail list={list} /><Far list={list} /><NextOne list={list} />
       <section aria-label="Its courses"><h3 className="text-lg">Courses</h3>{moving ? <Arranger what="course" list={list.map((c) => ({ id: c.id, name: c.name }))} save={act.orderCourses} done={() => setMoving(false)} /> : <><ul className="card mt-1.5 divide-y divide-hair py-1">{list.map((c, n) => { const parts = partsOf(c).length; return <li key={c.id} className="flex items-start gap-1 py-1.5">{!parts && <Tick on={c.finished} name={c.name} tap={() => void (c.finished ? run(act.finishCourse(c.id, null)) : tick(c, null))} />}<button type="button" className="flex min-h-12 min-w-0 flex-1 items-center gap-3 text-left" onClick={() => open({ kind: 'course', id: c.id })}><span className="min-w-0 flex-1"><span className="flex items-baseline gap-2"><span aria-hidden="true" className="size-3 flex-none rounded-full" style={{ background: COLOURS[n % 6] }} /><span className="min-w-0 font-extrabold break-words">{c.name}</span></span>{parts ? <span className="mt-1 block"><Far list={[c]} bar /></span> : <span className="block text-[15px] text-soft">{[hoursOf(c) && hoursText(hoursOf(c)!), c.finished ? 'finished' : 'tap to add its modules'].filter(Boolean).join(', ')}</span>}</span><Icon name="next" size={18} /></button></li> })}</ul>
         <div className="mt-2 flex flex-wrap gap-2"><button type="button" className="btn btn-soft" onClick={() => open({ kind: 'course', id: null, group: name })}>Add courses</button>{list.length > 1 && <button type="button" className="btn-text" onClick={() => setMoving(true)}>Change the order</button>}</div></>}</section>
+      <Fold title="What it is for"><Belongs c={list[0]!} /></Fold>
       <Fold title="Rename or remove"><form className="flex flex-col gap-3" onSubmit={(e) => { e.preventDefault(); const t = to.trim().replace(/\s+/g, ' '); if (t && t !== name) void run(act.nameProgramme(name, t)).then((ok) => { if (ok) open({ kind: 'programme', name: t }) }) }}><input className="field" aria-label="Name of the programme" maxLength={120} value={to} onChange={(e) => set(e.target.value)} /><div className="flex flex-wrap gap-2"><button className="btn btn-main" disabled={!to.trim() || to.trim() === name}>Save</button>{!held && <button type="button" className="btn-text" onClick={() => ask(true)}>Remove it all</button>}</div>{sure && <div className="flex flex-wrap items-center gap-2"><p>Remove this programme and its {counts(list).courses} courses?</p><button type="button" className="btn btn-soft" onClick={() => void run(act.removeProgramme(name)).then((ok) => { if (ok) open(null) })}>Yes, remove it</button><button type="button" className="btn-text" onClick={() => ask(false)}>Keep it</button></div>}</form></Fold>
     </Dialog>
   )
 }
 /** Which programme a course is in. */
 export function InProgramme({ c }: { c: Course }) {
-  const { snap } = useBloom(), names = programmes(snap.courses).map((g) => g.name); if (!names.length) return null
+  const { snap } = useBloom(), names = programmes(onTrack(snap.courses, trackOf(c))).map((g) => g.name); if (!names.length) return null
   return <Field label="Part of a programme?"><select className="field" value={c.group ?? ''} onChange={(e) => run(act.putInProgramme(c.id, e.target.value || null))}><option value="">No</option>{names.map((n) => <option key={n}>{n}</option>)}</select></Field>
 }
 /** What was learnt on a day, in the lists of things done. */

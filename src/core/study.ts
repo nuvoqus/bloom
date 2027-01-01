@@ -50,6 +50,9 @@ export function weekAhead(s: Snapshot, today: string) {
   return { minutes: s.tasks.filter((t) => t.status === 'open' && t.assessmentId && ids.has(t.assessmentId) && t.aim && t.aim <= end).reduce((n, t) => n + t.minutes, 0), deadlines: open.filter((a) => a.due && a.due >= today && a.due <= end).length }
 }
 
+/** The next seven days of classes, exams and deadlines, without the empty ones. */
+export const academicWeek = (s: Snapshot, today: string) => Array.from({ length: 7 }, (_, n) => addDays(today, n)).map((date) => ({ date, list: itemsOn(s, date).filter((i) => i.kind === 'work' || (i.kind === 'event' && !!i.event.courseId)) })).filter((d) => d.list.length)
+
 export const happensOn = (e: EventRow, date: string) => !e.not?.includes(date) && (e.date === date || (e.weekly && date > e.date && (!e.until || date <= e.until) && daysBetween(e.date, date) % 7 === 0))
 export type Item =
   | { kind: 'event'; id: string; title: string; date: string; event: EventRow }

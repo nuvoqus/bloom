@@ -1,7 +1,15 @@
 // Courses with their modules, alone or together in a programme, and how far along they are. Pure.
-import type { Course, CoursePart } from './types.ts'
+import type { Course, CoursePart, Track } from './types.ts'
 
 export const PARTS_MAX = 80, HOURS_MAX = 2000
+/** Where a course belongs. One that was never sorted is a degree course if it has a semester, teacher or credits, and a certificate if it has modules, hours, a link or a programme. */
+export const trackOf = (c: Course): Track => c.track ?? (c.term || c.teacher || c.credits !== null ? 'degree' : c.parts?.length || c.hours || c.url || c.group ? 'career' : 'degree')
+export const onTrack = (courses: Course[], t: Track) => courses.filter((c) => trackOf(c) === t)
+/** Degree courses by semester, in the order of their names. Ones without a semester come last, and semesters that are over are marked. */
+export function terms(courses: Course[]): { term: string; list: Course[]; over: boolean }[] {
+  const by = new Map<string, Course[]>(); for (const c of [...courses].sort((a, b) => a.createdAt - b.createdAt)) by.set(c.term, [...(by.get(c.term) ?? []), c])
+  return [...by].map(([term, list]) => ({ term, list, over: list.every((c) => c.finished) })).sort((a, b) => Number(!a.term) - Number(!b.term) || a.term.localeCompare(b.term, undefined, { numeric: true }))
+}
 export const partsOf = (c: Course): CoursePart[] => c.parts ?? []
 /** Ticked, or its course was finished as a whole. */
 export const partDone = (c: Course, p: CoursePart) => !!p.on || c.finished
