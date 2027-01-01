@@ -3,6 +3,7 @@ import type { Item as SpaceItem, Bill, Assessment, AssessmentKind, EventRow, Sna
 import { addDays, daysBetween } from './dates.ts'
 import { itemsOnDay, itemsSoon } from './items.ts'
 import { kindById } from './kinds.ts'
+import { titleIn } from './people.ts'
 import { dates } from './money.ts'
 
 /** Open assignments, nearest deadline first, then the ones without a date. */
@@ -63,7 +64,7 @@ export function itemsOn(s: Snapshot, date: string): Item[] {
     ...s.events.filter((e) => happensOn(e, date)).sort((a, b) => (a.start ?? '').localeCompare(b.start ?? '')).map((event): Item => ({ kind: 'event', id: event.id, title: event.title, date, event })),
     ...s.assessments.filter((a) => a.status === 'open' && a.due === date).map((work): Item => ({ kind: 'work', id: work.id, title: work.title, date, work })),
     ...s.bills.filter((b) => !b.ended && (b.next === date || (b.next !== null && b.next < date && dates(b, date).includes(date)))).map((bill): Item => ({ kind: 'bill', id: bill.id, title: bill.name, date, bill })),
-    ...itemsOnDay(s.items, date).map((item): Item => ({ kind: 'item', id: item.id, title: item.title, date, item })),
+    ...itemsOnDay(s.items, date).map((item): Item => ({ kind: 'item', id: item.id, title: titleIn(item, s.items), date, item })),
     ...open.flatMap((task): Item[] => { const kind = task.due === date ? 'due' : task.anchorDate === date ? 'anchor' : task.aim === date ? 'aim' : null; return kind ? [{ kind, id: task.id, title: task.title, date, task }] : [] }).sort((a, b) => ['due', 'anchor', 'aim'].indexOf(a.kind) - ['due', 'anchor', 'aim'].indexOf(b.kind)),
   ]
 }
@@ -75,7 +76,7 @@ export function coming(s: Snapshot, today: string): Item[] {
     ...[today, next].flatMap((d) => itemsOn(s, d).filter((i) => i.kind === 'event')),
     ...openWork(s).filter((a) => a.due !== null && a.due <= week).map((work): Item => ({ kind: 'work', id: work.id, title: work.title, date: work.due!, work })),
     ...s.bills.filter((b) => !b.ended && b.kind !== 'income' && b.next !== null && b.next <= addDays(today, 3)).map((bill): Item => ({ kind: 'bill', id: bill.id, title: bill.name, date: bill.next!, bill })),
-    ...itemsSoon(s.items, today).map(({ item, date }): Item => ({ kind: 'item', id: item.id, title: item.title, date, item })),
+    ...itemsSoon(s.items, today).map(({ item, date }): Item => ({ kind: 'item', id: item.id, title: titleIn(item, s.items), date, item })),
     ...s.tasks.filter((t) => t.status === 'open' && t.due !== null && t.due <= next).sort((a, b) => a.due!.localeCompare(b.due!) || a.createdAt - b.createdAt).map((task): Item => ({ kind: 'due', id: task.id, title: task.title, date: task.due!, task })),
   ]
 }
@@ -88,7 +89,7 @@ export function find(s: Snapshot, words: string) {
     ...s.assessments.filter((a) => hit(a.title, a.brief, ...a.rubric.map((r) => r.text))).map((a) => ({ kind: 'assessment' as const, id: a.id, title: a.title, about: a.status === 'done' ? 'Handed in' : a.status === 'dropped' ? 'Let go' : 'Assignment' })),
     ...s.courses.filter((c) => hit(c.name, c.term, c.teacher, c.group ?? '', ...(c.parts ?? []).map((p) => p.name))).map((c) => ({ kind: 'course' as const, id: c.id, title: c.name, about: 'Course' })),
     ...s.events.filter((e) => hit(e.title, e.note)).map((e) => ({ kind: 'event' as const, id: e.id, title: e.title, about: 'Calendar' })),
-    ...s.items.filter((i) => hit(i.title, i.body, ...Object.entries(i.fields).flatMap(([k, v]) => (k === 'cover' ? [] : [v])), ...i.tags)).sort((a, b) => b.updatedAt - a.updatedAt).slice(0, 40).map((i) => ({ kind: 'item' as const, id: i.id, title: i.title || i.body.slice(0, 60), about: kindById(i.kind)!.one })),
+    ...s.items.filter((i) => hit(titleIn(i, s.items), i.title, i.body, ...Object.entries(i.fields).flatMap(([k, v]) => (k === 'cover' ? [] : [v])), ...i.tags)).sort((a, b) => b.updatedAt - a.updatedAt).slice(0, 40).map((i) => ({ kind: 'item' as const, id: i.id, title: titleIn(i, s.items) || i.body.slice(0, 60), about: kindById(i.kind)!.one })),
     ...s.meds.filter((m) => hit(m.name, m.note)).map((m) => ({ kind: 'page' as const, id: 'body', title: m.name, about: 'Medicine' })),
     ...s.bills.filter((b) => hit(b.name, b.category)).map((b) => ({ kind: 'page' as const, id: 'money', title: b.name, about: b.kind === 'income' ? 'Income' : 'Bill' })),
     ...s.wishes.filter((w) => hit(w.name, w.why)).map((w) => ({ kind: 'page' as const, id: 'money', title: w.name, about: 'Wishlist' })),

@@ -47,7 +47,7 @@ function Card({ name, list, tap }: { name: string; list: Course[]; tap: () => vo
 const isPath = (c: Course) => partsOf(c).length > 0 || !!c.hours
 /** Everything being learnt, in the Learning space. */
 export function Courses() {
-  const { snap, open } = useBloom(), groups = programmes(snap.courses), one = alone(snap.courses).filter((c) => !c.finished), paths = one.filter(isPath), plain = one.filter((c) => !isPath(c)), going = groups.filter((g) => g.list.some((c) => !c.finished)), over = groups.filter((g) => !going.includes(g))
+  const { snap, open } = useBloom(), groups = programmes(snap.courses), one = alone(snap.courses).filter((c) => !c.finished || snap.assessments.some((a) => a.courseId === c.id && a.status === 'open')), paths = one.filter(isPath), plain = one.filter((c) => !isPath(c)), going = groups.filter((g) => g.list.some((c) => !c.finished)), over = groups.filter((g) => !going.includes(g))
   return (
     <section aria-label="Courses"><h2 className="text-xl">Courses</h2>
       {going.length + paths.length > 0 && <ul className="mt-2 flex flex-col gap-3">{going.map((g) => <Card key={g.name} {...g} tap={() => open({ kind: 'programme', name: g.name })} />)}{paths.map((c) => <Card key={c.id} name={c.name} list={[c]} tap={() => open({ kind: 'course', id: c.id })} />)}</ul>}

@@ -5,6 +5,7 @@ import * as act from '../../core/actions.ts'
 import { asleep, NOTE_MAX, suggest, TIMER_MAX } from '../../core/day.ts'
 import { dayWords, fromYmd, ymd } from '../../core/dates.ts'
 import { circles } from '../../core/items.ts'
+import { canGoUnder, canHold } from '../../core/under.ts'
 import { manualId } from '../../core/joys.ts'
 import { MODULES } from '../../core/modules.ts'
 import { MEDICAL, smaller, tinyStep } from '../../steps/tiny.ts'
@@ -54,7 +55,7 @@ export function TaskSheet({ id }: { id: string }) {
       {t.leftOff && <p className="rounded-2xl bg-rest px-3 py-2 break-words"><span className="block text-[15px] text-soft">Where you left off</span>{t.leftOff}</p>}
       {t.withWho && <div className="flex items-center justify-between gap-2 rounded-2xl bg-rest py-1 pr-1 pl-3"><p className="min-w-0 break-words">With {t.withWho}</p><button className="btn-text flex-none" onClick={() => run(act.takeOver(id))}>I’ll do it myself</button></div>}
       <label className="flex flex-col gap-1.5"><span className="font-title text-lg">What is it?</span><input className="field" value={title} maxLength={200} onChange={(e) => setTitle(e.target.value)} /></label>
-      <Subtasks t={t} finish={then(() => act.complete(id))} />
+      <Subtasks t={t} finish={then(() => act.complete(id))} bring={canHold(t) ? () => void save().then((ok) => { if (ok) open({ kind: 'bring', id }) }) : undefined} />
       {t.status === 'open' && <TaskClock t={t} start={(fn) => void then(fn)().then(() => go('now'))} />}
       {t.status === 'done' ? <RealTime t={t} label="How long did it really take?" /> : (t.took || realMinutes(snap.sessions, id) > 0) && live?.taskId !== id && <RealTime t={t} label="Time so far" />}
       <div className="flex flex-wrap gap-2.5">
@@ -62,6 +63,7 @@ export function TaskSheet({ id }: { id: string }) {
           {list.all.includes(t) ? <button className="btn btn-soft" onClick={then(() => act.letWait(id))}>Not today</button> : <button className="btn btn-soft" onClick={then(() => act.addToday(id))}>Do it today</button>}
           <button className="btn btn-soft" onClick={then(() => act.complete(id))}>Done</button><button className="btn btn-soft" aria-expanded={before} onClick={() => setBefore(!before)}>Done earlier</button></> : <button className="btn btn-soft" onClick={then(() => (t.status === 'dropped' ? act.unarchive(id) : act.reopen(id)))}>{t.status === 'dropped' ? 'Bring it back' : 'Open it again'}</button>}
         {t.status === 'open' && !t.assessmentId && <button className="btn btn-soft" onClick={then(() => act.archive(id))}>Archive</button>}
+        {snap.tasks.some((x) => canHold(x) && canGoUnder(t, x, live?.taskId ?? null)) && <button className="btn btn-soft" onClick={() => void save().then((ok) => { if (ok) open({ kind: 'under', id }) })}>Put under another task</button>}
         <button className="btn btn-soft" onClick={() => void run(act.remove(id)).then((ok) => { if (ok) open(null) })}>Delete</button>
       </div>
       {t.status === 'open' && before && <DayBack label="When did you do it?" from={1} value={null} onPick={(d) => void then(() => act.doneOn(id, d))()} />}
