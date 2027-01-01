@@ -30,6 +30,7 @@ import { coming, type Item } from '../../core/study.ts'
 import { ItemRow, target, when } from './Calendar.tsx'
 import { StudyBlock } from './Study.tsx'
 import { TaskRow } from './Life.tsx'
+import { Fed, PartChip, PartMark, PartName } from './Part.tsx'
 import { hellos } from '../../core/items.ts'
 import { WaitingCard } from './Tools.tsx'
 import { MoneyToday } from './Money.tsx'
@@ -227,6 +228,7 @@ function NextUp({ variant }: { variant: BlockVariant }) {
           <div key={t.id} data-testid="next-card" {...(running ? {} : bind)} style={style} className={`card relative rounded-[24px] px-[18px] pt-4 pb-1.5 ${running ? 'pb-4' : 'cursor-grab touch-pan-y select-none'}`}>
             <p className="flex items-baseline justify-between gap-2 text-[15px]"><b className="font-extrabold text-accent">{running ? (live.leftMs === null ? 'Happening now' : 'Paused') : spot <= spots ? `Anchor ${spot} of ${spots}` : 'If there’s time'}</b><span className="text-soft">{running ? (live.leftMs === null ? (live.open ? reading(live, now) : `until ${clock(live.endsAt)}`) : reading(live, now)) : `about ${minutes(t.minutes)}`}</span></p>
             <h2 id="next" className="mt-0.5"><button className="min-h-11 max-w-full rounded-lg text-left text-[23px] leading-tight break-words" onClick={() => open({ kind: 'task', id: t.id })}>{t.title}</button></h2>
+            <PartChip t={t} />
             {t.due && <p className="text-[15px] text-soft">{dueText(t.due, today)}</p>}
             {!running && (tiny!.step ? <p className="mt-1 break-words">{at2!.listed && did ? `Step ${did + 1} of ${at2!.of}` : did ? 'Next tiny step' : 'First tiny step'}: {tiny!.step}{smallest(t, t.step) && <span className="block text-[15px] text-soft">Start with: {smallest(t, t.step)}</span>}</p> : did > 0 && <p className="mt-1 text-soft">{did === 1 ? 'One tiny step done.' : `${did} tiny steps done.`}</p>)}
             {!running && <CardSteps t={t} />}
@@ -248,7 +250,7 @@ function NextUp({ variant }: { variant: BlockVariant }) {
         {part.map(({ task: x, steps }) => <li key={x.id}><button className="flex min-h-11 max-w-full items-center gap-2 rounded-2xl bg-rest py-1 pr-3.5 pl-2 text-left" aria-label={`${sayParts(steps)}, done, part of ${x.title}`} onClick={() => open({ kind: 'task', id: x.id })}><Sticker name="flower" size={30} tilt={-6} className="pop" /><span className="min-w-0 break-words">{sayParts(steps)}<span className="block text-[15px] text-soft">{x.title}</span></span></button></li>)}
         {read.map((r) => <li key={r.book.id}><button className="flex min-h-11 max-w-full items-center gap-2 rounded-2xl bg-rest py-1 pr-3.5 pl-2 text-left" aria-label={`${sayRead(r)}, done`} onClick={() => open({ kind: 'item', id: r.book.id })}><span aria-hidden="true" className="grid size-[30px] place-items-center text-[22px] leading-none">{r.book.kind === 'paper' ? '📄' : '📖'}</span><span className="min-w-0 break-words">{sayRead(r)}</span></button></li>)}
         {learnt.map((x) => <li key={x.key}><button className="flex min-h-11 max-w-full items-center gap-2 rounded-2xl bg-rest py-1 pr-3.5 pl-2 text-left" aria-label={`${sayLearnt(x)}, done`} onClick={() => open({ kind: 'course', id: x.course.id })}><span aria-hidden="true" className="grid size-[30px] place-items-center text-[22px] leading-none">{x.whole ? '🎓' : '🧩'}</span><span className="min-w-0 break-words">{x.text}{!x.whole && <span className="block text-[15px] text-soft">{x.course.name}</span>}</span></button></li>)}
-        {came.map(({ task: x, how }) => <li key={x.id}><button className="flex min-h-11 max-w-full items-center gap-2 rounded-2xl bg-rest py-1 pr-3.5 pl-2 text-left" onClick={() => open({ kind: 'task', id: x.id })}><Sticker name="cloud" size={30} tilt={-6} /><span className="min-w-0 break-words">{how === 'part' ? 'Part of' : 'Showed up for'} {x.title}</span></button></li>)}</ul></div><FirstToday /></div>}
+        {came.map(({ task: x, how }) => <li key={x.id}><button className="flex min-h-11 max-w-full items-center gap-2 rounded-2xl bg-rest py-1 pr-3.5 pl-2 text-left" onClick={() => open({ kind: 'task', id: x.id })}><Sticker name="cloud" size={30} tilt={-6} /><span className="min-w-0 break-words">{how === 'part' ? 'Part of' : 'Showed up for'} {x.title}</span></button></li>)}</ul></div><Fed /><FirstToday /></div>}
     </section>
   )
 }
@@ -257,7 +259,7 @@ function Row({ t, side }: { t: Task; side: string }) {
   const { open } = useBloom()
   return (
     <li className="flex items-center gap-1 py-1"><button className="-ml-2.5 grid size-11 flex-none place-items-center rounded-full" aria-label={`Finish ${t.title}`} onClick={() => run(act.complete(t.id))}><span className="size-[26px] rounded-[9px] border-2 border-line" /></button>
-      <button className="flex min-h-12 min-w-0 flex-1 items-center justify-between gap-3 text-left" onClick={() => open({ kind: 'task', id: t.id })}><span className="min-w-0 break-words">{t.title}</span><span className="flex-none text-[15px] text-soft">{side}</span></button></li>
+      <button className="flex min-h-12 min-w-0 flex-1 items-center justify-between gap-3 text-left" onClick={() => open({ kind: 'task', id: t.id })}><PartMark t={t} /><span className="min-w-0 flex-1 break-words">{t.title}<PartName t={t} /></span><span className="flex-none text-[15px] text-soft">{side}</span></button></li>
   )
 }
 

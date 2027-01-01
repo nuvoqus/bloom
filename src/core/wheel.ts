@@ -3,13 +3,14 @@ import { sayParts } from './under.ts'
 import { linesOf } from './become.ts'
 import { readingDays, reads } from './books.ts'
 import { addDays, ymd } from './dates.ts'
-import { hintFor } from './guess.ts'
+import { hintFor, isDo } from './guess.ts'
+import { asleep } from './day.ts'
 import { doneOn, guess, onlyFace } from './habits.ts'
 import { realMinutes, tookMinutes } from './honest.ts'
 import { learntAll, trackOf } from './learn.ts'
 import { linked, pageOf } from './items.ts'
 import { movesOf } from './steps.ts'
-import type { AreaSet, Item, Snapshot, Task } from './types.ts'
+import type { Assessment, AreaSet, Item, Snapshot, Task } from './types.ts'
 import { seasonOf } from './year.ts'
 
 export interface Area { id: string; name: string; emoji: string; tint: string; pages: string[]; who: string[]; focus: boolean; off: boolean; own: boolean }
@@ -20,7 +21,7 @@ const TINTS = ['lilac', 'mint', 'butter', 'pink', 'sky', 'peach']
 const USUAL: Omit<Area, 'focus' | 'off' | 'own'>[] = [
   { id: 'career', name: 'Career', emoji: '💼', tint: 'lilac', pages: ['work'], who: ['finishes small things', 'asks for help early', 'stops when the day is over'] },
   { id: 'growth', name: 'Growth', emoji: '📚', tint: 'sky', pages: ['study', 'research', 'garden'], who: ['stays curious', 'learns a little at a time', 'is fine with being a beginner'] },
-  { id: 'health', name: 'Health', emoji: '🌿', tint: 'mint', pages: ['body', 'meals'], who: ['rests before it hurts', 'listens to their body', 'gets outside most days'] },
+  { id: 'health', name: 'Health', emoji: '🌿', tint: 'mint', pages: ['body', 'meals', 'me'], who: ['rests before it hurts', 'listens to their body', 'gets outside most days'] },
   { id: 'money', name: 'Money', emoji: '🪙', tint: 'butter', pages: ['money', 'papers'], who: ['looks at their money calmly', 'opens the letter the same day', 'is kind to their future self'] },
   { id: 'people', name: 'People', emoji: '💛', tint: 'peach', pages: ['people'], who: ['replies in small ways', 'says no without explaining', 'lets friends in when it’s messy'] },
   { id: 'fun', name: 'Fun', emoji: '🎈', tint: 'pink', pages: ['create', 'trips'], who: ['makes things for fun', 'says yes to play', 'plans one nice thing a week'] },
@@ -48,8 +49,9 @@ export function areaOf(i: Item, areas: Area[], items: Item[] = []): Area | null 
   if (i.kind === 'habit') { const line = linked(i, items).find((x) => x.kind === 'become'); return (line && areaOf(line, areas)) ?? by(FACES[guess(i.title).emoji]) }
   return areas.find((a) => a.pages.includes(pageOf(i))) ?? null
 }
-/** A task follows the thing it belongs to, then its space, then plain words in its title. */
-export function areaOfTask(t: Pick<Task, 'title' | 'itemId' | 'areaId' | 'assessmentId'>, areas: Area[], items: Map<string, Item>): Area | null {
+/** What the person said, else the thing it belongs to, then its space, then plain words in its title. Its subtasks go along with it. */
+export function areaOfTask(t: Pick<Task, 'title' | 'itemId' | 'areaId' | 'assessmentId' | 'part'>, areas: Area[], items: Map<string, Item>): Area | null {
+  const own = t.part && areas.find((a) => a.id === t.part); if (own) return own; if (t.part === 'none') return null
   const i = t.itemId ? items.get(t.itemId) : undefined, page = (id: string | null) => areas.find((a) => id !== null && a.pages.includes(id)) ?? null
   return (i && areaOf(i, areas, [...items.values()])) ?? page(t.assessmentId ? 'study' : t.areaId ?? null) ?? page(hintFor(t.title))
 }
@@ -68,7 +70,7 @@ export function scores(s: Logs, areas: Area[], from: string, to: string): { by: 
   for (const t of s.tasks) {
     const day = t.status === 'done' && t.completedAt ? ymd(t.completedAt) : null, done = day !== null && within(day), worked = t.took && done ? tookMinutes(t, s.sessions) : realMinutes(s.sessions.filter((x) => x.taskId === t.id && x.endedAt !== null && within(ymd(x.endedAt))), t.id)
     const moves = movesOf(t).filter((m) => within(m.date)); if (!moves.length && !worked) continue
-    const a = areaOfTask(t, areas, items); if (a) for (const m of moves) put(a, { key: `${t.id}/${m.date}`, date: m.date, text: m.finished ? t.title : `${sayParts(m.steps)} (${t.title})`, points: 1 }); else if (moves.length && (!t.kind || t.kind === 'task')) loose.push(t)
+    const a = areaOfTask(t, areas, items); if (a) for (const m of moves) put(a, { key: `${t.id}/${m.date}`, date: m.date, text: m.finished ? t.title : `${sayParts(m.steps)} (${t.title})`, points: 1 }); else if (moves.length && isDo(t) && t.part !== 'none') loose.push(t)
     if (a) time.set(a.id, time.get(a.id)! + worked)
   }
   for (const t of s.ticks) { const i = items.get(t.itemId); if (i && within(t.date) && (i.kind === 'become' || (i.kind === 'habit' && doneOn(i, s.ticks, t.date)))) put(areaOf(i, areas, s.items), { key: t.id, date: t.date, text: i.kind === 'become' ? i.fields.day || i.title : i.title, points: 1 }) }
@@ -98,4 +100,44 @@ export function crowded(s: Logs, areas: Area[], today: string): { big: Area; sma
 export function slice(n: number, of: number, r: number, c = 180): string {
   const p = (k: number) => { const a = (k / of) * 2 * Math.PI - Math.PI / 2; return `${(c + r * Math.cos(a)).toFixed(1)} ${(c + r * Math.sin(a)).toFixed(1)}` }
   return `M${c} ${c}L${p(n)}A${r} ${r} 0 ${1 / of > .5 ? 1 : 0} 1 ${p(n + 1)}Z`
+}
+
+/** The space a task moves to when its part changes: where it is if that fits, else the first open space of that part. Spaces that belong to no part are left alone. */
+export function pageFor(a: Area, had: string | null, open: (id: string) => boolean): string | null {
+  return had && (a.pages.includes(had) || !USUAL.some((u) => u.pages.includes(had))) ? had : a.pages.find(open) ?? null
+}
+// ---- everything that belongs to one part, as a small tree: what it is for, its tasks, and their subtasks inside them
+export interface Branch { key: string; title: string; item?: Item; work?: Assessment; tasks: Task[] }
+const SELF = ['become', 'dream']
+/** Goals come first, even with nothing under them yet. Then projects and assignments with open tasks, then single tasks. */
+export function inPart(s: Pick<Snapshot, 'tasks' | 'items' | 'assessments'>, a: Area, areas: Area[], today: string): { branches: Branch[]; single: Task[] } {
+  const items = new Map(s.items.map((i) => [i.id, i])), by = new Map<string, Branch>(), single: Task[] = []
+  for (const i of s.items) if (i.kind === 'goal' && i.state === 'on' && areaOf(i, areas, s.items)?.id === a.id) by.set(i.id, { key: i.id, title: i.title, item: i, tasks: [] })
+  const when = (t: Task) => (t.anchorDate === today ? '0' : '1') + (t.due ?? '9999') + (t.star ? '0' : '1'), mine = s.tasks.filter((t) => t.status === 'open' && isDo(t) && !asleep(t, today) && areaOfTask(t, areas, items)?.id === a.id).sort((x, y) => when(x).localeCompare(when(y)) || (x.rank ?? 1e6) - (y.rank ?? 1e6) || y.updatedAt - x.updatedAt)
+  for (const t of mine) {
+    const work = t.assessmentId ? s.assessments.find((x) => x.id === t.assessmentId) : undefined, i = t.itemId ? items.get(t.itemId) : undefined, top = work ? { key: work.id, title: work.title, work, tasks: [] } : i && !SELF.includes(i.kind) && (areaOf(i, areas, s.items)?.id ?? a.id) === a.id ? { key: i.id, title: i.title, item: i, tasks: [] } : null
+    if (!top) { single.push(t); continue }
+    const had: Branch = by.get(top.key) ?? top; had.tasks.push(t); by.set(top.key, had)
+  }
+  return { branches: [...by.values()], single }
+}
+/** What plainly belongs to no part yet: goals, things to do, and things finished this season. Never what the person left out on purpose, and never what waits in the Inbox to be read first. */
+export function homeless(s: Snapshot, areas: Area[], now: number, today: string): { goals: Item[]; tasks: Task[] } {
+  const items = new Map(s.items.map((i) => [i.id, i])), q = season(now), { loose } = scores(s, areas, q.from, q.to)
+  return { goals: s.items.filter((i) => i.kind === 'goal' && i.state === 'on' && !areaOf(i, areas, s.items)), tasks: [...s.tasks.filter((t) => t.status === 'open' && isDo(t) && t.part !== 'none' && (t.areaId || t.sorted) && !asleep(t, today) && !areaOfTask(t, areas, items)).sort((a, b) => b.createdAt - a.createdAt), ...loose.filter((t) => t.status !== 'open')] }
+}
+const words = (t: string) => new Set(t.toLowerCase().match(/[\p{L}]{4,}/gu) ?? [])
+/** A part for something without one, from things with the same words that the person placed before. Says which one it rests on. */
+export function likeOnes(title: string, s: Pick<Snapshot, 'tasks'>, areas: Area[]): { area: Area; why: string } | null {
+  const mine = words(title), best = s.tasks.filter((t) => t.part && areas.some((a) => a.id === t.part)).map((t) => ({ t, n: [...words(t.title)].filter((w) => mine.has(w)).length })).filter((x) => x.n).sort((a, b) => b.n - a.n || b.t.updatedAt - a.t.updatedAt)[0]
+  return best ? { area: areas.find((a) => a.id === best.t.part)!, why: best.t.title } : null
+}
+/** The parts that got something on one day, most first. */
+export const fedOn = (s: Logs, areas: Area[], date: string) => { const { by } = scores(s, areas, date, date); return areas.map((a) => ({ a, n: by.get(a.id)!.points })).filter((x) => x.n > 0).sort((x, y) => y.n - x.n) }
+/** The part that got more, and its number before and after. */
+export interface Grew { name: string; emoji: string; tint: string; from: number; to: number; at: number; of: number }
+export function grewBy(a: Logs, b: Logs, set: AreaSet[] | undefined, now: number): Grew | null {
+  const areas = areasOf(set), q = season(now), was = scores(a, areas, q.from, q.to).by, is = scores(b, areas, q.from, q.to).by
+  const top = areas.map((x, at) => ({ x, at, more: is.get(x.id)!.points - was.get(x.id)!.points })).filter((y) => y.more > 0).sort((p, r) => r.more - p.more)[0]
+  return top ? { name: top.x.name, emoji: top.x.emoji, tint: top.x.tint, from: was.get(top.x.id)!.score, to: is.get(top.x.id)!.score, at: top.at, of: areas.length } : null
 }

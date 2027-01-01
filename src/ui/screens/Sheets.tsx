@@ -1,4 +1,5 @@
 'use client'
+import { PartChoice } from './Part.tsx'
 import { useEffect, useRef, useState } from 'react'
 import type { Task, TaskKind } from '../../core/types.ts'
 import * as act from '../../core/actions.ts'
@@ -39,7 +40,7 @@ export function PickSheet({ to }: { to: 'today' | 'now' | 'step' }) {
 }
 
 export function TaskSheet({ id }: { id: string }) {
-  const { snap, shape, list, live, open, go } = useBloom(), t = snap.tasks.find((x) => x.id === id)
+  const { snap, list, live, open, go } = useBloom(), t = snap.tasks.find((x) => x.id === id)
   const [title, setTitle] = useState(t?.title ?? ''), [note, setNote] = useState(t?.note ?? ''), [other, setOther] = useState(false), [before, setBefore] = useState(false)
   // Closing the app, not the sheet, used to lose what was typed.
   const leave = useRef<() => unknown>(() => {}); useEffect(() => { const hide = () => { if (document.visibilityState === 'hidden') leave.current() }; document.addEventListener('visibilitychange', hide); return () => document.removeEventListener('visibilitychange', hide) }, [])
@@ -55,6 +56,7 @@ export function TaskSheet({ id }: { id: string }) {
       {t.leftOff && <p className="rounded-2xl bg-rest px-3 py-2 break-words"><span className="block text-[15px] text-soft">Where you left off</span>{t.leftOff}</p>}
       {t.withWho && <div className="flex items-center justify-between gap-2 rounded-2xl bg-rest py-1 pr-1 pl-3"><p className="min-w-0 break-words">With {t.withWho}</p><button className="btn-text flex-none" onClick={() => run(act.takeOver(id))}>I’ll do it myself</button></div>}
       <label className="flex flex-col gap-1.5"><span className="font-title text-lg">What is it?</span><input className="field" value={title} maxLength={200} onChange={(e) => setTitle(e.target.value)} /></label>
+      <PartChoice t={t} />
       <Subtasks t={t} finish={then(() => act.complete(id))} bring={canHold(t) ? () => void save().then((ok) => { if (ok) open({ kind: 'bring', id }) }) : undefined} />
       {t.status === 'open' && <TaskClock t={t} start={(fn) => void then(fn)().then(() => go('now'))} />}
       {t.status === 'done' ? <RealTime t={t} label="How long did it really take?" /> : (t.took || realMinutes(snap.sessions, id) > 0) && live?.taskId !== id && <RealTime t={t} label="Time so far" />}
@@ -71,8 +73,7 @@ export function TaskSheet({ id }: { id: string }) {
       {t.status === 'done' ? null : other ? <Length title="About how long?" from={t.minutes} max={TIMER_MAX} save={(n) => act.editTask(id, { minutes: n })} onClose={() => setOther(false)} />
         : <Choice label="About how long?" value={t.minutes} options={[...sizes.sort((a, b) => a - b).map((v) => ({ value: v, label: minutes(v) })), { value: 0, label: 'Other' }]} onPick={(v) => (v ? run(act.editTask(id, { minutes: v })) : setOther(true))} />}
       <label className="flex flex-col gap-1.5"><span className="font-title text-lg">Must it be done by a day?</span><input type="date" className="field" value={t.due ?? ''} onChange={(e) => run(act.editTask(id, { due: e.target.value || null }))} /></label>
-      {t.assessmentId ? <label className="flex flex-col gap-1.5"><span className="font-title text-lg">Hoping to do it on</span><input type="date" className="field" value={t.aim ?? ''} onChange={(e) => run(act.editTask(id, { aim: e.target.value || null }))} /></label> :
-      <label className="flex flex-col gap-1.5"><span className="font-title text-lg">Which space?</span><select className="field" value={t.areaId ?? ''} onChange={(e) => run(act.editTask(id, { areaId: e.target.value || null }))}><option value="">Inbox</option>{[...shape.pages, ...shape.waiting].map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}</select></label>}
+      {t.assessmentId ? <label className="flex flex-col gap-1.5"><span className="font-title text-lg">Hoping to do it on</span><input type="date" className="field" value={t.aim ?? ''} onChange={(e) => run(act.editTask(id, { aim: e.target.value || null }))} /></label> : null}
       {!t.assessmentId && <label className="flex flex-col gap-1.5"><span className="font-title text-lg">What kind of thing is it?</span><select className="field" value={t.kind ?? 'task'} onChange={(e) => run(act.editTask(id, { kind: e.target.value as TaskKind }))}>{kinds.map((k) => <option key={k.id} value={k.id}>{k.label}</option>)}</select></label>}
       <TaskMore t={t} />
       <label className="flex flex-col gap-1.5"><span className="font-title text-lg">Notes</span><textarea className="field" rows={2} value={note} maxLength={NOTE_MAX} onChange={(e) => setNote(e.target.value)} /></label>
@@ -85,12 +86,13 @@ const dayName = (d: string) => fromYmd(d).toLocaleDateString('en-GB', { weekday:
 const REPEATS = [['', 'No'], ['day', 'Every day'], ['week', 'Every week'], ['fortnight', 'Every two weeks'], ['month', 'Every month'], ['quarter', 'Every three months'], ['year', 'Every year']] as const
 /** Repeats, waiting and what matters: there when wanted, folded away until then. */
 function TaskMore({ t }: { t: Task }) {
-  const { snap, today, open } = useBloom(), others = snap.tasks.filter((x) => x.id !== t.id && x.status === 'open' && !circles(snap.tasks, t.id, x.id)).sort((a, b) => a.title.localeCompare(b.title)), wait = snap.tasks.find((x) => x.id === t.after && x.status === 'open'), edit = (p: act.TaskEdit) => run(act.editTask(t.id, p))
+  const { snap, shape, today, open } = useBloom(), others = snap.tasks.filter((x) => x.id !== t.id && x.status === 'open' && !circles(snap.tasks, t.id, x.id)).sort((a, b) => a.title.localeCompare(b.title)), wait = snap.tasks.find((x) => x.id === t.after && x.status === 'open'), edit = (p: act.TaskEdit) => run(act.editTask(t.id, p))
   const said = [t.repeat && REPEATS.find((r) => r[0] === t.repeat)![1].toLowerCase(), asleep(t, today) && `resting until ${dayName(t.wakes!)}`, wait && `after ${wait.title}`, t.star && 'matters more'].filter(Boolean).join(', ')
   if (t.status !== 'open') return null
   return (
     <details><summary className="btn-text -ml-2.5 inline-flex cursor-pointer items-center text-left">{said ? `Repeat and wait: ${said}` : 'Repeat, wait, or mark it'}</summary>
       <div className="mt-1 flex flex-col gap-4">
+        {!t.assessmentId && <label className="flex flex-col gap-1.5"><span className="font-title text-lg">Which page is it on?</span><select className="field" value={t.areaId ?? ''} onChange={(e) => edit({ areaId: e.target.value || null })}><option value="">Inbox</option>{[...shape.pages, ...shape.waiting].map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}</select></label>}
         <label className="flex flex-col gap-1.5"><span className="font-title text-lg">Does it repeat?</span><select className="field" value={t.repeat ?? ''} onChange={(e) => edit({ repeat: (e.target.value || null) as Task['repeat'] })}>{REPEATS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></label>
         {t.repeat && <p className="-mt-2 text-[15px] text-soft">When you finish it, the next one is made for you. <button className="min-h-11 font-extrabold text-ink underline underline-offset-4" onClick={() => run(act.skipOnce(t.id)).then(() => open(null))}>Skip this time</button></p>}
         <label className="flex flex-col gap-1.5"><span className="font-title text-lg">Let it rest until</span><input type="date" className="field" min={today} max={t.due ?? undefined} value={t.wakes ?? ''} onChange={(e) => edit({ wakes: e.target.value || null })} /></label>

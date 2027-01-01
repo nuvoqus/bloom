@@ -26,10 +26,12 @@ import { Reading } from './Reading.tsx'
 import { Greenhouse, Joys, Manual } from './Tools.tsx'
 import { Year, YearCard } from './Year.tsx'
 import { SpacePage } from './SpacePage.tsx'
+import { PartMark, PartName, PartPage } from './Part.tsx'
+import { Board } from './Wheel.tsx'
 
 export function TaskRow({ t, side, move }: { t: Task; side?: string; move?: string }) {
   const { open } = useBloom(), { done, of } = progress(t)
-  return <li data-move={move}><button className="flex min-h-12 w-full items-center justify-between gap-3 py-2 text-left" onClick={() => open({ kind: 'task', id: t.id })}><span className="min-w-0 break-words">{t.title}{of > 0 && <span className="block text-[15px] text-soft">{done} of {of} subtasks done</span>}</span><span className="flex-none text-[15px] text-soft">{side ?? minutes(t.minutes)}</span></button></li>
+  return <li data-move={move}><button className="flex min-h-12 w-full items-center justify-between gap-3 py-2 text-left" onClick={() => open({ kind: 'task', id: t.id })}><PartMark t={t} /><span className="min-w-0 flex-1 break-words">{t.title}<PartName t={t} />{of > 0 && <span className="block text-[15px] text-soft">{done} of {of} subtasks done</span>}</span><span className="flex-none text-[15px] text-soft">{side ?? minutes(t.minutes)}</span></button></li>
 }
 /** A list of tasks. Edit puts a Delete beside each one. With `order` they can be dragged into the person's own order. */
 export function TaskList({ list, side, name, order }: { list: Task[]; side?: (t: Task) => string; name: string; order?: boolean }) {
@@ -53,7 +55,7 @@ interface Tile { id: string; name: string; about: string; tint: string; icon: Ic
 function Tiles({ list }: { list: Tile[] }) {
   const { snap } = useBloom(), [edit, setEdit] = useState(false), usual = list.map((t) => t.id), a = useArrange(inOrder(usual, (x) => x, snap.prefs.tiles), (ids) => run(act.orderTiles(ids))), by = new Map(list.map((t) => [t.id, t])), held = a.picked ? by.get(a.picked) : undefined
   return (
-    <section aria-labelledby="pages" className="flex flex-col gap-2.5"><h2 id="pages" className="sr-only">Your spaces</h2>
+    <section aria-labelledby="pages" className="flex flex-col gap-2.5"><h2 id="pages" className="text-xl">Spaces</h2>
       {edit && <p role="status" className="rounded-[18px] bg-rest px-4 py-2.5">{held ? `Now tap the box whose place ${held.name} should take.` : 'Tap a box, then tap where it should go.'}</p>}
       <div {...a.bind} className="movable grid auto-rows-fr grid-cols-2 gap-2.5 sm:grid-cols-3">{a.ids.flatMap((id) => { const t = by.get(id); return t ? [<button key={id} data-move={id} aria-pressed={edit ? a.picked === id : undefined} aria-label={!edit ? undefined : !held ? `Move ${t.name}` : a.picked === id ? `${t.name}, leave it here` : `Put ${held.name} where ${t.name} is`} onClick={() => (edit ? a.tap(id) : t.go())} className={`${TILE} ${edit ? (a.picked === id ? 'outline-3 outline-accent' : 'outline-2 outline-line outline-dashed') : ''}`} style={{ background: `var(--${t.tint})` }}><Icon name={t.icon} size={24} /><span className="font-title text-[17px]">{t.name}</span><span className="line-clamp-2 text-[15px]">{t.about}</span></button>] : [] })}</div>
       <div className="-my-1.5 flex flex-wrap items-center justify-between gap-x-3">{edit ? <><button className="btn-text -ml-2.5" onClick={() => { setEdit(false); a.drop() }}>Done moving</button>{snap.prefs.tiles && <button className="btn-text -mr-2.5" onClick={() => { a.drop(); void run(act.orderTiles(null)) }}>Usual order</button>}</> : <><button className="btn-text -ml-2.5" onClick={() => setEdit(true)}>Change the order</button>{!snap.prefs.tiles && <span className="text-[15px] text-soft">or hold a box and drag</span>}</>}</div>
@@ -64,6 +66,7 @@ function Tiles({ list }: { list: Tile[] }) {
 export function Life() {
   const { snap, shape, today, part, open, go } = useBloom(), d = useDevice(), waiting = unsorted(snap.tasks).length, loose = kept(snap.tasks).length, habits = snap.items.filter((i) => i.kind === 'habit' && i.state === 'on').length, ideas = snap.tasks.filter((t) => t.status === 'open' && t.kind === 'idea').length, shelf = snap.tasks.filter(shelved).length, books = snap.items.filter((i) => i.kind === 'book'), now = books.filter((i) => i.state === 'now').length
   if (part === 'inbox') return <Inbox />
+  if (part?.startsWith('part-')) return <PartPage key={part} id={part.slice(5)} />
   if (part === 'archive') return <Archive />
   if (part === 'sort') return <Sort />
   if (part === 'kept') return <Kept />
@@ -85,10 +88,11 @@ export function Life() {
     <>
       <Top title="My Life" gear />
       {!d.knowsSettings && snap.tasks.some((t) => t.createdAt < MOVED) && <p className="flex items-center justify-between gap-2 rounded-[18px] bg-rest py-2 pr-2 pl-4"><span>“How Bloom fits you” is now Settings, the wheel at the top. Spaces and your Inbox live here.</span><button className="btn-text flex-none" onClick={() => setDevice({ knowsSettings: true })}>Got it</button></p>}
-      <YearCard />
-      <JarCard />
+      <Board />
       <a href="#life/inbox" className="card flex min-h-14 items-center gap-3 py-2"><span className="text-accent"><Icon name="box" size={24} /></span><span className="min-w-0 flex-1 font-extrabold">Inbox</span><span className="text-[15px] text-soft">{waiting ? `${waiting} to sort, no rush` : 'Empty'}</span><Icon name="next" size={20} /></a>
       <Tiles list={tiles} />
+      <YearCard />
+      <JarCard />
       <section aria-labelledby="more"><h2 id="more" className="text-xl">More for you</h2><ul className="card mt-2 divide-y divide-hair py-1">
         <More icon="pencil" name="Journal" href="#life/journal" />{!books.length && <More icon="book" name="Books" side="Log chapters" href="#life/reading" />}<More icon="search" name="Research papers" href="#life/papers" />{!habits && <More icon="sprout" name="Habit garden" href="#life/habits" />}<More icon="bulb" name="Idea greenhouse" side={ideas ? String(ideas) : undefined} href="#life/ideas" /><More icon="star" name="Little joys" href="#life/joys" /><More icon="heart" name="How I work best" href="#life/manual" />{loose > 0 && <More icon="wind" name="Kept thoughts" side={String(loose)} href="#life/kept" />}{shelf > 0 && <More icon="box" name="Archive" side={String(shelf)} href="#life/archive" />}</ul></section>
       <button className="btn btn-soft" onClick={() => go('settings', 'spaces')}>Add a space</button>

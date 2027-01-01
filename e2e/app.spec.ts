@@ -143,7 +143,7 @@ test('Reset: archive, hand over and make smaller; a deadline asks once more', as
   if (await card.getByText('Clean the kitchen').isVisible()) await page.getByRole('button', { name: 'Keep it for today' }).click()
   await expect(card).toContainText('Sort old photos'); await page.getByRole('button', { name: /^Archive it/ }).click(); await expect(card).toContainText('Pay the water bill'); await page.getByRole('button', { name: /^Archive it/ }).click(); await expect(page.getByRole('main').getByRole('alert')).toContainText('Due'); await page.getByRole('button', { name: 'Leave it', exact: true }).click(); await expect(card).toContainText('Pay the water bill')
   await tab(page, 'My Life').catch(() => {}); await page.goto('/#life/archive'); await expect(page.getByText('Sort old photos')).toBeVisible(); await page.getByRole('button', { name: 'Bring back Sort old photos' }).click(); await expect(page.getByText('Nothing here.')).toBeVisible()
-  await inbox(page); await expect(page.getByRole('button', { name: /^Return the parcel With Sam/ })).toBeVisible(); await expect(page.getByRole('button', { name: /^Sort old photos/ })).toBeVisible(); await page.getByRole('button', { name: /^Return the parcel/ }).click(); await page.getByRole('button', { name: 'I’ll do it myself' }).click(); await expect(page.getByText('With Sam')).toHaveCount(0)
+  await inbox(page); await expect(page.getByRole('button', { name: /^Return the parcel.*With Sam/ })).toBeVisible(); await expect(page.getByRole('button', { name: /^Sort old photos/ })).toBeVisible(); await page.getByRole('button', { name: /^Return the parcel/ }).click(); await page.getByRole('button', { name: 'I’ll do it myself' }).click(); await expect(page.getByText('With Sam')).toHaveCount(0)
 })
 
 test('a task can be deleted from a list and from itself, and erasing everything asks first', async ({ page }) => {
@@ -162,7 +162,7 @@ test('opens and saves with no internet', async ({ page, context }) => {
   await begin(page, { choice: 'Money' }); await page.evaluate(() => navigator.serviceWorker.ready); await expect.poll(() => page.evaluate(async () => (await (await caches.open('bloom-app')).match('/')) !== undefined)).toBe(true)
   await context.setOffline(true); await page.reload(); await anchor(page, 'Offline task'); await page.reload(); await expect(page.getByText('Offline task').first()).toBeVisible()
   expect(await page.evaluate(() => document.fonts.load('600 20px "Lexend Variable"').then((f) => f.length))).toBeGreaterThan(0)
-  await tab(page, 'My Life'); await expect(page.getByRole('button', { name: /^Money/ })).toBeVisible()
+  await tab(page, 'My Life'); await expect(page.getByRole('button', { name: /^Money(?!:)/ })).toBeVisible()
 })
 
 for (const [name, dark, width] of [['phone, light', false, 390], ['phone, dark', true, 390], ['small phone', false, 320], ['desktop', false, 1280]] as const) test(`accessible and nothing cut off: ${name}`, async ({ page }) => {

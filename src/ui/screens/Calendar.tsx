@@ -1,4 +1,5 @@
 'use client'
+import { PartMark, PartName } from './Part.tsx'
 import { sayParts } from '../../core/under.ts'
 import { yearly } from '../../core/items.ts'
 import { learntOn } from '../../core/learn.ts'
@@ -31,7 +32,7 @@ const says = (i: Item): string => {
 }
 export function ItemRow({ i, side }: { i: Item; side?: string }) {
   const { open } = useBloom()
-  return <li><button className="flex min-h-12 w-full items-center gap-3 py-2 text-left" onClick={() => open(target(i))}><span aria-hidden="true" className="h-3.5 w-3.5 flex-none rounded-full" style={{ background: color[i.kind] }} /><span className="min-w-0 flex-1 break-words">{i.title}</span><span className="max-w-[48%] flex-none text-right text-[15px] text-soft">{side ?? says(i)}</span></button></li>
+  return <li><button className="flex min-h-12 w-full items-center gap-3 py-2 text-left" onClick={() => open(target(i))}><span aria-hidden="true" className="h-3.5 w-3.5 flex-none rounded-full" style={{ background: color[i.kind] }} />{'task' in i && <PartMark t={i.task} />}<span className="min-w-0 flex-1 break-words">{i.title}{'task' in i && <PartName t={i.task} />}</span><span className="max-w-[48%] flex-none text-right text-[15px] text-soft">{side ?? says(i)}</span></button></li>
 }
 /** The words beside something in Coming up: always names the day. */
 export const when = (i: Item, today: string) => (i.kind === 'event' ? `${i.date === today ? 'Today' : 'Tomorrow'}${i.event.start ? `, ${at(i.event.start)}` : ''}` : i.kind === 'item' && kindById(i.item.kind)!.date?.when !== 'by' ? (kindById(i.item.kind)!.date?.when === 'expires' ? dueText(i.date, today).replace('Was due', 'Ran out').replace('Due', 'Runs out') : dueText(i.date, today).replace(/^Due (today|tomorrow)$/, (_, d: string) => `${d[0]!.toUpperCase()}${d.slice(1)}`).replace('Due ', '')) : i.kind === 'work' && i.work.kind === 'exam' ? dueText(i.date, today).replace('Was due', 'Was').replace('Due today', 'Exam today').replace('Due tomorrow', 'Exam tomorrow').replace('Due', 'Exam on') : dueText(i.date, today))
@@ -49,7 +50,7 @@ const tint = { event: 'pink', work: 'sky', due: 'peach', anchor: 'lilac', aim: '
 /** In the week, everything is a soft coloured block, so days can be told apart at a glance. The words say what the colour means. */
 function WeekItem({ i }: { i: Item }) {
   const { open } = useBloom()
-  return <li><button className="flex min-h-12 w-full flex-col justify-center rounded-[14px] px-3 py-1.5 text-left" style={{ background: `var(--${tint[i.kind]})` }} onClick={() => open(target(i))}><span className="break-words">{i.title}</span><span className="text-[15px]">{says(i)}</span></button></li>
+  return <li><button className="flex min-h-12 w-full flex-col justify-center rounded-[14px] px-3 py-1.5 text-left" style={{ background: `var(--${tint[i.kind]})` }} onClick={() => open(target(i))}><span className="break-words">{'task' in i && <><PartMark t={i.task} /> </>}{i.title}{'task' in i && <PartName t={i.task} />}</span><span className="text-[15px]">{says(i)}</span></button></li>
 }
 export function Calendar() {
   const cal = useDevice().calendar, { snap, today, open } = useBloom(), [day, setDay] = useState(today), view = snap.prefs.calendarView, d = fromYmd(day)

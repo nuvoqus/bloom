@@ -1,4 +1,5 @@
 'use client'
+import { slice, type Grew } from '../core/wheel.ts'
 import { flushSync } from 'react-dom'
 import { useEffect, useId, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { clearNotice, getNotice, onNotice } from '../core/change.ts'
@@ -25,6 +26,10 @@ export function Dialog({ title, onClose, children, lead }: { title: string; onCl
   )
 }
 
+/** A small wheel whose one slice grows: the part of life that just got something. */
+function Growing({ g }: { g: Grew }) {
+  return <span aria-hidden="true" className="relative -ml-1.5 size-11 flex-none"><svg viewBox="0 0 360 360" className="size-full">{Array.from({ length: g.of }, (_, n) => <path key={n} d={slice(n, g.of, 172)} fill="#fff" fillOpacity={n === g.at ? .32 : .16} stroke="var(--deep)" strokeWidth="8" />)}<path d={slice(g.at, g.of, 60 + g.to * 11.2)} fill="var(--accent)" className="swell" /></svg><span className="absolute inset-0 grid place-items-center text-lg leading-none">{g.emoji}</span></span>
+}
 /** Says what happened and offers Undo. An open sheet covers the page, so it carries its own. */
 export function Toast({ inside = false }: { inside?: boolean }) {
   const n = useSyncExternalStore(onNotice, getNotice, () => null), [held, hold] = useState(false)
@@ -33,7 +38,7 @@ export function Toast({ inside = false }: { inside?: boolean }) {
     <div role="status" className={`pointer-events-none z-40 flex justify-center px-5 ${inside ? `flex-none ${n ? 'pt-2 pb-[calc(12px+env(safe-area-inset-bottom))]' : ''}` : 'fixed inset-x-0 bottom-[calc(var(--bar)+10px)] lg:bottom-6'}`}>
       {n && (
         <div className="pointer-events-auto flex min-h-[52px] w-full max-w-md items-center justify-between gap-3 rounded-2xl bg-deep shadow-lg py-1 pr-1.5 pl-4 text-on-deep" onPointerEnter={() => hold(true)} onPointerLeave={() => hold(false)} onFocus={() => hold(true)} onBlur={() => hold(false)}>
-          <span className="py-1">{n.text}</span>
+          {n.grew && <Growing key={n.id} g={n.grew} />}<span className="min-w-0 flex-1 py-1">{n.text}{n.grew && <span className="block text-[15px]">{n.grew.name} {n.grew.to > n.grew.from ? `is now ${n.grew.to} of 10` : 'grew a little'}</span>}</span>
           {n.undo ? <button className="btn flex-none bg-sun py-1 text-[#40304f]" onClick={() => { hold(false); void run(n.undo!()) }}>Undo</button>
             : <button className="btn-text flex-none text-on-deep" onClick={() => { hold(false); clearNotice() }}>OK</button>}
         </div>

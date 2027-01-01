@@ -13,7 +13,6 @@ import { celebrate } from '../Sky.tsx'
 import { Sticker, type StickerName } from '../stickers.tsx'
 import { TopBack } from '../Top.tsx'
 import { nameOf } from './Space.tsx'
-import { Board } from './Wheel.tsx'
 import { Vision } from './Vision.tsx'
 
 const lookOf = (slot?: string) => SLOTS.find((s) => s.id === slot) ?? SLOTS[2]!
@@ -35,7 +34,7 @@ export function YearCard() {
   const { snap } = useBloom(), { beds } = bedsOf(snap.items)
   return (
     <a href="#life/year" className="tile flex items-center gap-3 rounded-[24px] py-2 pr-4 pl-3" style={{ '--tint': 'var(--lilac)' } as React.CSSProperties}><span aria-hidden="true" className="decor flex flex-none">{beds.map((b) => { const p = b.goal ? petalsOf(stepsOf(b.goal, snap.tasks)) : { all: 6, full: 0 }; return <Flower key={b.slot} slot={b.slot} {...p} size="-mx-0.5 w-[38px]" face={false} /> })}</span>
-      <span className="min-w-0 flex-1 py-2"><span className="block font-title text-lg leading-tight">My year</span><span className="block text-[15px]">Who I’m becoming, goals, bingo</span></span><Icon name="next" size={20} /></a>
+      <span className="min-w-0 flex-1 py-2"><span className="block font-title text-lg leading-tight">My year</span><span className="block text-[15px]">Goals, bingo, wishes</span></span><Icon name="next" size={20} /></a>
   )
 }
 
@@ -45,7 +44,7 @@ export function Year() {
     <>
       <TopBack title="My year" to="life" label="My Life" />
       {asked && <Season key={asked.id} g={asked} />}
-      <Board />
+      <a href="#life" className="card flex min-h-14 items-center gap-3 py-2"><span className="text-accent"><Icon name="star" size={24} /></span><span className="min-w-0 flex-1 font-extrabold">My wheel of life<span className="block text-[15px] font-normal text-soft">Who I’m becoming, and everything in each part</span></span><Icon name="next" size={20} /></a>
       <section aria-labelledby="goals"><h2 id="goals" className="text-xl">Three goals</h2><p className="text-[15px] text-soft">Three at most. Each step you finish fills a petal.</p>
         <ul className="mt-2 flex gap-2.5">{beds.map(({ slot, goal: g }) => { const s = lookOf(slot), steps = g ? stepsOf(g, snap.tasks) : [], p = petalsOf(steps), done = steps.filter((t) => t.status === 'done').length; return (
           <li key={slot} className="min-w-0 flex-1"><button onClick={() => open(g ? { kind: 'goal', id: g.id } : { kind: 'plant', slot })} aria-label={g ? `${nameOf(g)}: ${words(done, steps.length)}` : `Plant a goal: ${s.name}`} className={`flex h-full w-full flex-col items-center gap-1 rounded-[24px] px-1.5 pt-2.5 pb-3 text-center lg:px-5 ${g ? 'tile' : 'border-2 border-dashed border-line'}`} style={{ '--tint': `color-mix(in srgb, ${s.petal} 30%, var(--card))` } as React.CSSProperties}>
