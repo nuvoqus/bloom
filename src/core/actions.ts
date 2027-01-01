@@ -7,6 +7,7 @@ import { cleanTags, countWords, circles, nextGap, pageOf, readCards, type Recall
 import { COUNT_MAX } from './habits.ts'
 import { TOOK_MAX } from './honest.ts'
 import { type DoneStep, doneSteps, keepSubs, leftSteps, LEVELS, putDone, putLeft, putSubs, STEPS_MAX, SUBS_MAX, subsOf, undone, within } from './steps.ts'
+import { keepOrder, validOrder } from './order.ts'
 import { CHAPTERS_MAX, chaptersOf, COVER_MAX, type GENRES, validGoals } from './books.ts'
 import { validWheel } from './wheel.ts'
 import { validBlocksOfDay } from './blocks.ts'
@@ -620,8 +621,32 @@ export const finishBook = (id: string, date = ymd(), now = Date.now()) => change
   await w.put('items', { ...i, state: 'done', fields: { ...i.fields, ended: date }, updatedAt: now })
 })
 export const setBookState = (id: string, state: 'want' | 'now' | 'rest', now = Date.now()) => change({ want: 'Moved to up next', now: 'Happy reading', rest: 'Put down. Not every book is for you.' }[state], async (w) => { const i = await book(id), { ended: _, ...fields } = i.fields; await w.put('items', { ...i, state, fields, updatedAt: now }) })
+// ---- papers: the same records as the Research library, read in passes
+const paper = async (id: string) => { const i = await item(id); if (i.kind !== 'paper') throw new Error('That is not a paper.'); return i }
+/** Adds one, or finds the one that is there already, so nothing is kept twice. */
+export const addPaper = (s: Source, state: 'now' | 'toread' = 'now', plan = '', now = Date.now()) => vetted([s.title], () => change((r: { item: Item; had: boolean } | null) => (r?.had ? 'You have that one already' : 'Paper added'), async (w) => {
+  const title = tidy(s.title, 500); if (!title) return null
+  const had = (await db.items.where('kind').equals('paper').toArray()).find((i) => sameSource({ ...s, title }, { title: i.title, fields: i.fields })); if (had) return { item: had, had: true }
+  const i = made('paper', { title, state, fields: { ...s.fields, ...(plan && { plan }) } }, now); await w.put('items', i); await openPage(w, 'research', now); return { item: i, had: false }
+}))
+/** A pass done on a day, or with null some reading that finished none. The last pass makes it read, unless it has already been judged. */
+export const logPass = (id: string, pass: number | null, date = ymd(), now = Date.now()) => change(`${pass ? 'Logged' : 'Logged as read a little'} ${dayWords(date, ymd(now))}`, async (w) => {
+  const i = await paper(id), key = `${id}/${date}`, had = await db.ticks.get(key), n = Math.min(3, Math.max(had?.n ?? 0, pass ?? 0))
+  await w.put('ticks', { id: key, itemId: id, date, createdAt: had?.createdAt ?? now, updatedAt: now, ...(n && { n }) })
+  const state = i.state === 'in' || i.state === 'out' || i.state === 'read' ? i.state : pass === 3 ? 'read' : 'now'; await w.put('items', { ...i, state, updatedAt: now })
+})
+/** Not done after all. The days stay as far as an earlier pass explains them. */
+export const undoPass = (id: string, pass: number, now = Date.now()) => change(null, async (w) => {
+  const i = await paper(id), log = (await db.ticks.where('itemId').equals(id).toArray()).sort((a, b) => a.date.localeCompare(b.date)); let best = 0
+  for (const t of log) { const to = Math.min(t.n ?? 0, pass - 1); if ((t.n ?? 0) >= pass) { if (to > best) await w.put('ticks', { ...t, n: to, updatedAt: now }); else await w.remove('ticks', t.id) } best = Math.max(best, to) }
+  if (i.state === 'read') await w.put('items', { ...i, state: 'now', updatedAt: now })
+})
+/** One pass can be enough. */
+export const paperRead = (id: string, date = ymd(), now = Date.now()) => change('Read. That is one more.', async (w) => { const i = await paper(id); if (!(await db.ticks.where('itemId').equals(id).count())) await w.put('ticks', { id: `${id}/${date}`, itemId: id, date, createdAt: now, updatedAt: now }); await w.put('items', { ...i, state: 'read', updatedAt: now }) })
 /** Something saved to read that turns out to be a book. Its link and the reason it was saved come along. */
 export const makeBook = (id: string, now = Date.now()) => change('Moved to your books', async (w) => { const i = await item(id); if (i.kind === 'reading') await w.put('items', { ...i, kind: 'book', updatedAt: now }) })
+/** The boxes in My Life, in the person's own order. null goes back to the usual one. */
+export const orderTiles = (ids: string[] | null) => change(ids ? 'Moved' : 'Back to the usual order', async (w) => { const p = await prefs(), { tiles: was, ...rest } = p; await w.put('prefs', ids ? { ...p, tiles: validOrder(keepOrder(ids, was)) } : rest) })
 /** Goals for a year: for all books, for each kind, or for none. Each stands alone. */
 export const setBookGoals = (year: string, g: Partial<Record<'all' | (typeof GENRES)[number], number | null>>) => change(Object.values(g).some(Boolean) ? 'Goal saved' : 'Goal taken away', async (w) => {
   const p = await prefs(), out: Record<string, number> = { ...p.books }; for (const [k, n] of Object.entries(g)) { const key = k === 'all' ? year : `${year}/${k}`; if (n) out[key] = Math.round(n); else delete out[key] }

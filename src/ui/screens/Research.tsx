@@ -1,7 +1,7 @@
 'use client'
 import { useState } from 'react'
 import * as act from '../../core/actions.ts'
-import { asSource, cite, cleanDoi, fromCrossref, readSources, STYLES, toBibtex, toRis, type Style } from '../../core/cite.ts'
+import { asSource, cite, cleanDoi, fromCrossref, readSources, type Source, STYLES, toBibtex, toRis, type Style } from '../../core/cite.ts'
 import { linked, toCsv } from '../../core/items.ts'
 import { ymd } from '../../core/dates.ts'
 import type { Item } from '../../core/types.ts'
@@ -12,19 +12,22 @@ import { nameOf } from './Space.tsx'
 
 const MATRIX: [string, string][] = [['design', 'Design'], ['sample', 'Sample'], ['finding', 'Main finding'], ['strong', 'Strengths'], ['weak', 'Limits'], ['trust', 'Trust']]
 
+/** Details from Crossref, or words on why not. Only the DOI ever leaves the device, and only on a tap. */
+export async function lookUp(text: string): Promise<Source | string> {
+  const d = cleanDoi(text); if (!d) return 'That is not a DOI.'
+  try {
+    const r = await fetch(`https://api.crossref.org/works/${encodeURIComponent(d)}`, { credentials: 'omit', referrerPolicy: 'no-referrer', signal: AbortSignal.timeout(15_000) })
+    return (r.ok ? fromCrossref(await r.json()) : null) ?? (r.status === 404 ? 'Crossref does not know that DOI. Check it, or add the source by hand.' : 'Crossref could not answer just now. Try later, or add it by hand.')
+  } catch { return 'No answer. You may be offline. You can add the source by hand.' }
+}
 /** Bringing sources in and taking references out. Only the DOI ever leaves the device, and only on a tap. */
 export function ResearchTools() {
   const { snap, open } = useBloom(), papers = snap.items.filter((i) => i.kind === 'paper'), used = papers.filter((p) => p.state !== 'out'), [doi, setDoi] = useState(''), [text, setText] = useState(''), [said, say] = useState(''), [busy, wait] = useState(false), [style, setStyle] = useState<Style>('APA 7')
   const take = async (t: string) => { const list = readSources(t); if (!list.length) { say('No sources found in that. Bloom reads BibTeX and RIS.'); return } if (await run(act.addSources(list))) { setText(''); say('') } }
   const look = async () => {
-    const d = cleanDoi(doi); if (!d) { say('A DOI starts with 10. and has a slash, like 10.1000/xyz123'); return }
-    wait(true); say('Looking')
-    try {
-      const r = await fetch(`https://api.crossref.org/works/${encodeURIComponent(d)}`, { credentials: 'omit', referrerPolicy: 'no-referrer', signal: AbortSignal.timeout(15_000) })
-      const s = r.ok ? fromCrossref(await r.json()) : null
-      if (!s) say(r.status === 404 ? 'Crossref does not know that DOI. Check it, or add the source by hand.' : 'Crossref could not answer just now. Try later, or add it by hand.')
-      else if (await run(act.addSources([s]))) { setDoi(''); say('Check the details against the paper itself.') }
-    } catch { say('No answer. You may be offline. You can add the source by hand.') } finally { wait(false) }
+    if (!cleanDoi(doi)) { say('A DOI starts with 10. and has a slash, like 10.1000/xyz123'); return }
+    wait(true); say('Looking'); const r = await lookUp(doi); wait(false); if (typeof r === 'string') { say(r); return }
+    if (await run(act.addSources([r]))) { setDoi(''); say('Check the details against the paper itself.') }
   }
   const sorted = [...used].sort((a, b) => cite(asSource(a), 'APA 7').localeCompare(cite(asSource(b), 'APA 7'))), day = ymd()
   const rows = sorted.map((p) => [cite(asSource(p), 'APA 7'), ...MATRIX.map(([k]) => p.fields[k] ?? ''), linked(p, snap.items).filter((x) => x.kind === 'claim').map(nameOf).join('; ')])

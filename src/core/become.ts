@@ -23,7 +23,7 @@ export interface Proof { key: string; date: string; text: string }
 export function proofsOf(i: Item, s: Pick<Snapshot, 'items' | 'ticks' | 'tasks'>): Proof[] {
   const habits = habitsOf(i, s.items), grown = grownFrom(i, s.items), out: Proof[] = []
   for (const t of s.ticks) { const h = habits.find((x) => x.id === t.itemId); if (h ? doneOn(h, s.ticks, t.date) : t.itemId === i.id && !(grown && doneOn(grown, s.ticks, t.date))) out.push({ key: t.id, date: t.date, text: h?.title ?? (i.fields.day || i.title) }) }
-  for (const h of habits.filter(reads)) for (const [date, titles] of readingDays(s)) if (!doneOn(h, s.ticks, date)) out.push({ key: `${h.id}/read/${date}`, date, text: `Read ${titles.join(', ')}` })
+  for (const h of habits.filter(reads)) for (const [date, titles] of readingDays(s, h)) if (!doneOn(h, s.ticks, date)) out.push({ key: `${h.id}/read/${date}`, date, text: `Read ${titles.join(', ')}` })
   for (const t of s.tasks) if (t.itemId === i.id) for (const m of movesOf(t)) out.push({ key: `${t.id}/${m.date}`, date: m.date, text: m.finished ? t.title : `${m.steps.join(', ')} (${t.title})` })
   return out.sort((a, b) => b.date.localeCompare(a.date))
 }

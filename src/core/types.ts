@@ -250,6 +250,8 @@ export interface Prefs {
   wheel?: AreaSet[]
   /** Books hoped for in a year, by year, or by year and kind as in 2027/Fiction. Only if the person sets it. */
   books?: Record<string, number>
+  /** The person's own order of the boxes in My Life. Ones it doesn't name come after. */
+  tiles?: string[]
   /** What to set up before starting, in the person's words. Missing = Bloom's own four. */
   setup?: string[]
   letters: 'clear' | 'airy' | 'story'
