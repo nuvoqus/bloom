@@ -5,6 +5,7 @@ import { hintFor } from './guess.ts'
 import { doneOn, guess, onlyFace } from './habits.ts'
 import { realMinutes, tookMinutes } from './honest.ts'
 import { linked, pageOf } from './items.ts'
+import { movesOf } from './steps.ts'
 import type { AreaSet, Item, Snapshot, Task } from './types.ts'
 import { seasonOf } from './year.ts'
 
@@ -63,8 +64,8 @@ export function scores(s: Logs, areas: Area[], from: string, to: string): { by: 
   const filled = new Map(areas.map((a) => [a.id, [] as Filled[]])), time = new Map(areas.map((a) => [a.id, 0])), within = (d: string) => d >= from && d <= to, items = new Map(s.items.map((i) => [i.id, i])), put = (a: Area | null, f: Filled) => { if (a) filled.get(a.id)!.push(f) }, loose: Task[] = []
   for (const t of s.tasks) {
     const day = t.status === 'done' && t.completedAt ? ymd(t.completedAt) : null, done = day !== null && within(day), worked = t.took && done ? tookMinutes(t, s.sessions) : realMinutes(s.sessions.filter((x) => x.taskId === t.id && x.endedAt !== null && within(ymd(x.endedAt))), t.id)
-    if (!done && !worked) continue
-    const a = areaOfTask(t, areas, items); if (done) { if (a) put(a, { key: t.id, date: day, text: t.title, points: 1 }); else if (!t.kind || t.kind === 'task') loose.push(t) }
+    const moves = movesOf(t).filter((m) => within(m.date)); if (!moves.length && !worked) continue
+    const a = areaOfTask(t, areas, items); if (a) for (const m of moves) put(a, { key: `${t.id}/${m.date}`, date: m.date, text: m.finished ? t.title : `${m.steps.join(', ')} (${t.title})`, points: 1 }); else if (moves.length && (!t.kind || t.kind === 'task')) loose.push(t)
     if (a) time.set(a.id, time.get(a.id)! + worked)
   }
   for (const t of s.ticks) { const i = items.get(t.itemId); if (i && within(t.date) && (i.kind === 'become' || (i.kind === 'habit' && doneOn(i, s.ticks, t.date)))) put(areaOf(i, areas, s.items), { key: t.id, date: t.date, text: i.kind === 'become' ? i.fields.day || i.title : i.title, points: 1 }) }

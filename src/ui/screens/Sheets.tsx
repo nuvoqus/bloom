@@ -1,5 +1,5 @@
 'use client'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { Task, TaskKind } from '../../core/types.ts'
 import * as act from '../../core/actions.ts'
 import { asleep, NOTE_MAX, suggest, TIMER_MAX } from '../../core/day.ts'
@@ -8,7 +8,7 @@ import { circles } from '../../core/items.ts'
 import { manualId } from '../../core/joys.ts'
 import { MODULES } from '../../core/modules.ts'
 import { MEDICAL, smaller, tinyStep } from '../../steps/tiny.ts'
-import { support } from '../../safety/index.ts'
+import { needsSupport, support } from '../../safety/index.ts'
 import { minutes, run, useBloom } from '../ctx.tsx'
 import { Capture, Choice, DayBack, Dialog, Fold, Length } from '../parts.tsx'
 import { Icon, type IconName } from '../art.tsx'
@@ -16,6 +16,7 @@ import { Sticker } from '../stickers.tsx'
 import { readySound } from '../chime.ts'
 import { AskHelp } from './Reset.tsx'
 import { shareWords } from '../files.ts'
+import { Subtasks } from './Steps.tsx'
 import { RealTime, TaskClock } from './Clock.tsx'
 import { realMinutes } from '../../core/honest.ts'
 import { nameOf } from './Space.tsx'
@@ -38,9 +39,12 @@ export function PickSheet({ to }: { to: 'today' | 'now' | 'step' }) {
 
 export function TaskSheet({ id }: { id: string }) {
   const { snap, shape, list, live, open, go } = useBloom(), t = snap.tasks.find((x) => x.id === id)
-  const [title, setTitle] = useState(t?.title ?? ''), was = [t?.step, ...(t?.steps ?? [])].filter(Boolean).join('\n'), [step, setStep] = useState(was), [note, setNote] = useState(t?.note ?? ''), [other, setOther] = useState(false), [before, setBefore] = useState(false)
+  const [title, setTitle] = useState(t?.title ?? ''), [note, setNote] = useState(t?.note ?? ''), [other, setOther] = useState(false), [before, setBefore] = useState(false)
+  // Closing the app, not the sheet, used to lose what was typed.
+  const leave = useRef<() => unknown>(() => {}); useEffect(() => { const hide = () => { if (document.visibilityState === 'hidden') leave.current() }; document.addEventListener('visibilitychange', hide); return () => document.removeEventListener('visibilitychange', hide) }, [])
   if (!t) return null
-  const save = () => { const p: act.TaskEdit = {}; if (title.trim() && title !== t.title) p.title = title; if (step.trim() !== was) { const [first = '', ...rest] = step.split('\n').map((x) => x.trim()).filter(Boolean); p.step = first; p.steps = rest } if (note !== t.note) p.note = note; return Object.keys(p).length ? run(act.editTask(id, p)) : Promise.resolve(true) }
+  const save = () => { const p: act.TaskEdit = {}; if (title.trim() && title !== t.title) p.title = title; if (note !== t.note) p.note = note; return Object.keys(p).length ? run(act.editTask(id, p)) : Promise.resolve(true) }
+  leave.current = () => { if (!needsSupport(title) && !needsSupport(note)) void save() }
   const then = (fn: () => Promise<unknown>) => async () => { if (await save() && await run(fn())) open(null) }
   const sizes = [5, 15, 30, 60, 120]; if (!sizes.includes(t.minutes)) sizes.push(t.minutes)
   return (
@@ -50,6 +54,7 @@ export function TaskSheet({ id }: { id: string }) {
       {t.leftOff && <p className="rounded-2xl bg-rest px-3 py-2 break-words"><span className="block text-[15px] text-soft">Where you left off</span>{t.leftOff}</p>}
       {t.withWho && <div className="flex items-center justify-between gap-2 rounded-2xl bg-rest py-1 pr-1 pl-3"><p className="min-w-0 break-words">With {t.withWho}</p><button className="btn-text flex-none" onClick={() => run(act.takeOver(id))}>I’ll do it myself</button></div>}
       <label className="flex flex-col gap-1.5"><span className="font-title text-lg">What is it?</span><input className="field" value={title} maxLength={200} onChange={(e) => setTitle(e.target.value)} /></label>
+      <Subtasks t={t} finish={then(() => act.complete(id))} />
       {t.status === 'open' && <TaskClock t={t} start={(fn) => void then(fn)().then(() => go('now'))} />}
       {t.status === 'done' ? <RealTime t={t} label="How long did it really take?" /> : (t.took || realMinutes(snap.sessions, id) > 0) && live?.taskId !== id && <RealTime t={t} label="Time so far" />}
       <div className="flex flex-wrap gap-2.5">
@@ -61,8 +66,6 @@ export function TaskSheet({ id }: { id: string }) {
       </div>
       {t.status === 'open' && before && <DayBack label="When did you do it?" from={1} value={null} onPick={(d) => void then(() => act.doneOn(id, d))()} />}
       {t.status === 'done' && <DayBack label="When did you do it?" value={t.completedAt ? ymd(t.completedAt) : null} onPick={(d) => run(act.doneOn(id, d))} />}
-      <label className="flex flex-col gap-1.5"><span className="font-title text-lg">Tiny steps</span><textarea className="field" rows={Math.min(6, Math.max(2, step.split('\n').length))} value={step} maxLength={8000} aria-describedby="steps-help" placeholder={'Put one cup in the sink\nRun the water'} onChange={(e) => setStep(e.target.value)} /><span id="steps-help" className="text-[15px] text-soft">One on each line. The first line is the next one.</span></label>
-      {(t.did?.length ?? 0) > 0 && <p className="rounded-2xl bg-rest px-3 py-2 break-words"><span className="block text-[15px] text-soft">Tiny steps done</span>{t.did!.slice(-5).join(', ')}</p>}
       {t.status === 'done' ? null : other ? <Length title="About how long?" from={t.minutes} max={TIMER_MAX} save={(n) => act.editTask(id, { minutes: n })} onClose={() => setOther(false)} />
         : <Choice label="About how long?" value={t.minutes} options={[...sizes.sort((a, b) => a - b).map((v) => ({ value: v, label: minutes(v) })), { value: 0, label: 'Other' }]} onPick={(v) => (v ? run(act.editTask(id, { minutes: v })) : setOther(true))} />}
       <label className="flex flex-col gap-1.5"><span className="font-title text-lg">Must it be done by a day?</span><input type="date" className="field" value={t.due ?? ''} onChange={(e) => run(act.editTask(id, { due: e.target.value || null }))} /></label>

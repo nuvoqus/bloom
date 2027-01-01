@@ -1,4 +1,5 @@
 'use client'
+import { progress } from '../../steps/tiny.ts'
 import { useState } from 'react'
 import { remove, unarchive } from '../../core/actions.ts'
 import { dueText } from '../../core/day.ts'
@@ -20,8 +21,8 @@ import { Year, YearCard } from './Year.tsx'
 import { SpacePage } from './SpacePage.tsx'
 
 export function TaskRow({ t, side }: { t: Task; side?: string }) {
-  const { open } = useBloom()
-  return <li><button className="flex min-h-12 w-full items-center justify-between gap-3 py-2 text-left" onClick={() => open({ kind: 'task', id: t.id })}><span className="min-w-0 break-words">{t.title}</span><span className="flex-none text-[15px] text-soft">{side ?? minutes(t.minutes)}</span></button></li>
+  const { open } = useBloom(), { done, of } = progress(t)
+  return <li><button className="flex min-h-12 w-full items-center justify-between gap-3 py-2 text-left" onClick={() => open({ kind: 'task', id: t.id })}><span className="min-w-0 break-words">{t.title}{of > 0 && <span className="block text-[15px] text-soft">{done} of {of} subtasks done</span>}</span><span className="flex-none text-[15px] text-soft">{side ?? minutes(t.minutes)}</span></button></li>
 }
 /** A list of tasks. Edit puts a Delete beside each one. */
 export function TaskList({ list, side, name }: { list: Task[]; side?: (t: Task) => string; name: string }) {

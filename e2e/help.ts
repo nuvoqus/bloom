@@ -25,3 +25,5 @@ export const due = async (page: Page, title: string, days = 0) => {
   await page.getByRole('button', { name: 'Capture' }).click(); await page.getByRole('textbox', { name: 'What’s on your mind?' }).fill(title); await page.getByRole('button', { name: 'Save', exact: true }).click(); await expect(page.getByRole('dialog')).toHaveCount(0)
   await inbox(page); await page.getByRole('main').getByRole('button', { name: new RegExp(title) }).click(); await page.getByLabel('Must it be done by a day?').fill(inDays(days)); await shut(page); await tab(page, 'Today')
 }
+/** Types subtasks into an open task, one at a time. */
+export const subtasks = async (page: Page, list: string[]) => { for (const x of list) { await page.getByLabel('Add a subtask').fill(x); await page.getByRole('button', { name: 'Add the subtask' }).click(); await expect(page.getByRole('button', { name: `Done: ${x}` })).toBeVisible() } }
