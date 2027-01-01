@@ -90,11 +90,18 @@ function TaskMore({ t }: { t: Task }) {
   )
 }
 
-type Why = 'many' | 'tired' | 'beside' | 'afraid' | 'dull'
-const titles: Record<Why, string> = { many: 'I’ll pick one for you', tired: 'Then we go gently', beside: 'Work beside someone', afraid: 'Make a bad first version', dull: 'Add something nice to it' }
+type Why = 'many' | 'tired' | 'beside' | 'afraid' | 'dull' | 'foggy' | 'heavy'
+const titles: Record<Why, string> = { many: 'I’ll pick one for you', tired: 'Then we go gently', beside: 'Work beside someone', afraid: 'Make a bad first version', dull: 'Add something nice to it', foggy: 'Find the next three steps', heavy: 'Tell it a lighter way' }
 const spice = ['Put on one song and stop when it ends.', 'Take it to a different room or chair.', 'Get a drink you like, then begin.', 'Race it: how much fits in five minutes?', 'Sit near someone, or call a friend while you do it.']
+const lighter: [string, string][] = [['I have to do all of this.', 'I’m only opening it.'], ['I should have done this already.', 'Now is a fine time to begin.'], ['It has to be good.', 'It only has to exist.'], ['I always get stuck here.', 'I’m here again, and I know the way in.']]
 function Way({ icon, name, about, onClick }: { icon: IconName; name: string; about: string; onClick: () => void }) {
   return <li><button className="flex min-h-15 w-full items-center gap-3 py-2 text-left" onClick={onClick}><span className="text-accent"><Icon name={icon} size={24} /></span><span className="min-w-0 flex-1"><span className="block font-extrabold">{name}</span><span className="block text-[15px] text-soft">{about}</span></span><Icon name="next" size={20} /></button></li>
+}
+/** For something foggy: the next three steps, in rough words. The first one becomes the tiny step. */
+function Three({ t, onDone }: { t: Task; onDone: () => void }) {
+  const had = [t.step ?? '', ...(t.steps ?? [])], [l, set] = useState([had[0] ?? '', had[1] ?? '', had[2] ?? '']), ok = l.some((x) => x.trim())
+  const save = () => { const [step, ...steps] = [...l, ...had.slice(3)].map((x) => x.trim()).filter(Boolean); if (step) void run(act.editTask(t.id, { step, steps })).then((ok) => { if (ok) onDone() }) }
+  return <form className="flex flex-col gap-3" onSubmit={(e) => { e.preventDefault(); save() }}><p className="font-title text-[22px] break-words">{t.title}</p><p>What would you do first? Rough words are fine, and one is enough.</p>{['First', 'Then', 'After that'].map((w, i) => <label key={w} className="flex items-center gap-3"><span className="w-20 flex-none">{w}</span><input className="field" maxLength={200} value={l[i]} onChange={(e) => set(l.map((x, j) => (j === i ? e.target.value : x)))} /></label>)}<button className="btn btn-go" disabled={!ok}>Start with the first</button></form>
 }
 /** Always ends in one small thing to do. Nothing chosen here is stored. */
 export function StuckSheet() {
@@ -122,7 +129,7 @@ export function StuckSheet() {
           <Way icon="people" name="Work beside someone" about="Ask a friend, with a message ready" onClick={() => setWhy('beside')} />
         </ul>
         <button className="flex min-h-16 w-full items-center gap-3 rounded-[20px] bg-main px-4 py-2 text-left text-on-main" onClick={() => leave(() => go('reset'))}><Icon name="moon" size={24} /><span className="flex-1"><span className="block font-extrabold">Start fresh</span><span className="block text-[15px]">Bloom Reset</span></span><Icon name="next" size={20} /></button>
-        <div className="-my-1 flex flex-wrap justify-center gap-x-2"><button className="btn-text" onClick={() => setWhy('dull')}>It’s boring</button><button className="btn-text" onClick={() => setWhy('afraid')}>I’m afraid of getting it wrong</button></div>
+        <div className="-my-1 flex flex-wrap justify-center gap-x-2"><button className="btn-text" onClick={() => setWhy('foggy')}>It’s not clear</button><button className="btn-text" onClick={() => setWhy('heavy')}>It feels heavy</button><button className="btn-text" onClick={() => setWhy('dull')}>It’s boring</button><button className="btn-text" onClick={() => setWhy('afraid')}>I’m afraid of getting it wrong</button></div>
         <button className="btn-text self-center" onClick={() => void run(act.setSurvival(true)).then(() => leave(() => go('today')))}>Survival mode: only the essentials</button>
       </> : why === 'tired' ? <><p>You can do less today. That’s allowed.</p><div className="flex flex-col gap-2.5"><button className="btn btn-go" onClick={() => void run(act.setRoom(1)).then(() => leave(() => go('today')))}>Make room for just one thing</button><button className="btn btn-soft" onClick={() => void run(act.setSurvival(true)).then(() => leave(() => go('today')))}>Only the essentials today</button></div><p className="text-soft">Or close this and lie down for a bit. Your list will be the same when you’re back.</p>{back}</>
         : why === 'beside' ? <><p>Having someone near can make starting easier for some people. They don’t need to help, only be there.</p><p className="card select-text">{ask}</p><button className="btn btn-go" onClick={() => void share()}>Send this to someone</button><p role="status">{said}</p>{back}</>
@@ -130,8 +137,9 @@ export function StuckSheet() {
         : <>
           {why === 'afraid' && <p>Nobody sees it but you. One messy step, and you can throw it away afterwards.</p>}
           {why === 'dull' && <p className="font-extrabold">{spice[n % spice.length]}</p>}
-          {card}
-          <div className="flex flex-wrap gap-2.5"><button className="btn btn-go" onClick={begin}>Begin this one</button>
+          {why === 'heavy' && <div className="card text-center" aria-live="polite"><p className="text-soft line-through">{lighter[n % lighter.length]![0]}</p><p key={n} className="pop-in mt-1 font-title text-[22px]">{lighter[n % lighter.length]![1]}</p></div>}
+          {why === 'foggy' ? <Three key={t.id} t={t} onDone={begin} /> : card}
+          <div className="flex flex-wrap gap-2.5">{why !== 'foggy' && <button className="btn btn-go" onClick={begin}>Begin this one</button>}{why === 'heavy' && <button className="btn btn-soft" onClick={() => setN(n + 1)}>Another way</button>}
             {why === 'many' && pool.length > 1 && <button className="btn btn-soft" onClick={() => setN(n + 1)}>Not that one</button>}
             {why === 'dull' && <button className="btn btn-soft" onClick={() => setN(n + 1)}>Another idea</button>}
           </div>{back}

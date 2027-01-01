@@ -2,6 +2,7 @@
 import { useState } from 'react'
 import type { EventRow } from '../../core/types.ts'
 import { brandName, CalendarError } from '../../calendar/types.ts'
+import { DayShape } from './Blocks.tsx'
 import * as act from '../../core/actions.ts'
 import { addDays, addMonth, fromYmd, ymd } from '../../core/dates.ts'
 import { dueText } from '../../core/day.ts'
@@ -71,6 +72,7 @@ export function Calendar() {
         <div className="flex"><button className="btn btn-main" aria-label="Add to the calendar" onClick={() => open({ kind: 'event', id: null, date: view === 'week' && week.includes(today) ? today : day })}>Add</button></div>
       </div>
       <div className="flex items-center justify-between gap-1"><h2 className="text-xl" aria-live="polite">{heading}</h2><div className="flex flex-none"><button className="btn-text min-w-11 text-xl" aria-label={`${unit} before`} onClick={() => move(-1)}>‹</button><button className="btn-text" onClick={() => setDay(today)}>Today</button><button className="btn-text min-w-11 text-xl" aria-label={`${unit} after`} onClick={() => move(1)}>›</button></div></div>
+      {((view === 'day' && day === today) || (view === 'week' && week.includes(today))) && <DayShape offer />}
       {view === 'day' ? oneDay(day, d.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })) : view === 'week' ? <>
         {before.length > 0 && <details><summary className="btn-text -ml-2.5 inline-flex cursor-pointer items-center">Earlier this week</summary><ul className="card divide-y divide-hair py-1">{before.map(line)}</ul></details>}
         <ul className="card divide-y divide-hair py-1">{week.filter((x) => !before.includes(x)).map(line)}</ul>

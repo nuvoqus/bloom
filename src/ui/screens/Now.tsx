@@ -60,9 +60,23 @@ export function Now() {
             <button className="btn btn-go min-h-14 w-full text-lg" onClick={() => { say(''); readySound(); void run(act.startNow(t.id)) }}>Start {min} {min === 1 ? 'minute' : 'minutes'}</button>
           </div>
         )}
+      {!live && <SetUp />}
       {shape.catcher && <Fold title="Park a stray thought"><Capture label="Park a thought" placeholder="Park the thought here" button="Park" /><p className="text-[15px] text-soft">It goes to your Inbox.{live ? ' The timer keeps going.' : ''}</p></Fold>}
       {shape.music && (!shape.quiet || !!snap.prefs.music.length) && <Music />}
     </>
+  )
+}
+
+const FIRST = ['Phone out of reach', 'Water beside me', 'Only this on the screen', 'Other tabs closed']
+/** A moment to clear the way before starting. Ticks are for this moment only, so nothing is ever left undone. */
+function SetUp() {
+  const { snap } = useBloom(), list = snap.prefs.setup ?? FIRST, [on, set] = useState<string[]>([]), [edit, setEdit] = useState(false), [text, type] = useState(''), ready = list.length > 0 && list.every((x) => on.includes(x))
+  return (
+    <Fold title="Set the stage">{!edit ? <>
+      <ul className="flex flex-col gap-1">{list.map((x) => { const y = on.includes(x); return <li key={x}><button aria-pressed={y} onClick={() => set(y ? on.filter((z) => z !== x) : [...on, x])} className="flex min-h-12 w-full items-center gap-3 text-left"><span className={`grid size-8 flex-none place-items-center rounded-full ${y ? 'pop bg-accent text-bg' : 'border-2 border-line'}`}>{y && <Icon name="check" size={18} bold />}</span><span className={`min-w-0 break-words ${y ? 'text-soft' : ''}`}>{x}</span></button></li> })}</ul>
+      <p role="status" className="text-soft">{ready ? 'The stage is set. One thing, for a little while.' : 'Do one, some or none, then start.'}</p><button className="btn-text -ml-2.5 self-start" onClick={() => setEdit(true)}>Change this list</button></>
+      : <><ul className="divide-y divide-hair">{list.map((x) => <li key={x} className="flex items-center justify-between gap-2"><span className="min-w-0 break-words">{x}</span><button className="btn-text flex-none" aria-label={`Take out ${x}`} onClick={() => run(act.setSetup(list.filter((z) => z !== x)))}>Take out</button></li>)}</ul>
+        <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); if (text.trim()) void run(act.setSetup([...list, text])).then((ok) => { if (ok) type('') }) }}><input className="field" aria-label="Add to the set-up list" placeholder="Headphones on" maxLength={80} value={text} onChange={(e) => type(e.target.value)} /><button className="btn btn-main flex-none">Add</button></form><button className="btn btn-soft self-start" onClick={() => setEdit(false)}>Finished</button></>}</Fold>
   )
 }
 

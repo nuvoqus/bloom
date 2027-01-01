@@ -7,7 +7,7 @@ import { AVOID, avoidable, balance, billsDue, CATEGORIES, CURRENCIES, DIGITS, he
 import type { Account, AccountKind, Avoid, Bill, Currency, Entry, Pot, Wish } from '../../core/types.ts'
 import { run, useBloom } from '../ctx.tsx'
 import { handOver } from '../files.ts'
-import { Choice, Dialog, Field, Fold } from '../parts.tsx'
+import { Capture, Choice, Dialog, Field, Fold } from '../parts.tsx'
 
 const short = (d: string) => fromYmd(d).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })
 const useShow = () => { const { snap } = useBloom(); return (n: number, c: Currency = snap.prefs.money.currency, sign = false) => (snap.prefs.money.hide ? `••• ${c}` : show(n, c, sign)) }
@@ -286,11 +286,12 @@ function FreshStart() {
 }
 function MoneyDate() {
   const { snap, today } = useBloom(), money = useShow(), [step, setStep] = useState(0), list = openAccounts(snap.accounts), old = list.filter((a) => daysBetween(a.countedOn, today) > 6), soon = billsDue(snap, today, 14), subs = toReview(snap, today), on = snap.entries.filter((e) => e.pending && !e.gone && !e.review && e.amount < 0)
-  const next = <button className="btn btn-soft self-start" onClick={() => setStep(step + 1)}>{step === 3 ? 'Finish' : 'Next'}</button>, head = (t: string) => <p className="font-title text-lg">{step + 1} of 4. {t}</p>
+  const next = <button className="btn btn-soft self-start" onClick={() => setStep(step + 1)}>Next</button>, head = (t: string) => <p className="font-title text-lg">{step + 1} of 5. {t}</p>
   if (step === 0) return <>{head('What is in each account?')}{old.length ? <CountForm list={old} save="Save these" onSave={act.countAccounts} /> : <p>All checked this week.</p>}{next}</>
   if (step === 1) return <>{head('What is still on its way?')}{on.length ? <Rows>{on.map((e) => <li key={e.id} className="flex items-center justify-between gap-3 py-2"><span className="min-w-0 break-words">{e.what || e.category || 'Payment'}, {money(-e.amount, snap.accounts.find((a) => a.id === e.accountId)?.currency)}</span><button className="btn btn-soft flex-none" aria-label={`${e.what || 'Payment'} went through`} onClick={() => run(act.clearEntry(e.id))}>Went through</button></li>)}</Rows> : <p>Nothing waiting.</p>}{next}</>
   if (step === 2) return <>{head('What is coming in two weeks?')}{soon.length ? <Rows>{soon.map((b) => <Row key={b.id} title={b.name} about={short(b.next!)} side={b.amount ? money(b.amount, b.currency) : 'Varies'} />)}</Rows> : <p>Nothing on the list.</p>}{next}</>
-  if (step === 3) return <>{head('Do I still use these?')}{subs.length ? <Rows>{subs.map((b) => <li key={b.id} className="py-2"><p><span className="font-extrabold">{b.name}</span>, {money(b.amount, b.currency)}</p><div className="flex flex-wrap gap-2.5"><button className="btn btn-soft" onClick={() => run(act.keepSub(b.id))}>Keep it</button><button className="btn btn-soft" onClick={() => run(act.endBill(b.id))}>I cancelled it</button></div></li>)}</Rows> : <p>No subscription needs a look. Bloom asks every three months.</p>}<button className="btn btn-main self-start" onClick={() => run(act.setMoney({ dateOn: today })).then(() => setStep(4))}>Finish</button></>
+  if (step === 3) return <>{head('Do I still use these?')}{subs.length ? <Rows>{subs.map((b) => <li key={b.id} className="py-2"><p><span className="font-extrabold">{b.name}</span>, {money(b.amount, b.currency)}</p><div className="flex flex-wrap gap-2.5"><button className="btn btn-soft" onClick={() => run(act.keepSub(b.id))}>Keep it</button><button className="btn btn-soft" onClick={() => run(act.endBill(b.id))}>I cancelled it</button></div></li>)}</Rows> : <p>No subscription needs a look. Bloom asks every three months.</p>}{next}</>
+  if (step === 4) return <>{head('One small thing for your money?')}<p className="text-soft">Optional. It goes on your list like anything else.</p><Capture label="One small money step" placeholder="Set one bill to pay itself" button="Add" more={{ areaId: 'money' }} /><button className="btn btn-main self-start" onClick={() => run(act.setMoney({ dateOn: today })).then(() => setStep(5))}>Finish</button></>
   return <><p>That’s it. Your numbers are fresh.</p><button className="btn-text -ml-2.5 self-start" onClick={() => setStep(0)}>Go round again</button></>
 }
 

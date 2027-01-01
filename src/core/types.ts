@@ -65,6 +65,7 @@ export interface Task {
   copyId?: string | null
   repeated?: Repeat | null
 }
+export interface DayBlock { id: string; name: string; start: string; min: number }
 export type Role = 'dream' | 'deadline' | 'upkeep'
 export type Repeat = 'day' | 'week' | 'fortnight' | 'month' | 'quarter' | 'year'
 /** Anything a life space holds: a paper, a person, a dream, a journal entry. What it may contain is in kinds.ts. */
@@ -103,6 +104,8 @@ export interface Day {
   room: number | null
   /** Booked things whose waiting card was put away for the day. */
   waitOff?: string[]
+  /** Minutes each part of the day moved later today, by its id. */
+  late?: Record<string, number>
   /** The person passed on today's check-in, so Today stops asking. */
   skipped: boolean
   budgetMinutes: number | null
@@ -223,6 +226,11 @@ export interface Prefs {
   /** The tiles at the top of Today, and the three targets. Shown unless false. */
   glance?: boolean
   targets?: boolean
+  /** The coloured parts of a day, and whether weekends have them. */
+  blocks?: DayBlock[]
+  weekends?: boolean
+  /** What to set up before starting, in the person's words. Missing = Bloom's own four. */
+  setup?: string[]
   letters: 'clear' | 'airy' | 'story'
   size: 'normal' | 'large'
   music: MusicLink[]

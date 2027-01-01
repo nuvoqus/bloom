@@ -1,8 +1,9 @@
-import type { Role, Card, How, Item, AnchorView, Assessment, Attention, CheckIn, HealthPrefs, LabResult, Med, Question, Course, EventRow, StillPrefs, StudyView, Block, BlockId, Day, Energy, Intent, Prefs, Session, Task, TaskKind, VoiceRow } from './types.ts'
+import type { DayBlock, Role, Card, How, Item, AnchorView, Assessment, Attention, CheckIn, HealthPrefs, LabResult, Med, Question, Course, EventRow, StillPrefs, StudyView, Block, BlockId, Day, Energy, Intent, Prefs, Session, Task, TaskKind, VoiceRow } from './types.ts'
 import { db, freshPrefs } from './db.ts'
 import { change, type Writer } from './change.ts'
 import { addDays, daysBetween, fromYmd, nextRepeat, ymd } from './dates.ts'
 import { cleanTags, countWords, circles, nextGap, pageOf, readCards, type Recall } from './items.ts'
+import { validBlocksOfDay } from './blocks.ts'
 import { firstState, kindById } from './kinds.ts'
 import { MANUAL, manualId } from './joys.ts'
 import { sameSource, type Source } from './cite.ts'
@@ -352,7 +353,7 @@ export const lockLayout = (blocks: Block[] | null) => change(blocks ? 'Layout lo
 export const setAnchorView = (anchorView: AnchorView) => change(null, async (w) => w.put('prefs', { ...(await prefs()), anchorView }))
 export const setStudyView = (studyView: StudyView) => change(null, async (w) => w.put('prefs', { ...(await prefs()), studyView }))
 export const setCalendarView = (calendarView: Prefs['calendarView']) => change(null, async (w) => w.put('prefs', { ...(await prefs()), calendarView }))
-export const setLook = (p: Partial<Pick<Prefs, 'theme' | 'mode' | 'calm' | 'moving' | 'glance' | 'targets' | 'letters' | 'size' | 'offers'>>) => change(null, async (w) => w.put('prefs', { ...(await prefs()), ...p }))
+export const setLook = (p: Partial<Pick<Prefs, 'theme' | 'mode' | 'calm' | 'moving' | 'glance' | 'targets' | 'weekends' | 'letters' | 'size' | 'offers'>>) => change(null, async (w) => w.put('prefs', { ...(await prefs()), ...p }))
 
 // ---- study
 /** Keeps the person's own words about where they got to. null = asked, and they skipped. */
@@ -463,6 +464,10 @@ export const linkItems = (a: string, b: string, on: boolean, now = Date.now()) =
   if (on) { if (!x.links.includes(b) && !y.links.includes(a)) await w.put('items', { ...x, links: [...x.links, b], updatedAt: now }) }
   else { if (x.links.includes(b)) await w.put('items', { ...x, links: x.links.filter((l) => l !== b), updatedAt: now }); if (y.links.includes(a)) await w.put('items', { ...y, links: y.links.filter((l) => l !== a), updatedAt: now }) }
 })
+// ---- the shape of a day, and setting up
+export const setBlocks = (blocks: DayBlock[]) => vetted(blocks.map((b) => b.name), () => change(null, async (w) => w.put('prefs', { ...(await prefs()), blocks: validBlocksOfDay(blocks) })))
+export const setLate = (late: Record<string, number>, now = Date.now()) => change(Object.keys(late).length ? 'The rest of the day moved' : null, async (w) => w.put('days', { ...(await day(ymd(now))), late }))
+export const setSetup = (setup: string[]) => vetted(setup, () => change(null, async (w) => w.put('prefs', { ...(await prefs()), setup: [...new Set(setup.map((x) => tidy(x, 80)).filter(Boolean))].slice(0, 12) })))
 // ---- my year
 const blankTask = (title: string, areaId: string, itemId: string, now: number): Task => ({ id: uid(), title, step: null, note: '', areaId, status: 'open', minutes: 15, due: null, anchorDate: null, anchoredAt: now, createdAt: now, updatedAt: now, completedAt: null, assessmentId: null, aim: null, leftOff: '', leftAt: null, itemId, repeat: null, wakes: null, after: null, star: false })
 /** A goal and its first tiny step, together, so a goal is never only a wish on a wall. The step may be left out. */
@@ -481,7 +486,7 @@ export const writeSquares = (card: string, list: { at: number; text: string }[],
 export const flipSquare = (id: string, now = Date.now()) => change(null, async (w) => { const i = await item(id); await w.put('items', { ...i, state: i.state === 'done' ? 'open' : 'done', updatedAt: now }) })
 /** A dream with its picture, in one go. */
 export const addDream = (title: string, pic: { name: string; mime: string; data: ArrayBuffer } | null, now = Date.now()) => vetted([title], () => change('On your board', async (w) => {
-  const i = made('dream', { title }, now); if (!i.title || (pic && pic.data.byteLength > FILE_MAX)) return; await w.put('items', i); await openPage(w, 'dreams', now)
+  const i = made('dream', { title }, now); if (!i.title) return; if (pic && pic.data.byteLength > FILE_MAX) throw new Error('big'); await w.put('items', i); await openPage(w, 'dreams', now)
   if (pic) { const id = uid(); await w.put('files', { id, itemId: i.id, name: pic.name.slice(0, 200), mime: pic.mime.slice(0, 120), size: pic.data.byteLength, createdAt: now, updatedAt: now }); await w.put('blobs', { id, data: pic.data }) }
 }))
 /** Did it, or said hello. A second tap takes it back. */

@@ -25,6 +25,7 @@ import { WaitingCard } from './Tools.tsx'
 import { MoneyToday } from './Money.tsx'
 import { CheckInBlock, MedsToday } from './Health.tsx'
 import { PlanAhead } from './Deck.tsx'
+import { DayShape } from './Blocks.tsx'
 import { Sticker, type StickerName } from '../stickers.tsx'
 
 const weathers: { value: Energy; label: string }[] = [{ value: 'low', label: 'Misty' }, { value: 'mid', label: 'Cloudy' }, { value: 'high', label: 'Sunny' }]
@@ -45,6 +46,7 @@ export function Today() {
       <Hero hello={hello(now)} />
       <Mood />
       {snap.prefs.glance !== false && !day.survival && <Glance />}
+      {!day.survival && <DayShape />}
       <WaitingCard />
       {(awayDays >= 3 || left > 0) && !day.survival && (
         <section className="flex items-center justify-between gap-3 rounded-[18px] bg-rest py-2 pr-2 pl-4" aria-label="Welcome back">
