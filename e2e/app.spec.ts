@@ -29,7 +29,7 @@ test('swipes do what the buttons do', async ({ page }) => {
 test('capture works from every screen, with no category, and a kind if wanted', async ({ page }) => {
   await begin(page); const box = page.getByRole('textbox', { name: 'What’s on your mind?' })
   for (const t of ['Today', 'Now', 'Plan', 'My Life']) { await tab(page, t); await page.getByRole('button', { name: 'Capture' }).click(); await expect(box).toBeFocused(); await box.fill(`From ${t}`); await page.getByRole('button', { name: 'Save', exact: true }).click(); await expect(page.getByRole('dialog')).toHaveCount(0) }
-  await page.getByRole('button', { name: 'Capture' }).click(); await page.getByRole('button', { name: 'Worry' }).click(); await box.fill('What if the bus is late'); await page.getByRole('button', { name: 'Save', exact: true }).click(); await inbox(page); await expect(page.getByRole('button', { name: /What if the bus is late Worry/ })).toBeVisible(); await expect(page.getByRole('button', { name: /^From/ })).toHaveCount(4)
+  await page.getByRole('button', { name: 'Capture' }).click(); await page.getByRole('button', { name: 'Worry' }).click(); await box.fill('What if the bus is late'); await page.getByRole('button', { name: 'Save', exact: true }).click(); await page.goto('/#life/thoughts'); await expect(page.getByRole('button', { name: /What if the bus is late Worry/ })).toBeVisible(); await inbox(page); await expect(page.getByRole('button', { name: /What if the bus is late/ })).toHaveCount(0); await expect(page.getByRole('button', { name: /^From/ })).toHaveCount(4)
   await tab(page, 'Now'); await page.getByRole('button', { name: 'Pick one thing' }).click(); await expect(page.getByRole('dialog').getByText('From Plan')).toBeVisible(); await expect(page.getByRole('dialog').getByText('What if the bus')).toHaveCount(0)
 })
 
@@ -62,7 +62,7 @@ test('timer: right after a reload, pause, park a thought, finish', async ({ page
   await page.reload(); await expect(page.getByRole('timer')).toHaveText(/3:5\d/)
   await page.getByRole('button', { name: 'Pause' }).click(); await page.clock.runFor(60_000); await expect(page.getByRole('timer')).toHaveText(/3:5\d/)
   await page.getByRole('button', { name: 'Carry on' }).click(); await page.clock.runFor(245_000); await expect(page.getByRole('timer')).toHaveText('0:00')
-  await page.getByRole('dialog').getByRole('button', { name: /finished|Done/i }).first().click(); await expect(page.getByRole('heading', { name: 'How far did you get?' })).toBeVisible(); await inbox(page); await expect(page.getByText('Buy string')).toBeVisible()
+  await page.getByRole('dialog').getByRole('button', { name: /finished|Done/i }).first().click(); await expect(page.getByRole('heading', { name: 'How far did you get?' })).toBeVisible(); await page.goto('/#life/thoughts'); await expect(page.getByText('Buy string')).toBeVisible()
 })
 
 test('intentions rearrange Today, and nothing due disappears', async ({ page }) => {
@@ -75,7 +75,7 @@ test('intentions rearrange Today, and nothing due disappears', async ({ page }) 
 })
 
 test('free time, and sorting a long list', async ({ page }) => {
-  await begin(page); await inbox(page); await page.getByLabel('Add a thought').fill('Water plants\nLearn robotics'); await page.getByRole('button', { name: 'Save' }).click(); await expect(page.getByText('Learn robotics')).toBeVisible(); await tab(page, 'Today')
+  await begin(page); await inbox(page); await page.getByLabel('Add to your Inbox').fill('Water plants\nLearn robotics'); await page.getByRole('button', { name: 'Save' }).click(); await expect(page.getByText('Learn robotics')).toBeVisible(); await tab(page, 'Today')
   await adjust(page); await page.getByText('What today is for').click(); await page.getByRole('button', { name: '20 min', exact: true }).click(); await shut(page); await expect(page.getByRole('heading', { name: 'Fits in 20 minutes' })).toBeVisible(); await page.reload(); await expect(page.getByRole('heading', { name: 'Fits in 20 minutes' })).toBeVisible()
   await adjust(page); await page.getByText('What today is for').click(); await page.getByRole('button', { name: 'Not set', exact: true }).click(); await page.getByLabel('Today I want to').selectOption('sort'); await shut(page)
   const card = page.getByRole('region', { name: 'Does this still matter?' }); await expect(card.getByText('Water plants')).toBeVisible(); await card.getByRole('button', { name: 'Delete it' }).click(); await expect(card.getByText('Learn robotics')).toBeVisible(); await undo(page); await expect(card.getByText('Water plants')).toBeVisible()
@@ -147,7 +147,7 @@ test('Reset: archive, hand over and make smaller; a deadline asks once more', as
 })
 
 test('a task can be deleted from a list and from itself, and erasing everything asks first', async ({ page }) => {
-  await begin(page); await inbox(page); for (const t of ['One', 'Two', 'Three']) { await page.getByLabel('Add a thought').fill(t); await page.getByRole('button', { name: 'Save', exact: true }).click(); await expect(page.getByLabel('Add a thought')).toHaveValue('') }
+  await begin(page); await inbox(page); for (const t of ['One', 'Two', 'Three']) { await page.getByLabel('Add to your Inbox').fill(t); await page.getByRole('button', { name: 'Save', exact: true }).click(); await expect(page.getByLabel('Add to your Inbox')).toHaveValue('') }
   await page.getByRole('button', { name: 'Edit Inbox' }).click(); await page.getByRole('button', { name: 'Delete One' }).click(); await expect(page.getByRole('button', { name: 'Delete One' })).toHaveCount(0); await undo(page); await page.getByRole('button', { name: 'Delete One' }).click(); await page.getByRole('button', { name: 'Finish editing Inbox' }).click()
   await page.getByRole('button', { name: /^Two/ }).click(); await page.getByRole('dialog').getByRole('button', { name: 'Delete' }).click(); await expect(page.getByRole('dialog')).toHaveCount(0); await page.reload(); await expect(page.getByRole('button', { name: /^Three/ })).toBeVisible(); await expect(page.getByRole('button', { name: /^Two|^One/ })).toHaveCount(0)
   await settings(page, 'data'); await page.getByRole('button', { name: 'Erase everything' }).click(); await page.getByRole('button', { name: 'Keep everything' }).click(); await page.getByRole('button', { name: 'Erase everything' }).click(); await page.getByRole('button', { name: 'Yes, erase everything' }).click(); await expect(page.getByRole('button', { name: 'Not sure yet' })).toBeVisible()

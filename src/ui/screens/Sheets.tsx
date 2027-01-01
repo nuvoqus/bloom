@@ -1,5 +1,7 @@
 'use client'
 import { PartChoice } from './Part.tsx'
+import { Certify } from './Learn.tsx'
+import { looksLikeOne } from '../../core/learn.ts'
 import { useEffect, useRef, useState } from 'react'
 import type { Task, TaskKind } from '../../core/types.ts'
 import * as act from '../../core/actions.ts'
@@ -39,7 +41,12 @@ export function PickSheet({ to }: { to: 'today' | 'now' | 'step' }) {
   )
 }
 
+/** A task, or only a thought: each has its own sheet. */
 export function TaskSheet({ id }: { id: string }) {
+  const { snap } = useBloom(), idea = snap.thoughts?.find((x) => x.id === id)
+  return idea ? <ThoughtSheet key="thought" t={idea} /> : <OneTask key="task" id={id} />
+}
+function OneTask({ id }: { id: string }) {
   const { snap, list, live, open, go } = useBloom(), t = snap.tasks.find((x) => x.id === id)
   const [title, setTitle] = useState(t?.title ?? ''), [note, setNote] = useState(t?.note ?? ''), [other, setOther] = useState(false), [before, setBefore] = useState(false)
   // Closing the app, not the sheet, used to lose what was typed.
@@ -66,6 +73,8 @@ export function TaskSheet({ id }: { id: string }) {
           <button className="btn btn-soft" onClick={then(() => act.complete(id))}>Done</button><button className="btn btn-soft" aria-expanded={before} onClick={() => setBefore(!before)}>Done earlier</button></> : <button className="btn btn-soft" onClick={then(() => (t.status === 'dropped' ? act.unarchive(id) : act.reopen(id)))}>{t.status === 'dropped' ? 'Bring it back' : 'Open it again'}</button>}
         {t.status === 'open' && !t.assessmentId && <button className="btn btn-soft" onClick={then(() => act.archive(id))}>Archive</button>}
         {snap.tasks.some((x) => canHold(x) && canGoUnder(t, x, live?.taskId ?? null)) && <button className="btn btn-soft" onClick={() => void save().then((ok) => { if (ok) open({ kind: 'under', id }) })}>Put under another task</button>}
+        {(looksLikeOne(t) || (t.areaId === 'study' && t.status === 'open' && !t.assessmentId && !t.repeat)) && <Certify t={t} soft first={save} />}
+        {t.status === 'open' && !t.assessmentId && <button className="btn btn-soft" onClick={then(() => act.toThought(id))}>It’s only a thought</button>}
         <button className="btn btn-soft" onClick={() => void run(act.remove(id)).then((ok) => { if (ok) open(null) })}>Delete</button>
       </div>
       {t.status === 'open' && before && <DayBack label="When did you do it?" from={1} value={null} onPick={(d) => void then(() => act.doneOn(id, d))()} />}
@@ -74,7 +83,6 @@ export function TaskSheet({ id }: { id: string }) {
         : <Choice label="About how long?" value={t.minutes} options={[...sizes.sort((a, b) => a - b).map((v) => ({ value: v, label: minutes(v) })), { value: 0, label: 'Other' }]} onPick={(v) => (v ? run(act.editTask(id, { minutes: v })) : setOther(true))} />}
       <label className="flex flex-col gap-1.5"><span className="font-title text-lg">Must it be done by a day?</span><input type="date" className="field" value={t.due ?? ''} onChange={(e) => run(act.editTask(id, { due: e.target.value || null }))} /></label>
       {t.assessmentId ? <label className="flex flex-col gap-1.5"><span className="font-title text-lg">Hoping to do it on</span><input type="date" className="field" value={t.aim ?? ''} onChange={(e) => run(act.editTask(id, { aim: e.target.value || null }))} /></label> : null}
-      {!t.assessmentId && <label className="flex flex-col gap-1.5"><span className="font-title text-lg">What kind of thing is it?</span><select className="field" value={t.kind ?? 'task'} onChange={(e) => run(act.editTask(id, { kind: e.target.value as TaskKind }))}>{kinds.map((k) => <option key={k.id} value={k.id}>{k.label}</option>)}</select></label>}
       <TaskMore t={t} />
       <label className="flex flex-col gap-1.5"><span className="font-title text-lg">Notes</span><textarea className="field" rows={2} value={note} maxLength={NOTE_MAX} onChange={(e) => setNote(e.target.value)} /></label>
       {t.status === 'open' && !t.withWho && <Fold title="Ask for help"><AskHelp t={t} hand={(who) => void then(() => act.handTo(id, who))()} /></Fold>}
@@ -162,13 +170,30 @@ export function StuckSheet() {
 }
 
 const kinds: { id: TaskKind; label: string }[] = [{ id: 'task', label: 'Task' }, { id: 'thought', label: 'Thought' }, { id: 'idea', label: 'Idea' }, { id: 'worry', label: 'Worry' }, { id: 'note', label: 'Note' }]
+/** Something that was only on the mind. Words and nothing else, until the person says it is a task. */
+function ThoughtSheet({ t }: { t: Task }) {
+  const { open } = useBloom(), [title, setTitle] = useState(t.title), [note, setNote] = useState(t.note)
+  const leave = useRef<() => unknown>(() => {}); useEffect(() => { const hide = () => { if (document.visibilityState === 'hidden') leave.current() }; document.addEventListener('visibilitychange', hide); return () => document.removeEventListener('visibilitychange', hide) }, [])
+  const save = () => { const p: act.TaskEdit = {}; if (title.trim() && title !== t.title) p.title = title; if (note !== t.note) p.note = note; return Object.keys(p).length ? run(act.editTask(t.id, p)) : Promise.resolve(true) }, kind = t.kind ?? 'thought'
+  leave.current = () => { if (!needsSupport(title) && !needsSupport(note)) void save() }
+  const then = (fn: () => Promise<unknown>, shut = true) => () => void save().then(async (ok) => { if (ok && await run(fn()) && shut) open(null) })
+  return (
+    <Dialog title="On your mind" onClose={() => void save().then(() => open(null))}>
+      <label className="flex flex-col gap-1.5"><span className="sr-only">What’s on your mind?</span><textarea className="field text-lg [field-sizing:content]" rows={2} maxLength={200} value={title} onChange={(e) => setTitle(e.target.value.replace(/\n/g, ' '))} /></label>
+      <label className="flex flex-col gap-1.5"><span className="font-title text-lg">More about it</span><textarea className="field [field-sizing:content]" rows={2} maxLength={NOTE_MAX} value={note} onChange={(e) => setNote(e.target.value)} /></label>
+      <div role="group" aria-label="What is it?" className="flex flex-wrap gap-2">{kinds.filter((k) => k.id !== 'task').map((k) => <button key={k.id} type="button" aria-pressed={kind === k.id} className={`btn min-h-11 px-3.5 ${kind === k.id ? 'btn-on' : 'border border-hair bg-card'}`} onClick={then(() => act.editTask(t.id, { kind: k.id }), false)}>{k.label}</button>)}</div>
+      <p className="text-[15px] text-soft">It can stay just this. Nothing to do, nothing to finish.</p>
+      <div className="flex flex-wrap gap-2.5"><button className="btn btn-main" onClick={then(() => act.ideaTo(t.id, 'task'), false)}>Make it a task</button>{t.status === 'dropped' ? <button className="btn btn-soft" onClick={then(() => act.unarchive(t.id))}>Bring it back</button> : <button className="btn btn-soft" onClick={then(() => act.archive(t.id))}>Let it go</button>}<button className="btn btn-soft" onClick={() => void run(act.remove(t.id)).then((ok) => { if (ok) open(null) })}>Delete</button></div>
+    </Dialog>
+  )
+}
 /** One box from anywhere. Nothing to choose before saving. */
 export function CaptureSheet() {
   const { open, today } = useBloom(), [kind, setKind] = useState<TaskKind | null>(null), [did, setDid] = useState<string | null>(null)
   return (
     <Dialog title="What’s on your mind?" onClose={() => open(null)}>
-      <Capture big label="What’s on your mind?" placeholder="A task, a worry, an idea, anything" button={did ? 'Log it as done' : 'Save'} more={did ? { doneOn: did } : { kind }} onSaved={() => open(null)} />
-      <p className="-mt-1 text-center text-[15px] text-soft">{did ? `It counts as done ${dayWords(did, today)}.` : 'That’s all it needs. It lands in your Inbox.'}</p>
+      <Capture big label="What’s on your mind?" placeholder="A task, a worry, an idea, anything" button={did ? 'Log it as done' : 'Save'} more={did ? { doneOn: did } : { kind, ...(kind && kind !== 'task' && { sorted: true }) }} onSaved={() => open(null)} />
+      <p className="-mt-1 text-center text-[15px] text-soft">{did ? `It counts as done ${dayWords(did, today)}.` : kind && kind !== 'task' ? 'It goes in your brain dump. Nothing to do about it.' : 'That’s all it needs. It lands in your Inbox.'}</p>
       <button type="button" aria-pressed={did !== null} className={`btn self-center ${did ? 'btn-on' : 'btn-soft'}`} onClick={() => setDid(did ? null : today)}>I already did this</button>
       {did && <DayBack label="When did you do it?" value={did} onPick={setDid} />}
       <div hidden={did !== null} className="border-t border-hair pt-3"><p id="kind" className="mb-2 text-[15px] text-soft">Or say what it is first, if you already know</p><div role="group" aria-labelledby="kind" className="flex flex-wrap gap-2">{kinds.map((k) => <button key={k.id} type="button" aria-pressed={kind === k.id} className={`btn min-h-11 px-3.5 ${kind === k.id ? 'btn-on' : 'border border-hair bg-card'}`} onClick={() => setKind(kind === k.id ? null : k.id)}>{k.label}</button>)}</div></div>

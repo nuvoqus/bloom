@@ -1,6 +1,7 @@
 // A jar for each month that fills with what was logged, and firsts that turn up by themselves.
 // Nothing is stored about it: it is worked out from the logs, so something put on an earlier day lands in the jar of that day. Pure.
 import { addDays, ymd } from './dates.ts'
+import { isDo } from './guess.ts'
 import { countOf, guess } from './habits.ts'
 import { realMinutes, tookMinutes } from './honest.ts'
 import { learntAll } from './learn.ts'
@@ -20,7 +21,7 @@ type Logs = Pick<Snapshot, 'items' | 'tasks' | 'ticks' | 'sessions'> & Partial<P
 /** Everything that was ever put in a jar, oldest first. */
 export function dropsOf(s: Pick<Snapshot, 'items' | 'tasks' | 'ticks'> & Partial<Pick<Snapshot, 'courses'>>): Drop[] {
   const out: (Drop & { at: number })[] = [], items = new Map(s.items.map((i) => [i.id, i]))
-  for (const t of s.tasks) for (const m of movesOf(t)) {
+  for (const t of s.tasks) if (isDo(t)) for (const m of movesOf(t)) {
     const open = { kind: 'task' as const, id: t.id }; m.steps.forEach((text, n) => out.push({ key: `${t.id}/${m.date}/${n}`, date: m.date, kind: 'step', text, open, at: 0 })); if (m.finished) out.push({ key: t.id, date: m.date, kind: 'task', text: t.title, open, at: t.completedAt ?? 0 })
   }
   for (const t of s.ticks) {

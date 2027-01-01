@@ -42,9 +42,21 @@ export function guess(t: Task, s: Pick<Snapshot, 'tasks'>): Guess {
   return { kind, areaId: best?.[0] ?? null, why: best?.[1].why ?? null }
 }
 /** Still to sort: no space yet, and nobody has said it is fine without one. */
-export const unsorted = (tasks: Task[]) => tasks.filter((t) => t.status === 'open' && !t.areaId && !t.sorted && !t.part).sort((a, b) => b.createdAt - a.createdAt)
-/** Kept on purpose, without a space. Ideas live in the greenhouse. */
-export const kept = (tasks: Task[]) => tasks.filter((t) => t.status === 'open' && !t.areaId && t.sorted && t.kind !== 'idea' && (!t.part || t.part === 'none')).sort((a, b) => b.updatedAt - a.updatedAt)
+export const unsorted = (tasks: Task[]) => tasks.filter((t) => t.status === 'open' && !t.areaId && !t.sorted && !t.part && isDo(t)).sort((a, b) => b.createdAt - a.createdAt)
+/** The Inbox holds both: things to do and things that may only be thoughts. */
+export const inboxOf = (s: Pick<Snapshot, 'tasks' | 'thoughts'>) => unsorted([...s.tasks, ...(s.thoughts ?? [])])
+/** Tasks kept on purpose without a space or a part. */
+export const kept = (tasks: Task[]) => tasks.filter((t) => t.status === 'open' && !t.areaId && t.sorted && isDo(t) && (!t.part || t.part === 'none')).sort((a, b) => b.updatedAt - a.updatedAt)
 export const isDo = (t: Pick<Task, 'kind'>) => !t.kind || t.kind === 'task'
+/** Nobody has touched it since it was written down: no space, day, part, step or anything else that only a task has. */
+const bare = (t: Task) => t.status === 'open' && !t.kind && !t.areaId && !t.sorted && !t.part && !t.anchorDate && !t.due && !t.aim && !t.itemId && !t.assessmentId && !t.step && !t.steps?.length && !t.did?.length && !t.repeat && !t.wakes && !t.withWho && !t.star && !t.role
+/** A task, not a thought. What the person called a thought, idea, worry or note never is. Something just written down that reads like a thought is not one either, until it is sorted. */
+export const isTask = (t: Task) => isDo(t) && !(bare(t) && guessKind(t) !== 'task')
+/** Two lists out of one: what there is to do, and what was only on the mind. `held` are ones already in use today, which stay where they are. */
+export function parted(all: Task[], held: (id: string) => boolean = () => false): { tasks: Task[]; thoughts: Task[] } {
+  const tasks: Task[] = [], thoughts: Task[] = []; for (const t of all) (isTask(t) || held(t.id) ? tasks : thoughts).push(t); return { tasks, thoughts }
+}
+/** The brain dump, newest first. Something ticked off before is a thought again. */
+export const dumped = (thoughts: Task[]) => thoughts.filter((t) => t.kind && t.status !== 'dropped').sort((a, b) => b.createdAt - a.createdAt)
 /** Two months without a touch, no day on it, nothing waiting on it. */
 export const oldOnes = (tasks: Task[], now: number) => unsorted(tasks).filter((t) => now - t.updatedAt > 60 * 86_400_000 && !t.due && !t.anchorDate && !t.repeat && !t.withWho)

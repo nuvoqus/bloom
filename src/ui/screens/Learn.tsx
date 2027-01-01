@@ -2,8 +2,8 @@
 import { useId, useRef, useState } from 'react'
 import * as act from '../../core/actions.ts'
 import { dayWords } from '../../core/dates.ts'
-import { alone, counts, type Found, hoursOf, type Learnt, nextUp, onTrack, partDone, partsOf, PARTS_MAX, percent, programmes, readPage, type Row, sayFar, shareOf, shareOfAll, stones, trackOf } from '../../core/learn.ts'
-import type { Course, CoursePart } from '../../core/types.ts'
+import { alone, counts, type Found, hoursOf, type Learnt, looksLikeOne, unclear, nextUp, onTrack, partDone, partsOf, PARTS_MAX, percent, programmes, readPage, type Row, sayFar, shareOf, shareOfAll, stones, trackOf } from '../../core/learn.ts'
+import type { Course, CoursePart, Task } from '../../core/types.ts'
 import { useArrange } from '../arrange.ts'
 import { Arranger } from '../Arranger.tsx'
 import { Icon } from '../art.tsx'
@@ -44,6 +44,17 @@ function NextOne({ list }: { list: Course[] }) {
 function Card({ name, list, tap }: { name: string; list: Course[]; tap: () => void }) {
   return <li className="card flex flex-col gap-2"><button className="flex min-h-11 w-full items-center justify-between gap-3 text-left" onClick={tap}><span className="min-w-0 font-title text-lg leading-tight break-words">{name}</span><Icon name="next" size={20} /></button><Trail list={list} /><Far list={list} /><NextOne list={list} /></li>
 }
+/** Certificates typed in as tasks, each one tap from its place. */
+function WereTasks() {
+  const { snap } = useBloom(), list = snap.tasks.filter(looksLikeOne); if (!list.length) return null
+  return <section aria-label="Certificates among your tasks" className="tile mt-4 flex flex-col gap-3 rounded-[24px] p-4" style={{ '--tint': 'var(--butter)' } as React.CSSProperties}><div><h3 className="text-lg">You already typed {list.length === 1 ? 'this one' : 'these'} as {list.length === 1 ? 'a task' : 'tasks'}</h3><p className="text-[15px]">Nothing to type again. What’s inside comes along.</p></div><ul className="flex flex-col gap-2.5">{list.map((t) => <li key={t.id} className="rounded-2xl bg-card p-3"><p className="mb-2 font-extrabold break-words">{t.title}</p><Certify t={t} /></li>)}</ul></section>
+}
+/** The one tap, and one question only when the subtasks could be either. */
+export function Certify({ t, soft, first = async () => true }: { t: Task; soft?: boolean; first?: () => Promise<boolean> }) {
+  const { open } = useBloom(), [ask, set] = useState(false), busy = useRef(false)
+  const go = async (as: 'courses' | 'modules') => { if (busy.current) return; busy.current = true; try { if (!(await first())) return; let to: { first: string; programme: string | null } | undefined; if (await run(act.toCertificate(t.id, as).then((r) => { to = r })) && to) open(to.programme ? { kind: 'programme', name: to.programme } : { kind: 'course', id: to.first }) } finally { busy.current = false } }
+  return ask ? <div role="group" aria-label="What are its subtasks?" className="flex w-full flex-wrap items-center gap-2"><span className="w-full">What are its subtasks?</span><button className="btn btn-main" onClick={() => void go('courses')}>Courses</button><button className="btn btn-main" onClick={() => void go('modules')}>Modules</button></div> : <button className={`btn ${soft ? 'btn-soft' : 'btn-main'}`} onClick={() => (unclear(t) ? set(true) : void go('courses'))}>Make it a certificate</button>
+}
 const isPath = (c: Course) => partsOf(c).length > 0 || !!c.hours
 /** Certificates: programmes and courses that lead towards work. */
 export function Certificates() {
@@ -52,7 +63,8 @@ export function Certificates() {
     <section aria-label="Certificates"><h2 className="text-xl">Certificates</h2><p className="text-[15px] text-soft">For your career. What you finish here counts there.</p>
       {going.length + paths.length > 0 && <ul className="mt-2 flex flex-col gap-3">{going.map((g) => <Card key={g.name} {...g} tap={() => open({ kind: 'programme', name: g.name })} />)}{paths.map((c) => <Card key={c.id} name={c.name} list={[c]} tap={() => open({ kind: 'course', id: c.id })} />)}</ul>}
       {plain.length > 0 && <ul className="card mt-2 divide-y divide-hair py-1">{plain.map((c) => <li key={c.id}><button className="flex min-h-12 w-full items-center justify-between gap-3 py-2 text-left" onClick={() => open({ kind: 'course', id: c.id })}><span className="min-w-0 break-words">{c.name}</span><Icon name="next" size={18} /></button></li>)}</ul>}
-      <button className="btn btn-soft mt-2" onClick={() => open({ kind: 'course', id: null, track: 'career' })}>Add a certificate or course</button>
+      <WereTasks />
+      <button className="btn btn-main mt-3 w-full" onClick={() => open({ kind: 'course', id: null, track: 'career' })}>Add a certificate or course</button>
       {over.length > 0 && <Fold plain title={`Finished (${over.length})`}><ul className="divide-y divide-hair">{over.map((g) => <li key={g.name}><button className="min-h-12 w-full text-left break-words" onClick={g.tap}>🎓 {g.name}</button></li>)}</ul></Fold>}
     </section>
   )

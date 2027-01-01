@@ -3,13 +3,14 @@ import { AcademicSpace } from './Academic.tsx'
 import { Certificates, TowardsCareer } from './Learn.tsx'
 import { setDevice } from '../../core/device.ts'
 import { PeopleDays } from './People.tsx'
-import { onTrack } from '../../core/learn.ts'
+import { looksLikeOne, onTrack } from '../../core/learn.ts'
 import { byRank } from '../../core/order.ts'
 import { useState } from 'react'
 import * as act from '../../core/actions.ts'
 import { asleep } from '../../core/day.ts'
 import { fromYmd } from '../../core/dates.ts'
-import { isDo } from '../../core/guess.ts'
+import { dumped, isDo } from '../../core/guess.ts'
+import { ThoughtRow } from './Tools.tsx'
 import { calls, pageOf } from '../../core/items.ts'
 import { kindById, kindsOn, type KindDef } from '../../core/kinds.ts'
 import { Icon } from '../art.tsx'
@@ -58,13 +59,13 @@ export function SpacePage({ id }: { id: string }) {
 
 /** Learning has two sides that never mix: certificates for work, and a degree. Notes serve both. It opens where it was left. */
 function LearningPage({ name }: { name: string }) {
-  const { snap } = useBloom(), side = useDevice().learnSide ?? (snap.courses.length && !onTrack(snap.courses, 'career').length ? 'degree' : 'career'), sides = [['career', 'Certificates'], ['degree', 'Academic'], ['notes', 'Notes']] as const
+  const { snap } = useBloom(), todos = snap.tasks.filter((t) => t.status === 'open' && t.areaId === 'study' && !t.assessmentId && !looksLikeOne(t)).length, side = useDevice().learnSide ?? (snap.courses.length && !onTrack(snap.courses, 'career').length ? 'degree' : 'career'), sides = [['career', 'Certificates'], ['degree', 'Academic'], ['notes', 'Notes']] as const
   return (
     <>
       <TopBack title={name} to="life" label="My Life" />
       <div role="group" aria-label={`Parts of ${name}`} className="flex rounded-full bg-rest p-1">{sides.map(([p, label]) => <button key={p} aria-pressed={side === p} className={`min-h-11 flex-1 rounded-full px-1 text-[15px] ${side === p ? 'bg-card font-extrabold shadow-sm' : ''}`} onClick={() => setDevice({ learnSide: p })}>{label}</button>)}</div>
-      {side === 'career' ? <Certificates /> : side === 'degree' ? <AcademicSpace /> : <><Thoughts id="study" />{kindsOn('study').filter((k) => !k.screen && k.id !== 'degree').concat(kindById('note')!).map((k, n) => <Shelf key={k.id} k={k} page="study" open={n === 0} />)}<CardsFold /><Next id="study" name={name} tasks={false} /></>}
-      {side !== 'notes' && <Tasks id="study" name={name} />}
+      {side === 'career' ? <Certificates /> : side === 'degree' ? <AcademicSpace /> : <><Tasks id="study" name={name} /><Thoughts id="study" />{kindsOn('study').filter((k) => !k.screen && k.id !== 'degree').concat(kindById('note')!).map((k, n) => <Shelf key={k.id} k={k} page="study" open={n === 0} />)}<CardsFold /><Next id="study" name={name} tasks={false} /></>}
+      {side !== 'notes' && todos > 0 && <button className="btn-text -ml-2.5 self-start text-left" onClick={() => setDevice({ learnSide: 'notes' })}>{todos === 1 ? '1 other to-do is' : `${todos} other to-dos are`} under Notes</button>}
     </>
   )
 }
@@ -88,9 +89,9 @@ function Tasks({ id, name, quiet = false }: { id: string; name: string; quiet?: 
   const here = byRank(rows.filter((t) => !later.includes(t)).sort((a, b) => (a.due ?? '9999').localeCompare(b.due ?? '9999') || a.minutes - b.minutes || a.createdAt - b.createdAt), (t) => t.rank, (t) => !!t.due), done = all.filter((t) => t.status === 'done').sort((a, b) => (b.completedAt ?? 0) - (a.completedAt ?? 0)).slice(0, 20), empty = !all.some((t) => t.status === 'open') && !shape.busy.includes(id)
   return (
     <section aria-label="To do" className="flex flex-col gap-2">
-      {(here.length > 0 || !quiet) && <h2 className="text-xl">{id === 'study' ? 'Also here' : 'To do'}</h2>}
+      {(here.length > 0 || !quiet) && <h2 className="text-xl">{id === 'study' ? 'To-dos for learning' : 'To do'}</h2>}
       {here.length > 0 ? <TaskList name={`${name} tasks`} list={here} order /> : !quiet && <p className="text-soft">Nothing waiting here.</p>}
-      <Capture label={`Add to ${name}`} placeholder={quiet ? 'Add something to do' : `Add to ${name}`} button="Add" more={{ areaId: id }} />
+      <Capture label={`Add to ${name}`} placeholder={quiet || id === 'study' ? 'Add something to do' : `Add to ${name}`} button="Add" more={{ areaId: id }} />
       {later.length > 0 && <details><Summary>Resting until later ({later.length})</Summary><TaskList name="resting tasks" list={later} side={(t) => longDay(t.wakes!)} /></details>}
       {done.length > 0 && <details><Summary>Finished lately</Summary><TaskList name="finished tasks" list={done} /></details>}
       {empty && id !== 'journal' && <button className="btn-text -ml-2.5 self-start" onClick={() => run(act.setModule(id, false)).then((ok) => { if (ok) go('life') })}>Hide this space</button>}
@@ -99,6 +100,6 @@ function Tasks({ id, name, quiet = false }: { id: string; name: string; quiet?: 
 }
 /** Thoughts, ideas and worries sorted into this space from the Inbox. */
 function Thoughts({ id }: { id: string }) {
-  const { snap } = useBloom(), list = snap.tasks.filter((t) => t.areaId === id && t.status === 'open' && !isDo(t)).sort((a, b) => b.updatedAt - a.updatedAt)
-  return list.length ? <section aria-label="Thoughts and ideas"><h2 className="text-xl">Thoughts and ideas</h2><TaskList name="thoughts" list={list} side={() => ''} /></section> : null
+  const { snap } = useBloom(), [on, set] = useState<string | null>(null), list = dumped(snap.thoughts ?? []).filter((t) => t.areaId === id).sort((a, b) => b.updatedAt - a.updatedAt)
+  return list.length ? <section aria-label="Thoughts and ideas"><h2 className="text-xl">Thoughts and ideas</h2><ul className="mt-2 flex flex-col gap-2.5">{list.map((t) => <ThoughtRow key={t.id} t={t} on={on === t.id} toggle={() => set(on === t.id ? null : t.id)} />)}</ul></section> : null
 }

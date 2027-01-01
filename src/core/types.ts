@@ -21,6 +21,8 @@ export interface Task {
   areaId: string | null
   /** The part of life it feeds, when the person said so. 'none' = none of them. Missing = Bloom reads it from what the task belongs to. */
   part?: string
+  /** It became a certificate. Only its logged time is still kept here, so nothing else shows it. */
+  turned?: true
   status: TaskStatus
   minutes: number
   /** The local day it must be done by, or null. */
@@ -293,4 +295,4 @@ export interface AreaSet { id: string; name?: string; off?: boolean; /** One of 
 /** One line of what changed in the layout and why. */
 export interface HistoryRow { id: string; at: number; text: string }
 
-export interface Snapshot { history: HistoryRow[]; tasks: Task[]; days: Day[]; sessions: Session[]; modules: ModuleRow[]; offers: OfferRow[]; basics: Basic[]; prefs: Prefs; courses: Course[]; assessments: Assessment[]; events: EventRow[]; voice: VoiceRow[]; checkins: CheckIn[]; meds: Med[]; doses: Dose[]; results: LabResult[]; questions: Question[]; accounts: Account[]; entries: Entry[]; bills: Bill[]; pots: Pot[]; wishes: Wish[]; items: Item[]; cards: Card[]; ticks: Tick[]; drafts: Draft[]; files: FileRow[] }
+export interface Snapshot { history: HistoryRow[]; tasks: Task[]; /** What was only on the mind. Split off for the screens; stored beside the tasks. */ thoughts?: Task[]; days: Day[]; sessions: Session[]; modules: ModuleRow[]; offers: OfferRow[]; basics: Basic[]; prefs: Prefs; courses: Course[]; assessments: Assessment[]; events: EventRow[]; voice: VoiceRow[]; checkins: CheckIn[]; meds: Med[]; doses: Dose[]; results: LabResult[]; questions: Question[]; accounts: Account[]; entries: Entry[]; bills: Bill[]; pots: Pot[]; wishes: Wish[]; items: Item[]; cards: Card[]; ticks: Tick[]; drafts: Draft[]; files: FileRow[] }

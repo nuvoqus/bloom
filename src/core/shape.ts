@@ -36,6 +36,7 @@ const studying = (s: Snapshot) => s.courses.some((c) => !c.finished) || s.assess
 const journalling = (s: Snapshot, now: number) => s.meds.some((m) => !m.stoppedOn) || s.checkins.some((c) => now - c.updatedAt < LOOK_BACK * DAY)
 /** Money on record keeps its page in place. */
 const counting = (s: Snapshot) => s.accounts.some((a) => !a.closed) || s.bills.some((b) => !b.ended)
+/** Thoughts kept in a space hold it open too. */
 const holds = (tasks: Task[], id: string) => tasks.some((t) => t.areaId === id && t.status === 'open')
 /** Whatever a space holds keeps it in place, so nothing is ever tucked away with things inside. */
 const keeps = (s: Snapshot, id: string) => s.items.some((i) => pageOf(i) === id && !kindById(i.kind)!.screen) || (id === 'study' && s.cards.length > 0)
@@ -52,7 +53,7 @@ export function patterns(s: Snapshot, now: number): Offer[] {
   }
   if (daysBetween(s.prefs.startedOn, today) >= 21 && s.tasks.length >= 5) {
     for (const m of MODULES) {
-      if (m.kind !== 'page' || !isOpen(s, m) || holds(s.tasks, m.id) || (m.id === 'study' && studying(s)) || keeps(s, m.id) || (m.id === 'body' && journalling(s, now)) || (m.id === 'money' && counting(s))) continue
+      if (m.kind !== 'page' || !isOpen(s, m) || holds([...s.tasks, ...(s.thoughts ?? [])], m.id) || (m.id === 'study' && studying(s)) || keeps(s, m.id) || (m.id === 'body' && journalling(s, now)) || (m.id === 'money' && counting(s))) continue
       const row = s.modules.find((r) => r.id === m.id)
       if (row && now - row.changedAt < LOOK_BACK * DAY) continue
       if (s.tasks.some((t) => t.areaId === m.id && now - t.updatedAt < LOOK_BACK * DAY)) continue
@@ -93,11 +94,11 @@ export function shapeOf(s: Snapshot, day: Day | undefined, now: number): Shape {
   const tool = (id: string) => isOpen(s, MODULES.find((m) => m.id === id)!)
   const allPages = MODULES.filter((m) => m.kind === 'page').map((m) => { const name = s.modules.find((r) => r.id === m.id)?.name; return name ? { ...m, name } : m })
   // A page with something on it is always shown, whatever was saved.
-  const shown = (m: ModuleDef) => isOpen(s, m) || holds(s.tasks, m.id) || (m.id === 'study' && studying(s)) || keeps(s, m.id) || (m.id === 'money' && counting(s))
+  const shown = (m: ModuleDef) => isOpen(s, m) || holds([...s.tasks, ...(s.thoughts ?? [])], m.id) || (m.id === 'study' && studying(s)) || keeps(s, m.id) || (m.id === 'money' && counting(s))
   const lastAnswer = s.offers.reduce<string | null>((a, o) => (a && a > o.answeredOn ? a : o.answeredOn), null)
   const rested = !lastAnswer || daysBetween(lastAnswer, today) >= (s.prefs.offers === 'seldom' ? 14 : REST)
   const offer = !quiet && s.prefs.offers !== 'off' && !s.prefs.lockedLayout && rested && !liveSession(s.sessions)
     ? patterns(s, now).find((p) => { const a = s.offers.find((o) => o.id === p.id); return !a || a.yes || daysBetween(a.answeredOn, today) >= NO_REST }) ?? null : null
-  return { quiet, pages: allPages.filter(shown), waiting: allPages.filter((m) => !shown(m)), workspace: compose(s, day ?? blankDay(today), today, { budget: true, body: tool('body'), money: tool('money') || counting(s), now }), catcher: tool('catcher'), music: tool('music'), typing: tool('typing'), voice: tool('voice'), busy: allPages.filter((m) => holds(s.tasks, m.id) || (m.id === 'study' && studying(s)) || keeps(s, m.id) || (m.id === 'money' && counting(s))).map((m) => m.id), offer }
+  return { quiet, pages: allPages.filter(shown), waiting: allPages.filter((m) => !shown(m)), workspace: compose(s, day ?? blankDay(today), today, { budget: true, body: tool('body'), money: tool('money') || counting(s), now }), catcher: tool('catcher'), music: tool('music'), typing: tool('typing'), voice: tool('voice'), busy: allPages.filter((m) => holds([...s.tasks, ...(s.thoughts ?? [])], m.id) || (m.id === 'study' && studying(s)) || keeps(s, m.id) || (m.id === 'money' && counting(s))).map((m) => m.id), offer }
 }
 export { isPage }

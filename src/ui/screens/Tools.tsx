@@ -1,6 +1,8 @@
 'use client'
 import { useEffect, useRef, useState } from 'react'
 import * as act from '../../core/actions.ts'
+import { dueText } from '../../core/day.ts'
+import { dumped } from '../../core/guess.ts'
 import { JOYS, MANUAL, manualId, SIZE_NAMES, type Joy, type JoySize } from '../../core/joys.ts'
 import { ticked } from '../../core/items.ts'
 import { AHEAD, fitsBefore, spell, waitingFor } from '../../core/waiting.ts'
@@ -37,29 +39,34 @@ export function Joys() {
   )
 }
 
-// ---- Idea greenhouse
-const ago = (ms: number) => { const d = Math.floor(ms / 86_400_000); return d < 1 ? 'Added today' : d < 14 ? `Added ${d} ${d === 1 ? 'day' : 'days'} ago` : d < 60 ? `Added ${Math.round(d / 7)} weeks ago` : `Added ${Math.round(d / 30)} months ago` }
-export function Greenhouse() {
-  const { snap, now, open } = useBloom(), list = snap.tasks.filter((t) => t.status === 'open' && t.kind === 'idea').sort((a, b) => b.createdAt - a.createdAt), [on, set] = useState<string | null>(null), [many, more] = useState(12)
+// ---- Brain dump
+const ago = (ms: number) => { const d = Math.floor(ms / 86_400_000); return d < 1 ? 'today' : d === 1 ? 'yesterday' : d < 14 ? `${d} days ago` : d < 60 ? `${Math.round(d / 7)} weeks ago` : `${Math.round(d / 30)} months ago` }
+const SHOWS = [['all', 'All'], ['thought', 'Thoughts'], ['idea', 'Ideas'], ['worry', 'Worries'], ['note', 'Notes']] as const
+const FACES: Record<string, string> = { thought: '💭', idea: '💡', worry: '🌧️', note: '📝' }
+/** Everything that was only on the mind. Nothing here is a task: nothing to tick, time or finish. */
+export function BrainDump({ first = 'all' }: { first?: 'all' | 'idea' }) {
+  const { snap, now } = useBloom(), mine = dumped(snap.thoughts ?? []), [show, pick] = useState<(typeof SHOWS)[number][0]>(first), list = show === 'all' ? mine : mine.filter((t) => t.kind === show), [on, set] = useState<string | null>(null), [many, more] = useState(12)
   // One older idea comes back to say hello, a different one each day.
-  const old = list.filter((t) => now - t.createdAt > 14 * 86_400_000), back = old.length ? old[Math.floor(now / 86_400_000) % old.length] : undefined, rest = list.filter((t) => t !== back)
-  const row = (t: Task) => <Idea key={t.id} t={t} now={now} on={on === t.id} toggle={() => set(on === t.id ? null : t.id)} edit={() => open({ kind: 'task', id: t.id })} />
+  const old = mine.filter((t) => t.kind === 'idea' && now - t.createdAt > 14 * 86_400_000), back = (show === 'all' || show === 'idea') && old.length ? old[Math.floor(now / 86_400_000) % old.length] : undefined, rest = list.filter((t) => t !== back), kinds = SHOWS.filter(([k]) => k === 'all' || mine.some((t) => t.kind === k))
+  const row = (t: Task) => <ThoughtRow key={t.id} t={t} on={on === t.id} toggle={() => set(on === t.id ? null : t.id)} />
   return (
     <>
-      <TopBack title="Idea greenhouse" to="life" label="My Life" />
-      <p className="text-center text-[15px] text-soft">Ideas can stay ideas. Nothing here is a promise.</p>
-      <Capture label="Add an idea" placeholder="What if…" button="Plant" more={{ kind: 'idea', sorted: true }} />
+      <TopBack title="Brain dump" to="life" label="My Life" />
+      <p className="text-center text-[15px] text-soft">Out of your head, and that’s all. Nothing here is a task.</p>
+      <Capture label="Add a thought" placeholder="What’s on your mind?" button="Save" more={{ kind: show === 'all' ? 'thought' : show, sorted: true }} />
+      {kinds.length > 2 && <div role="group" aria-label="Show" className="flex flex-wrap gap-2">{kinds.map(([k, name]) => <button key={k} aria-pressed={show === k} className={`btn min-h-11 px-3.5 ${show === k ? 'btn-on' : 'border border-hair bg-card'}`} onClick={() => pick(k)}>{name}</button>)}</div>}
       {back && <section aria-label="Remember this one?"><h2 className="text-xl">Remember this one?</h2><ul className="mt-2">{row(back)}</ul></section>}
-      {rest.length > 0 && <ul className="flex flex-col gap-2.5">{rest.slice(0, many).map(row)}</ul>}
+      {rest.length > 0 ? <ul aria-label="On my mind" className="flex flex-col gap-2.5">{rest.slice(0, many).map(row)}</ul> : !back && <p className="text-center">Empty. A quiet mind is fine too.</p>}
       {rest.length > many && <button className="btn-text self-start" onClick={() => more(many + 40)}>Show more</button>}
     </>
   )
 }
-function Idea({ t, now, on, toggle, edit }: { t: Task; now: number; on: boolean; toggle: () => void; edit: () => void }) {
-  const { shape } = useBloom(), space = [...shape.pages, ...shape.waiting].find((m) => m.id === t.areaId)?.name
+/** A thought, with what can happen to it folded away until it is tapped. */
+export function ThoughtRow({ t, on, toggle }: { t: Task; on: boolean; toggle: () => void }) {
+  const { shape, now, today, open } = useBloom(), space = [...shape.pages, ...shape.waiting].find((m) => m.id === t.areaId)?.name
   return (
-    <li className="card py-1.5"><button className="flex min-h-12 w-full items-center gap-3 text-left" aria-expanded={on} onClick={toggle}><span className="text-accent"><Icon name="bulb" size={22} /></span><span className="min-w-0 flex-1"><span className="block break-words">{t.title}</span><span className="block text-[15px] text-soft">{[ago(now - t.createdAt), space].filter(Boolean).join(' · ')}</span></span></button>
-      {on && <div className="grid grid-cols-2 gap-2 border-t border-hair pt-2.5 pb-1"><button className="btn btn-soft px-1" onClick={() => run(act.ideaTo(t.id, 'task'))}>Make a task</button><button className="btn btn-soft px-1" onClick={() => run(act.ideaTo(t.id, 'project'))}>Make a project</button><button className="btn-text" onClick={edit}>Open</button><button className="btn-text" onClick={() => run(act.archive(t.id))}>Let it go</button></div>}</li>
+    <li className="card py-1.5"><button className="flex min-h-12 w-full items-center gap-3 text-left" aria-expanded={on} onClick={toggle}><span aria-hidden="true" className="text-xl leading-none">{FACES[t.kind ?? 'thought']}</span><span className="min-w-0 flex-1"><span className="block break-words">{t.title}</span><span className="block text-[15px] text-soft">{[t.kind && t.kind !== 'thought' && `${t.kind[0]!.toUpperCase()}${t.kind.slice(1)}`, ago(now - t.createdAt), space, t.due && `it had a day: ${dueText(t.due, today).replace(/^(Was due|Due) /, '')}`].filter(Boolean).join(' · ')}</span></span></button>
+      {on && <div className="grid grid-cols-2 gap-2 border-t border-hair pt-2.5 pb-1"><button className="btn btn-soft px-1" onClick={() => run(act.ideaTo(t.id, 'task'))}>Make a task</button><button className="btn btn-soft px-1" onClick={() => run(act.ideaTo(t.id, 'project'))}>Make a project</button><button className="btn-text" onClick={() => open({ kind: 'task', id: t.id })}>Open</button><button className="btn-text" onClick={() => run(act.archive(t.id))}>Let it go</button></div>}</li>
   )
 }
 

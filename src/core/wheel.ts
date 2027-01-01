@@ -68,6 +68,7 @@ type Logs = Pick<Snapshot, 'items' | 'tasks' | 'ticks' | 'sessions'> & Partial<P
 export function scores(s: Logs, areas: Area[], from: string, to: string): { by: Map<string, Score>; /** Finished things that plainly belong nowhere yet. */ loose: Task[] } {
   const filled = new Map(areas.map((a) => [a.id, [] as Filled[]])), time = new Map(areas.map((a) => [a.id, 0])), within = (d: string) => d >= from && d <= to, items = new Map(s.items.map((i) => [i.id, i])), put = (a: Area | null, f: Filled) => { if (a) filled.get(a.id)!.push(f) }, loose: Task[] = []
   for (const t of s.tasks) {
+    if (!isDo(t)) continue
     const day = t.status === 'done' && t.completedAt ? ymd(t.completedAt) : null, done = day !== null && within(day), worked = t.took && done ? tookMinutes(t, s.sessions) : realMinutes(s.sessions.filter((x) => x.taskId === t.id && x.endedAt !== null && within(ymd(x.endedAt))), t.id)
     const moves = movesOf(t).filter((m) => within(m.date)); if (!moves.length && !worked) continue
     const a = areaOfTask(t, areas, items); if (a) for (const m of moves) put(a, { key: `${t.id}/${m.date}`, date: m.date, text: m.finished ? t.title : `${sayParts(m.steps)} (${t.title})`, points: 1 }); else if (moves.length && isDo(t) && t.part !== 'none') loose.push(t)

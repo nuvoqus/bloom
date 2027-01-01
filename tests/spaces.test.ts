@@ -4,7 +4,7 @@ import { exportAll, importAll } from '../src/core/backup.ts'
 import { getNotice } from '../src/core/change.ts'
 import { addDays, ymd } from '../src/core/dates.ts'
 import { db, init, load } from '../src/core/db.ts'
-import { guess, kept, oldOnes, unsorted } from '../src/core/guess.ts'
+import { dumped, guess, oldOnes, unsorted } from '../src/core/guess.ts'
 import { shapeOf } from '../src/core/shape.ts'
 
 const NOW = Date.now(), DAY = 86_400_000, today = ymd(NOW)
@@ -45,7 +45,7 @@ describe('the Inbox', () => {
     await getNotice()!.undo!(); expect(unsorted((await load()).tasks).map((x) => x.title)).toEqual(['Pay the rent']); expect(await names()).not.toContain('Money')
   })
   it('a thought kept without a space leaves the Inbox, stays findable, and survives a backup', async () => {
-    const t = await add('Clouds look like sheep'); await act.sortInto(t.id, 'thought', null, null, NOW); await again(); const s = await load(); expect(unsorted(s.tasks)).toEqual([]); expect(kept(s.tasks).map((x) => x.title)).toEqual(['Clouds look like sheep'])
+    const t = await add('Clouds look like sheep'); await act.sortInto(t.id, 'thought', null, null, NOW); await again(); const s = await load(); expect(unsorted(s.tasks)).toEqual([]); expect(dumped(s.tasks).map((x) => x.title)).toEqual(['Clouds look like sheep'])
   })
   it('old things: only those with no day and no one waiting', async () => {
     const then = NOW - 90 * DAY, a = await add('Old', {}, then); await add('Old but due', { due: today }, then); await add('New'); const old = oldOnes((await load()).tasks, NOW); expect(old.map((t) => t.id)).toEqual([a.id])

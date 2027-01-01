@@ -2,6 +2,7 @@ import { grownFrom, linesOf, onlyWho } from './become.ts'
 import type { CoursePart, Track } from './types.ts'
 import type { AreaSet, DayBlock, Role, Card, How, Item, AnchorView, Assessment, Attention, CheckIn, HealthPrefs, LabResult, Med, Question, Course, EventRow, StillPrefs, StudyView, Block, BlockId, Day, Energy, Intent, Prefs, Session, Sub, Task, TaskKind, VoiceRow } from './types.ts'
 import { db, freshPrefs } from './db.ts'
+import { isDo } from './guess.ts'
 import { change, showGrew, type Writer } from './change.ts'
 import { addDays, dayWords, daysBetween, fromYmd, nextRepeat, ymd } from './dates.ts'
 import { cleanTags, countWords, circles, nextGap, pageOf, readCards, type Recall } from './items.ts'
@@ -9,7 +10,7 @@ import { COUNT_MAX } from './habits.ts'
 import { TOOK_MAX, tookMinutes } from './honest.ts'
 import { type DoneStep, doneSteps, keepSubs, leftSteps, LEVELS, putDone, putLeft, putSubs, STEPS_MAX, SUBS_MAX, subsOf, undone, within } from './steps.ts'
 import { validProud } from './jar.ts'
-import { HOURS_MAX, PARTS_MAX, type Row, settle, trackOf } from './learn.ts'
+import { asCertificate, HOURS_MAX, PARTS_MAX, type Row, settle, trackOf } from './learn.ts'
 import { inOrder, keepOrder, moved, validOrder } from './order.ts'
 import { CHAPTERS_MAX, chaptersOf, COVER_MAX, type GENRES, validGoals } from './books.ts'
 import { areaOfTask, areasOf, grewBy, pageFor, validWheel, type Area } from './wheel.ts'
@@ -39,7 +40,7 @@ const task = (id: string): PromiseLike<Task> => db.tasks.get(id).then((t) => { i
 export class DayFull extends Error { constructor(readonly cap: number) { super(cap === 1 ? 'Today holds one. Move one out first, or adjust today.' : `Today holds ${cap}. Move one out first, or adjust today.`) } }
 
 async function roomOn(date: string, except?: string) {
-  const all = anchorsOn(await db.tasks.where('anchorDate').equals(date).toArray(), date).filter((t) => t.id !== except)
+  const all = anchorsOn(await db.tasks.where('anchorDate').equals(date).toArray(), date).filter((t) => t.id !== except && isDo(t))
   const cap = capOf(await db.days.get(date))
   // Two taps in the same millisecond must still keep their order.
   const next = (now: number) => Math.max(now, ...all.map((t) => t.anchoredAt + 1))
@@ -66,7 +67,7 @@ function nameLong(line: string): { title: string; note: string } {
 export async function capture(text: string, more: Omit<NewTask, 'title'> = {}, now = Date.now()): Promise<Task[]> {
   const whole = !!more.kind && more.kind !== 'task' && !more.doneOn, titles = (whole ? [text] : text.split(/\n/)).map((x) => tidy(x, NOTE_MAX)).filter(Boolean).slice(0, 50).map((x) => (whole ? { ...nameLong(x), ...(/\n/.test(text.trim()) ? { note: text.trim().slice(0, NOTE_MAX) } : {}) } : nameLong(x)))
   if (!titles.length) return []
-  return vetted([text], () => change((made: Task[]) => (made.length > 1 ? `Saved ${made.length} things` : more.doneOn ? `Logged as done ${dayWords(more.doneOn, ymd(now))}` : more.anchorDate ? 'Added to today' : 'Saved'), async (w) => {
+  return vetted([text], () => change((made: Task[]) => (made.length > 1 ? `Saved ${made.length} things` : whole ? 'In your brain dump' : more.doneOn ? `Logged as done ${dayWords(more.doneOn, ymd(now))}` : more.anchorDate ? 'Added to today' : 'Saved'), async (w) => {
     const out: Task[] = [], p = await prefs(), base = p.timerByHand ? p.timerMin : 15, known = more.minutes === undefined ? (await db.tasks.toArray()).filter((t) => t.usual) : []
     for (const [i, { title, note: rest }] of titles.entries()) {
       let at = now + i
@@ -488,6 +489,23 @@ export const addLearning = (p: { name: string; rows: Row[]; programme: boolean; 
   const had = (await db.courses.toArray()).filter((c) => c.group === name), at = Math.max(-1, ...had.map((c) => c.rank ?? -1)) + 1, rows = asParts(p.rows, had.map((c) => ({ id: c.id, name: c.name }))); let first: string | null = had[0]?.id ?? null
   for (const [n, r] of rows.entries()) { const c: Course = { ...fresh(r.name, n), group: name, rank: at + n, ...(r.hours && { hours: r.hours }) }; await w.put('courses', c); first ??= c.id } return first
 }))
+/** A task that was a certificate all along: its subtasks become courses, and their to-dos become modules, ticks and days included. Its words go to a note in Learning, and its logged time still counts. */
+export const toCertificate = (id: string, as: 'courses' | 'modules' = 'courses', now = Date.now()) => change('Now a certificate', async (w) => {
+  const s = await live(); if (s?.taskId === id) { await w.put('sessions', ended(s, 'stopped', now)); await rested(w) }
+  const t = await task(id), c = asCertificate(t, as), groups = new Set((await db.courses.toArray()).map((x) => x.group)); let name = c.name; for (let n = 2; c.programme && groups.has(name); n++) name = `${c.name} ${n}`
+  let first = ''; for (const [n, x] of c.courses.entries()) {
+    const one: Course = { id: uid(), name: x.name, term: '', credits: null, teacher: '', finished: x.finished, ...(x.ended && { ended: x.ended }), track: 'career', parts: x.parts.map((p) => ({ id: uid(), name: p.name, ...(p.on && { on: p.on === '?' ? ymd(t.updatedAt) : p.on }) })), ...(c.programme && { group: name, rank: n }), createdAt: now + n, updatedAt: now }
+    await w.put('courses', x.finished ? one : settle(one)); first ||= one.id
+  }
+  const words = [c.note, t.leftOff && `Where you left off: ${t.leftOff}`, t.due && `It had a day: ${t.due}`].filter(Boolean).join('\n\n'); if (words) await w.put('items', made('note', { title: name, body: words }, now, 'study'))
+  const all = await db.sessions.where('taskId').equals(id).toArray(), p = await prefs()
+  for (const d of await db.days.toArray()) if (d.plan?.includes(id)) await w.put('days', { ...d, plan: d.plan.filter((x) => x !== id), dealt: (d.dealt ?? []).filter((x) => x !== id) })
+  for (const x of await db.tasks.toArray()) if (x.after === id) await w.put('tasks', { ...x, after: null, updatedAt: now })
+  if (p.nowTaskId === id) await w.put('prefs', { ...p, nowTaskId: null })
+  // The clocks stay with an empty shell of the task. Without any, nothing is left behind.
+  if (all.length || t.took) { const { subs: _, ...rest } = t; await w.put('tasks', { ...rest, step: null, steps: [], did: [], didOn: [], note: '', leftOff: '', status: 'dropped', anchorDate: null, due: null, aim: null, wakes: null, after: null, itemId: null, star: false, turned: true, part: areasOf(p.wheel).some((x) => x.id === 'career') ? 'career' : t.part ?? 'none', updatedAt: now }) } else await w.remove('tasks', id)
+  await openPage(w, 'study', now); return { first, programme: c.programme ? name : null }
+})
 /** Degree courses, one for each name, in one semester. Gives back their ids. */
 export const addDegreeCourses = (p: { names: string[]; term: string; credits?: number | null; teacher?: string }, now = Date.now()) => vetted([...p.names, p.term, p.teacher], () => change((ids: string[]) => (ids.length === 1 ? 'Course added' : `Added ${ids.length} courses`), async (w) => {
   const names = [...new Set(p.names.map((x) => tidy(x, 120)).filter(Boolean))].slice(0, 30), ids: string[] = []; for (const [n, name] of names.entries()) { const c: Course = { id: uid(), name, term: tidy(p.term, 80), credits: amount(p.credits ?? null, 1000), teacher: tidy(p.teacher ?? '', 200), finished: false, track: 'degree', createdAt: now + n, updatedAt: now }; await w.put('courses', c); ids.push(c.id) }
@@ -796,12 +814,20 @@ export const setPart = (id: string, part: string, now = Date.now()) => change((a
 export const setItemPart = (id: string, part: string, now = Date.now()) => change((a: Area | undefined) => (a ? `Now part of ${a.name}` : 'Changed'), async (w) => { const i = await item(id), a = areasOf((await prefs()).wheel).find((x) => x.id === part); if (a) await w.put('items', { ...i, fields: { ...i.fields, area: a.id }, updatedAt: now }); return a })
 /** Inbox: what it is and which part of life it is for, in one tap. `areaId` is the space Bloom read from its words, if any. */
 export const sortInto = (id: string, kind: TaskKind, part: string | null, areaId: string | null = null, now = Date.now()) => change((where: string) => `Kept in ${where}`, async (w) => {
-  const { t, a } = await placed({ ...(await task(id)), kind, areaId }, part ?? 'none', now); await w.put('tasks', t); await openPage(w, t.areaId, now)
+  const had = await task(id); if (kind !== 'task') { const { part: _, ...rest } = had; await w.put('tasks', { ...rest, kind, areaId: null, sorted: true, updatedAt: now }); return 'your brain dump' }
+  const { t, a } = await placed({ ...had, kind, areaId }, part ?? 'none', now); await w.put('tasks', t); await openPage(w, t.areaId, now)
   return a?.name ?? 'My Life'
+})
+/** Only something on the mind after all. It leaves today and the clock stops; its day and steps are kept, in case it turns back into a task. */
+export const toThought = (id: string, kind: TaskKind = 'thought', now = Date.now()) => change('In your brain dump', async (w) => {
+  const t = await task(id), s = await live(), p = await prefs(); if (s?.taskId === id) { await w.put('sessions', ended(s, 'stopped', now)); await rested(w) }
+  if (p.nowTaskId === id) await w.put('prefs', { ...(await prefs()), nowTaskId: null })
+  for (const d of await db.days.toArray()) if (d.plan?.includes(id)) await w.put('days', { ...d, plan: d.plan.filter((x) => x !== id) })
+  await w.put('tasks', { ...t, kind, status: 'open', completedAt: null, anchorDate: null, sorted: true, updatedAt: now })
 })
 /** An idea becomes something to do, or a project. The idea itself goes to the Archive then, so its words are never lost. */
 export const ideaTo = (id: string, to: 'task' | 'project', now = Date.now()) => change((where: string) => where, async (w) => {
-  const t = await task(id); if (to === 'task') { await w.put('tasks', { ...t, kind: 'task', sorted: t.areaId ? t.sorted : false, updatedAt: now }); return t.areaId ? 'Now a task' : 'Now a task, in your Inbox' }
+  const t = await task(id); if (to === 'task') { await w.put('tasks', { ...t, kind: 'task', status: 'open', completedAt: null, anchorDate: null, sorted: t.areaId ? t.sorted : false, updatedAt: now }); return t.areaId ? 'Now a task' : 'Now a task, in your Inbox' }
   const p = made('project', { title: t.title, body: t.note }, now, t.areaId ?? undefined); await w.put('items', p); await openPage(w, pageOf(p), now); await w.put('tasks', { ...t, status: 'dropped', anchorDate: null, updatedAt: now })
   return `Now a project in ${(await db.modules.get(pageOf(p)))?.name ?? moduleById(pageOf(p))!.name}`
 })
