@@ -11,50 +11,64 @@ import { asleep } from '../../core/day.ts'
 import { fromYmd } from '../../core/dates.ts'
 import { dumped, isDo } from '../../core/guess.ts'
 import { ThoughtRow } from './Tools.tsx'
-import { calls, pageOf } from '../../core/items.ts'
-import { kindById, kindsOn, type KindDef } from '../../core/kinds.ts'
-import { Icon } from '../art.tsx'
+import { kindById, kindsOn } from '../../core/kinds.ts'
+import { pageOf } from '../../core/items.ts'
+import { Icon, type IconName } from '../art.tsx'
 import { run, useBloom, useDevice } from '../ctx.tsx'
 import { Capture } from '../parts.tsx'
+import { Chores, isChore, Shopping, Week } from './Meals.tsx'
+import { linesOf, wishOf } from '../../core/become.ts'
 import { TopBack } from '../Top.tsx'
 import { CardsFold } from './Cards.tsx'
 import { HealthSpace } from './Health.tsx'
 import { TaskList } from './Life.tsx'
 import { MoneySpace } from './Money.tsx'
 import { ResearchTools } from './Research.tsx'
-import { Shelf, SpaceRow } from './Space.tsx'
+import { Shelf } from './Space.tsx'
 import { YearCard } from './Year.tsx'
 import { Vision } from './Vision.tsx'
 
-/** Kinds that move along are projects. These have a state too, but people look them up more than they work on them. */
-const LOOKED_UP = ['paper', 'claim', 'reading', 'portfolio']
 /** Spaces that are one kind of thing. Tabs would only be in the way. */
 const PLAIN = ['journal', 'people', 'papers', 'dreams']
 const longDay = (d: string) => fromYmd(d).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' })
-type Part = 'own' | 'next' | 'projects' | 'notes'
+type Tab = { id: string; label: string; body: React.ReactNode }
 
-function shelvesOf(page: string): { projects: KindDef[]; notes: KindDef[] } {
-  const own = kindsOn(page).filter((k) => !k.screen), work = own.filter((k) => k.states && !LOOKED_UP.includes(k.id)), look = own.filter((k) => !work.includes(k)), add = (l: KindDef[], id: string) => (l.some((k) => k.id === id) ? l : [...l, kindById(id)!])
-  return { projects: page === 'study' || page === 'research' || page === 'garden' ? work : add(work, 'project'), notes: add(look, 'note') }
+const Door = ({ href, icon, name, about }: { href: string; icon: IconName; name: string; about: string }) => <a href={href} className="card flex min-h-14 items-center gap-3 py-2"><span className="text-accent"><Icon name={icon} size={24} /></span><span className="min-w-0 flex-1 font-extrabold">{name}<span className="block text-[15px] font-normal text-soft">{about}</span></span><Icon name="next" size={20} /></a>
+/** Which part of the wheel this space feeds. */
+function Feeds({ id }: { id: string }) {
+  const a = useBloom().areas.find((x) => x.pages.includes(id))
+  return a ? <a href={`#life/part-${a.id}`} className="-mt-3 flex min-h-11 items-center justify-center gap-1.5 text-[15px]"><span aria-hidden="true">{a.emoji}</span><span>Counts for <b className="font-extrabold underline underline-offset-4">{a.name}</b> on your wheel</span></a> : null
 }
 
+/** Each space opens on what its name promises. To-dos and notes are the same two tabs everywhere. */
 export function SpacePage({ id }: { id: string }) {
-  const { shape } = useBloom(), m = [...shape.pages, ...shape.waiting].find((x) => x.id === id)!, first: Part = id === 'body' || id === 'money' ? 'own' : 'next', [part, setPart] = useState<Part>(first)
-  if (PLAIN.includes(id)) return <><TopBack title={m.name} to="life" label="My Life" />{id === 'dreams' && <><section aria-labelledby="wishes"><h2 id="wishes" className="mb-2 text-xl">Pictures and wishes</h2><Vision /></section></>}{id === 'people' && <PeopleDays />}{kindsOn(id).filter((k) => k.screen !== 'people').map((k, n) => <Shelf key={k.id} k={k} page={id} open={n === 0} />)}{(id !== 'journal' || shape.busy.includes(id)) && <Tasks id={id} name={m.name} quiet />}</>
+  const { shape, snap, today } = useBloom(), m = [...shape.pages, ...shape.waiting].find((x) => x.id === id)!, [on, setOn] = useState(0)
+  if (PLAIN.includes(id)) return <><TopBack title={m.name} to="life" label="My Life" /><Feeds id={id} />{id === 'dreams' ? <Dreams /> : <>{id === 'people' && <PeopleDays />}{kindsOn(id).filter((k) => !k.screen).map((k, n) => <Shelf key={k.id} k={k} page={id} open={n === 0} />)}</>}{((id !== 'journal' && id !== 'dreams') || snap.tasks.some((t) => t.areaId === id)) && <Tasks id={id} name={m.name} quiet />}<Thoughts id={id} /></>
   if (id === 'study') return <LearningPage name={m.name} />
-  const { projects, notes } = shelvesOf(id), tabs: [Part, string][] = [...(first === 'own' ? [['own', id === 'money' ? 'Money' : 'Check in'] as [Part, string]] : []), ['next', 'Next'], ...(first === 'own' ? [] : [['projects', 'Projects'] as [Part, string]]), ['notes', first === 'own' ? 'More' : 'Notes']]
+  const waiting = snap.tasks.filter((t) => t.status === 'open' && t.areaId === id && !t.assessmentId && !asleep(t, today) && !(id === 'home' && isChore(t))).length, shelf = (k: string, open = false) => <Shelf key={k} k={kindById(k)!} page={id} open={open} />, all = (ids: string[]) => ids.map((k, n) => shelf(k, n === 0))
+  const own: Record<string, [string, React.ReactNode]> = {
+    body: ['Check in', <HealthSpace key="h" />], money: ['Money', <MoneySpace key="m" />], meals: ['Shopping', <Shopping key="s" />],
+    me: ['Habits', <div key="me" className="flex flex-col gap-3"><Door href="#life/habits" icon="sprout" name="Habit garden" about="Tap what you did today" /><Door href="#life/joys" icon="star" name="Little joys" about="Small pleasures to pick from" /><Door href="#life/manual" icon="heart" name="How I work best" about="Notes from you, for a harder day" />{shelf('routine', true)}</div>],
+    research: ['Research', <div key="r" className="flex flex-col gap-3"><Door href="#life/read-papers" icon="book" name="Read a paper" about="In three small passes" />{all(['question', 'chapter', 'meeting', 'experiment', 'ethics'])}</div>],
+    garden: ['Knowledge', <div key="g" className="flex flex-col gap-3">{all(['note', 'reading', 'learning'])}<Door href="#life/reading" icon="book" name="Books" about="Log the chapter you stop at" /><Thoughts id={id} /></div>],
+    work: [m.name, <div key="w" className="flex flex-col gap-3"><TowardsCareer />{all(['application', 'portfolio', 'venture'])}</div>],
+    trips: ['Trips', shelf('trip', true)], goals: ['Goals', <div key="g" className="flex flex-col gap-3"><YearCard />{all(['goal', 'project'])}</div>], create: ['Making', shelf('spark', true)],
+  }
+  const todo: Tab = { id: 'todo', label: `To do${waiting ? ` ${waiting}` : ''}`, body: <>{id === 'home' && <Chores />}<Tasks id={id} name={m.name} />{(!['research', 'garden', 'goals'].includes(id) || (id !== 'goals' && snap.items.some((i) => i.kind === 'project' && pageOf(i) === id))) && shelf('project')}{id === 'meals' && <><Thoughts id={id} />{shelf('note')}</>}</> }
+  const notes: Tab = { id: 'notes', label: id === 'research' ? 'Library' : 'Notes', body: <><Thoughts id={id} />{all(id === 'research' ? ['paper', 'note', 'claim', 'search', 'method', 'dataset', 'decision'] : ['note'])}{id === 'research' && <ResearchTools />}</> }
+  const mine = own[id], tabs: Tab[] = [...(mine ? [{ id: 'own', label: mine[0], body: mine[1] }] : []), ...(id === 'meals' ? [{ id: 'meals', label: 'Meals', body: <><Week />{shelf('meal', true)}</> }] : []), todo, ...(id === 'meals' || id === 'garden' ? [] : [notes])], tab = tabs[Math.min(on, tabs.length - 1)]!
   return (
     <>
-      <TopBack title={m.name} to="life" label="My Life" />
-      <div role="group" aria-label={`Parts of ${m.name}`} className="flex rounded-full bg-rest p-1">{tabs.map(([p, label]) => <button key={p} aria-pressed={part === p} className={`min-h-11 flex-1 rounded-full px-1 text-[15px] ${part === p ? 'bg-card font-extrabold shadow-sm' : ''}`} onClick={() => setPart(p)}>{label}</button>)}</div>
-      {part === 'own' && (id === 'money' ? <MoneySpace /> : <HealthSpace />)}
-      {id === 'goals' && part === 'next' && <YearCard />}
-      {part === 'next' && id === 'research' && <a href="#life/papers" className="card flex min-h-14 items-center gap-3 py-2"><span className="text-accent"><Icon name="book" size={24} /></span><span className="min-w-0 flex-1 font-extrabold">Read a paper<span className="block text-[15px] font-normal text-soft">In three small passes</span></span><Icon name="next" size={20} /></a>}
-      {part === 'next' && <Next id={id} name={m.name} />}
-      {part === 'projects' && <>{projects.map((k, n) => <Shelf key={k.id} k={k} page={id} open={n === 0} />)}</>}
-      {part === 'notes' && <>{id === 'garden' && <a href="#life/reading" className="card flex min-h-14 items-center gap-3 py-2"><span className="text-accent"><Icon name="book" size={24} /></span><span className="min-w-0 flex-1 font-extrabold">Books<span className="block text-[15px] font-normal text-soft">Log the chapter you stop at</span></span><Icon name="next" size={20} /></a>}<Thoughts id={id} />{first === 'own' && projects.map((k) => <Shelf key={k.id} k={k} page={id} open={false} />)}{notes.map((k, n) => <Shelf key={k.id} k={k} page={id} open={n === 0} />)}{id === 'research' && <ResearchTools />}</>}
+      <TopBack title={m.name} to="life" label="My Life" /><Feeds id={id} />
+      <div role="group" aria-label={`Parts of ${m.name}`} className="flex rounded-full bg-rest p-1">{tabs.map((t, n) => <button key={t.id} aria-pressed={tab === t} className={`min-h-11 flex-1 rounded-full px-1 text-[15px] ${tab === t ? 'bg-card font-extrabold shadow-sm' : ''}`} onClick={() => setOn(n)}>{t.label}</button>)}</div>
+      {tab.body}
     </>
   )
+}
+/** One board and one way to add. Anything the board leaves out is in the list under it. */
+function Dreams() {
+  const { snap } = useBloom(), used = new Set(linesOf(snap.items).on.flatMap((l) => wishOf(l, snap.items)?.id ?? [])), wishes = snap.items.filter((i) => i.kind === 'dream'), lines = snap.items.some((i) => i.kind === 'become')
+  return <><section aria-labelledby="wishes"><h2 id="wishes" className="mb-2 text-xl">Pictures and wishes</h2><Vision /></section>{(wishes.length > 8 || wishes.some((i) => used.has(i.id))) && <Shelf k={kindById('dream')!} page="dreams" open={false} title="All of them as a list" add={false} />}<Shelf k={kindById('value')!} page="dreams" open={false} />{lines && <Shelf k={kindById('become')!} page="dreams" open={false} title="Who I’m becoming" add={false} />}</>
 }
 
 /** Learning has two sides that never mix: certificates for work, and a degree. Notes serve both. It opens where it was left. */
@@ -64,28 +78,14 @@ function LearningPage({ name }: { name: string }) {
     <>
       <TopBack title={name} to="life" label="My Life" />
       <div role="group" aria-label={`Parts of ${name}`} className="flex rounded-full bg-rest p-1">{sides.map(([p, label]) => <button key={p} aria-pressed={side === p} className={`min-h-11 flex-1 rounded-full px-1 text-[15px] ${side === p ? 'bg-card font-extrabold shadow-sm' : ''}`} onClick={() => setDevice({ learnSide: p })}>{label}</button>)}</div>
-      {side === 'career' ? <Certificates /> : side === 'degree' ? <AcademicSpace /> : <><Tasks id="study" name={name} /><Thoughts id="study" />{kindsOn('study').filter((k) => !k.screen && k.id !== 'degree').concat(kindById('note')!).map((k, n) => <Shelf key={k.id} k={k} page="study" open={n === 0} />)}<CardsFold /><Next id="study" name={name} tasks={false} /></>}
+      {side === 'career' ? <Certificates /> : side === 'degree' ? <AcademicSpace /> : <><Tasks id="study" name={name} /><Thoughts id="study" />{kindsOn('study').filter((k) => !k.screen && k.id !== 'degree').concat(kindById('note')!).map((k, n) => <Shelf key={k.id} k={k} page="study" open={n === 0} />)}<CardsFold /></>}
       {side !== 'notes' && todos > 0 && <button className="btn-text -ml-2.5 self-start text-left" onClick={() => setDevice({ learnSide: 'notes' })}>{todos === 1 ? '1 other to-do is' : `${todos} other to-dos are`} under Notes</button>}
     </>
   )
 }
-/** What to do here, soonest first, and what was touched last. */
-function Next({ id, name, tasks = true }: { id: string; name: string; tasks?: boolean }) {
-  const { snap, today } = useBloom(), mine = snap.items.filter((i) => pageOf(i) === id && !kindById(i.kind)?.screen)
-  const dated = mine.map((i) => ({ i, d: calls(i, today) })).filter((x) => x.d).sort((a, b) => a.d!.localeCompare(b.d!)).slice(0, 4).map((x) => x.i), last = mine.filter((i) => !dated.includes(i)).sort((a, b) => b.updatedAt - a.updatedAt).slice(0, 3)
-  return (
-    <>
-      {id === 'work' && <TowardsCareer />}
-      {dated.length > 0 && <section aria-label="Dates"><h2 className="text-xl">Dates ahead</h2><ul className="card mt-2 divide-y divide-hair py-1">{dated.map((i) => <SpaceRow key={i.id} i={i} />)}</ul></section>}
-      {tasks && <Tasks id={id} name={name} />}
-      {last.length > 0 && <section aria-label="Lately"><h2 className="text-xl">Lately</h2><ul className="card mt-2 divide-y divide-hair py-1">{last.map((i) => <SpaceRow key={i.id} i={i} />)}</ul></section>}
-    </>
-  )
-}
-
 const Summary = ({ children }: { children: React.ReactNode }) => <summary className="btn-text -ml-2.5 inline-flex cursor-pointer items-center">{children}</summary>
 function Tasks({ id, name, quiet = false }: { id: string; name: string; quiet?: boolean }) {
-  const { snap, shape, today, go } = useBloom(), all = snap.tasks.filter((t) => t.areaId === id && !t.assessmentId), rows = all.filter((t) => t.status === 'open' && (quiet || isDo(t))), later = rows.filter((t) => asleep(t, today))
+  const { snap, shape, today, go } = useBloom(), all = snap.tasks.filter((t) => t.areaId === id && !t.assessmentId && !(id === 'home' && isChore(t))), rows = all.filter((t) => t.status === 'open' && (quiet || isDo(t))), later = rows.filter((t) => asleep(t, today))
   const here = byRank(rows.filter((t) => !later.includes(t)).sort((a, b) => (a.due ?? '9999').localeCompare(b.due ?? '9999') || a.minutes - b.minutes || a.createdAt - b.createdAt), (t) => t.rank, (t) => !!t.due), done = all.filter((t) => t.status === 'done').sort((a, b) => (b.completedAt ?? 0) - (a.completedAt ?? 0)).slice(0, 20), empty = !all.some((t) => t.status === 'open') && !shape.busy.includes(id)
   return (
     <section aria-label="To do" className="flex flex-col gap-2">

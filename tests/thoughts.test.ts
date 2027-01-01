@@ -7,7 +7,7 @@ import { roomLeft, blankDay, suggest } from '../src/core/day.ts'
 import { db, init, load } from '../src/core/db.ts'
 import { dumped, inboxOf, isTask, parted } from '../src/core/guess.ts'
 import { dropsOf } from '../src/core/jar.ts'
-import { looksLikeOne, programmes, unclear } from '../src/core/learn.ts'
+import { asCertificate, looksLikeOne, programmes, unclear } from '../src/core/learn.ts'
 import { areasOf, scores } from '../src/core/wheel.ts'
 
 const today = ymd(), add = async (title: string, more = {}) => (await act.capture(title, more))[0]!, split = async () => { const s = await load(); return { ...s, ...parted(s.tasks) } }
@@ -39,6 +39,7 @@ describe('a task that was a certificate all along', () => {
     const t = await big(); await act.startNow(t.id, Date.now() - 3_600_000); await act.complete(t.id); await act.reopen(t.id); await act.toCertificate(t.id); const file = await exportAll(), look = async () => { const s = await load(); return scores(s, areasOf(), '2000-01-01', today).by.get('career')!.filled.map((f) => f.key) }; const was = await look(); expect(was.every((k) => k === 'time')).toBe(true)
     await db.delete(); await db.open(); await init(); await importAll(file); expect(await look()).toEqual(was); const shell = (await load()).tasks[0]; if (shell) expect(shell).toMatchObject({ turned: true, status: 'dropped' })
   })
+  it('more subtasks than a course can hold go to its note', () => { const c = asCertificate({ title: 'Long', note: '', steps: Array.from({ length: 82 }, (_, n) => `Part ${n + 1}`) } as never, 'modules'); expect(c.courses[0]!.parts.length).toBe(80); expect(c.note).toBe('- Part 81\n- Part 82') })
   it('asks when subtasks could be either, and one without any is empty', async () => {
     const t = await add('Sewing Certificate'); await act.toCertificate(t.id); let s = await load(); expect(s.courses[0]).toMatchObject({ name: 'Sewing Certificate', parts: [], finished: false }); expect(s.courses[0]!.group).toBeUndefined()
     const u = await add('Bread bootcamp'); await act.plusSteps(u.id, 'Flour\nWater'); expect(unclear(await task(u.id))).toBe(true); await act.toCertificate(u.id, 'modules'); s = await load(); expect(s.courses.find((c) => c.name === 'Bread bootcamp')!.parts!.map((p) => p.name)).toEqual(['Flour', 'Water'])

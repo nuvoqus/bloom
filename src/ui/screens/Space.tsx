@@ -8,7 +8,7 @@ import { countOf } from '../../core/habits.ts'
 import { Counter, HabitSetup, PhoneAlarms } from './Habits.tsx'
 import * as act from '../../core/actions.ts'
 import { asSource, cite, inText, missing, STYLES, type Style } from '../../core/cite.ts'
-import { ymd } from '../../core/dates.ts'
+import { daysBetween, ymd } from '../../core/dates.ts'
 import { db } from '../../core/db.ts'
 import { dueText } from '../../core/day.ts'
 import { calls, countWords, lately, linked, over, pageOf, ticked, toMarkdown } from '../../core/items.ts'
@@ -21,6 +21,7 @@ import { run, useBloom } from '../ctx.tsx'
 import { handOver } from '../files.ts'
 import { Capture, Choice, Dialog, Field, Fold } from '../parts.tsx'
 import { Sticker } from '../stickers.tsx'
+import { Packing } from './Meals.tsx'
 import { shortDay } from './Study.tsx'
 import { TaskRow } from './Life.tsx'
 
@@ -30,11 +31,13 @@ export const nameOf = (i: Item) => i.title || i.body.slice(0, 60) || 'Untitled'
 /** A web address that is safe to open. Anything else stays plain text. */
 const web = (v: string) => { try { const u = new URL(/^[a-z]+:/i.test(v) ? v : `https://${v}`); return /^https?:$/.test(u.protocol) ? u.href : null } catch { return null } }
 
+const inDays = (d: string, today: string) => { const n = daysBetween(today, d); return n === 0 ? 'today' : n === 1 ? 'tomorrow' : `in ${n} days` }
 function side(i: Item, today: string, items: Item[]): string {
   if (i.kind === 'person') { const d = daysOf(i, items, today)[0]; return d?.next ? `${d.what}, ${d.next === today ? 'today' : shortDay(d.next)}` : '' }
   const k = kindById(i.kind)!, when = calls(i, today), w = k.date?.when
   if (when && w === 'expires') return when < today ? `Ran out ${shortDay(when)}` : `Until ${shortDay(when)}`
   if (when && w === 'by') return dueText(when, today)
+  if (when && w === 'day' && when >= today) return `${shortDay(when)}, ${inDays(when, today)}`
   return stateName(i) ?? (i.date ? shortDay(i.date) : i.fields.year ?? '')
 }
 export function SpaceRow({ i }: { i: Item }) {
@@ -48,7 +51,7 @@ export function SpaceRow({ i }: { i: Item }) {
 }
 
 /** Everything of one kind, with room to add more. Finished and resting things fold away. */
-export function Shelf({ k, page, open: lone }: { k: KindDef; page: string; open: boolean }) {
+export function Shelf({ k, page, open: lone, title = k.many, add: room = true }: { k: KindDef; page: string; open: boolean; title?: string; /** Off where the page already has its own way to add. */ add?: boolean }) {
   const { snap, today, open } = useBloom(), [text, set] = useState(''), [q, find] = useState(''), [most, more] = useState(12)
   const all = snap.items.filter((i) => i.kind === k.id && pageOf(i) === page), dated = k.date && k.date.when !== 'plain', soon = (i: Item) => (i.kind === 'person' ? daysOf(i, snap.items, today)[0]?.next : calls(i, today)) ?? '9999'
   const hits = all.filter((i) => { const s = `${i.title} ${i.fields.authors ?? ''} ${i.tags.join(' ')} ${stateName(i) ?? ''}`.toLowerCase(); return q.toLowerCase().split(/\s+/).every((w) => s.includes(w)) })
@@ -57,9 +60,9 @@ export function Shelf({ k, page, open: lone }: { k: KindDef; page: string; open:
   const add = async () => { const title = text.trim(); if (!title) return; let got: Item | null = null; if (await run(act.newItem(k.id, { title, ...(k.date?.when === 'plain' && k.id !== 'degree' && { date: today }) }, null, undefined, page).then((i) => { got = i })) && got) { set(''); open({ kind: 'item', id: (got as Item).id }) } }
   const list = (l: Item[]) => <ul className="divide-y divide-hair">{l.slice(0, most).map((i) => <SpaceRow key={i.id} i={i} />)}</ul>
   return (
-    <Fold title={`${k.many}${all.length ? ` (${all.length})` : ''}`} open={lone}>
+    <Fold title={`${title}${all.length ? ` (${all.length})` : ''}`} open={lone}>
       {!all.length && <p className="text-soft">{k.about}.</p>}
-      <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); void add() }}><input className="field" aria-label={`Add to ${k.many}`} placeholder={k.name} maxLength={500} value={text} onChange={(e) => set(e.target.value)} /><button className="btn btn-soft flex-none">Add</button></form>
+      {room && <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); void add() }}><input className="field" aria-label={`Add to ${k.many}`} placeholder={k.name} maxLength={500} value={text} onChange={(e) => set(e.target.value)} /><button className="btn btn-soft flex-none">Add</button></form>}
       {all.length > 8 && <input type="search" className="field" aria-label={`Find in ${k.many}`} placeholder="Find" value={q} onChange={(e) => { find(e.target.value); more(12) }} />}
       {now.length > 0 && list(now)}
       {now.length > most && <button className="btn-text self-start" onClick={() => more(most + 40)}>Show more</button>}
@@ -148,15 +151,17 @@ export function PartOfLife({ value, onPick, none = true }: { value: string; onPi
 }
 
 const lines = (t: string) => t.split('\n').map((x) => x.replace(/^\s*(?:[-*•]|\d+[.)])\s+/, '').trim()).filter(Boolean)
-function Extras({ i, body, fields }: { i: Item; body: string; fields: Record<string, string> }) {
-  const { snap, today, open } = useBloom(), on = ticked(snap, i.id, today), n = lately(snap, i.id, today), list = lines(i.kind === 'meal' ? fields.buy ?? '' : i.kind === 'trip' ? fields.pack ?? '' : body)
+function Extras({ i, body, fields, put }: { i: Item; body: string; fields: Record<string, string>; put: (p: Record<string, string>) => void }) {
+  const { snap, today, open } = useBloom(), on = ticked(snap, i.id, today), n = lately(snap, i.id, today), list = lines(i.kind === 'meal' ? fields.buy ?? '' : body)
   if (i.kind === 'habit' && countOf(i)) return <><Counter i={i} /><PhoneAlarms i={i} /></>
   if (i.kind === 'habit') return <div className="card flex items-center gap-3"><button aria-label="I did it today" aria-pressed={on} onClick={() => run(act.tick(i.id))} className={`grid h-14 w-14 flex-none place-items-center rounded-full ${on ? '' : 'border-2 border-dashed border-line'}`}>{on && <Sticker name="flower" size={54} className="pop" />}</button><p>{on ? 'Done today.' : 'Tap when you’ve done it.'}<span className="block text-[15px] text-soft">{n ? `${n} ${n === 1 ? 'time' : 'times'} in the last four weeks. A gap takes nothing away.` : 'Any day is a good day to start.'}</span></p></div>
   if (i.kind === 'dream') { const line = linked(i, snap.items).find((x) => x.kind === 'become'); return line ? <button className="btn btn-soft self-start" onClick={() => open({ kind: 'become', id: line.id })}>Open who I’m becoming</button> : <button className="btn btn-main self-start" onClick={() => open({ kind: 'becoming', from: i.id })}>Who would I be there?</button> }
   if (i.kind === 'reading') return <button className="btn btn-soft self-start" onClick={() => run(act.makeBook(i.id))}>It’s a book: log chapters</button>
   if (i.kind === 'become') return <button className="btn btn-soft self-start" onClick={() => open({ kind: 'become', id: i.id })}>See what shows it</button>
   if (i.kind === 'person') { const last = snap.ticks.filter((t) => t.itemId === i.id).map((t) => t.date).sort().at(-1); return <div className="flex flex-wrap items-center gap-3"><button className={`btn ${on ? 'btn-on' : 'btn-soft'}`} aria-pressed={on} onClick={() => run(act.tick(i.id))}>We were in touch today</button>{last && <span className="text-soft">Last: {last === today ? 'today' : shortDay(last)}</span>}</div> }
-  if ((i.kind === 'routine' || i.kind === 'meal' || i.kind === 'trip') && list.length) return <button className="btn btn-main self-start" onClick={() => run(act.linesToTasks(i.id, list))}>{i.kind === 'meal' ? 'Put the shopping on my list' : i.kind === 'trip' ? 'Put the packing on my list' : 'Put these steps on my list'}</button>
+  if (i.kind === 'trip') return <Packing fields={fields} put={put} />
+  if (i.kind === 'meal' && list.length) return <button className="btn btn-main self-start" onClick={() => run(act.addBuys(list))}>Put what it needs on the shopping list</button>
+  if (i.kind === 'routine' && list.length) return <button className="btn btn-main self-start" onClick={() => run(act.linesToTasks(i.id, list))}>Make these steps tasks</button>
   return null
 }
 
@@ -201,7 +206,7 @@ function Open({ i }: { i: Item }) {
       {k.states && <Choice label="Where it is" value={i.state} options={k.states.map(([value, label]) => ({ value, label }))} onPick={(state) => run(act.editItem(i.id, { state }))} />}
       {i.kind === 'paper' && <Passes i={i} fields={f.fields} set={(p) => set({ fields: { ...form.current.fields, ...p } })} flush={() => void flush()} />}
       {i.kind === 'person' && <AsEvent i={i} title={f.title} first={flush} then={(to) => { if (to !== i.id) open({ kind: 'item', id: to }); else { const title = readMoment(form.current.title)?.name; if (title) { form.current = { ...form.current, title }; setF(form.current) } } }} />}
-      <Extras i={i} body={f.body} fields={f.fields} />
+      <Extras i={i} body={f.body} fields={f.fields} put={(p) => { set({ fields: { ...form.current.fields, ...p } }); void flush() }} />
       {i.kind === 'person' && <PersonDays i={i} />}
       {k.date && i.kind !== 'person' && <Field label={k.date.label}><input type="date" className="field" value={i.date ?? ''} onChange={(e) => { if (!e.target.value || /^\d{4}/.test(e.target.value)) void run(act.editItem(i.id, { date: e.target.value || null })) }} /></Field>}
       {k.body && <Field label={k.body}><textarea className="field max-h-[60vh] [field-sizing:content]" rows={i.kind === 'chapter' || i.kind === 'entry' ? 8 : 4} maxLength={400_000} value={f.body} onChange={(e) => set({ body: e.target.value })} /></Field>}

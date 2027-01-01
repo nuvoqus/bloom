@@ -17,6 +17,7 @@ import { VoiceNotes } from '../Voice.tsx'
 import { Capture } from '../parts.tsx'
 import { isPage } from '../../core/modules.ts'
 import { dumped, inboxOf, isDo, isTask, kept } from '../../core/guess.ts'
+import { toBuy } from '../../core/meals.ts'
 import { over, pageOf } from '../../core/items.ts'
 import { Kept, KIND_NAMES, Sort } from './Sort.tsx'
 import { HabitGarden } from './Habits.tsx'
@@ -72,7 +73,7 @@ export function Life() {
   if (part === 'kept') return <Kept />
   if (part === 'habits') return <HabitGarden />
   if (part === 'reading' || part === 'new-book') return <Reading />
-  if (part === 'papers') return <Papers />
+  if (part === 'read-papers') return <Papers />
   if (part === 'jar' || part?.startsWith('jar-')) return <Jar part={part} />
   if (part === 'joys') return <Joys />
   if (part === 'year') return <Year />
@@ -81,8 +82,8 @@ export function Life() {
   if (part === 'manual') return <Manual />
   if (isPage(part)) return <SpacePage key={part} id={part} />
   const about = (m: ModuleDef) => {
-    const here = snap.tasks.filter((t) => t.status === 'open' && t.areaId === m.id && !t.assessmentId && isDo(t)), going = snap.items.filter((i) => i.kind === 'project' && pageOf(i) === m.id && !over(i)).length, due = m.id === 'study' ? snap.assessments.filter((a) => a.status === 'open' && a.due).sort((a, b) => a.due!.localeCompare(b.due!))[0] : undefined
-    return due ? dueText(due.due!, today) : here.length ? (here.length === 1 ? '1 task' : `${here.length} tasks`) : going ? (going === 1 ? '1 project' : `${going} projects`) : m.about
+    const shop = m.id === 'meals' ? toBuy(snap.items).length : 0, here = snap.tasks.filter((t) => t.status === 'open' && t.areaId === m.id && !t.assessmentId && isDo(t)), going = snap.items.filter((i) => i.kind === 'project' && pageOf(i) === m.id && !over(i)).length, due = m.id === 'study' ? snap.assessments.filter((a) => a.status === 'open' && a.due).sort((a, b) => a.due!.localeCompare(b.due!))[0] : undefined
+    return due ? dueText(due.due!, today) : shop ? `${shop} to buy` : here.length ? (here.length === 1 ? '1 task' : `${here.length} tasks`) : going ? (going === 1 ? '1 project' : `${going} projects`) : m.about
   }
   const tiles: Tile[] = [...shape.pages.filter((m) => m.id !== 'journal').map((m): Tile => ({ id: m.id, name: m.name, about: about(m), tint: m.tint, icon: icons[m.id] ?? 'star', go: () => open({ kind: 'page', id: m.id }) })), ...(habits ? [{ id: 'habits', name: 'Habits', about: habits === 1 ? '1 plant' : `${habits} plants`, tint: 'mint', icon: 'sprout' as const, go: () => go('life', 'habits') }] : []), ...(books.length ? [{ id: 'reading', name: 'Books', about: now ? `${now} on the go` : `${books.length} on your shelf`, tint: 'butter', icon: 'book' as const, go: () => go('life', 'reading') }] : [])]
   return (
@@ -95,7 +96,7 @@ export function Life() {
       <YearCard />
       <JarCard />
       <section aria-labelledby="more"><h2 id="more" className="text-xl">More for you</h2><ul className="card mt-2 divide-y divide-hair py-1">
-        <More icon="pencil" name="Journal" href="#life/journal" />{!books.length && <More icon="book" name="Books" side="Log chapters" href="#life/reading" />}<More icon="search" name="Research papers" href="#life/papers" />{!habits && <More icon="sprout" name="Habit garden" href="#life/habits" />}<More icon="wind" name="Brain dump" side={ideas ? String(ideas) : undefined} href="#life/thoughts" /><More icon="star" name="Little joys" href="#life/joys" /><More icon="heart" name="How I work best" href="#life/manual" />{loose > 0 && <More icon="box" name="Kept tasks" side={String(loose)} href="#life/kept" />}{shelf > 0 && <More icon="box" name="Archive" side={String(shelf)} href="#life/archive" />}</ul></section>
+        <More icon="pencil" name="Journal" href="#life/journal" />{!books.length && <More icon="book" name="Books" side="Log chapters" href="#life/reading" />}<More icon="search" name="Research papers" href="#life/read-papers" />{!habits && <More icon="sprout" name="Habit garden" href="#life/habits" />}<More icon="wind" name="Brain dump" side={ideas ? String(ideas) : undefined} href="#life/thoughts" /><More icon="star" name="Little joys" href="#life/joys" /><More icon="heart" name="How I work best" href="#life/manual" />{loose > 0 && <More icon="box" name="Kept tasks" side={String(loose)} href="#life/kept" />}{shelf > 0 && <More icon="box" name="Archive" side={String(shelf)} href="#life/archive" />}</ul></section>
       <button className="btn btn-soft" onClick={() => go('settings', 'spaces')}>Add a space</button>
       <VoiceNotes />
     </>
