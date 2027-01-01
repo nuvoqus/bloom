@@ -1,4 +1,5 @@
 'use client'
+import { smallest } from '../../core/steps.ts'
 import { useState } from 'react'
 import * as act from '../../core/actions.ts'
 import { leftOf, lightAt, suggest, TIMER_MAX } from '../../core/day.ts'
@@ -39,7 +40,7 @@ export function Now() {
       <Top title="Now" />
       <GearNote />
       <div className="text-center">
-        <p className="break-words text-soft">{t.step ? t.title : live ? 'Happening now' : 'Next up'}{steps.listed && ` · step ${steps.done + 1} of ${steps.of}`}</p><h2 className="mt-1 text-[28px] break-words">{t.step ?? t.title}</h2>
+        <p className="break-words text-soft">{t.step ? t.title : live ? 'Happening now' : 'Next up'}{steps.listed && ` · step ${steps.done + 1} of ${steps.of}`}</p><h2 className="mt-1 text-[28px] break-words">{t.step ?? t.title}</h2>{smallest(t, t.step) && <p className="mt-1 break-words">Start with: {smallest(t, t.step)}</p>}
         {!live && <div className="mt-1 flex flex-wrap justify-center"><button className="btn-text" onClick={smaller}>Make it smaller</button><button className="btn-text" onClick={() => open({ kind: 'pick', for: 'now' })}>Pick another</button></div>}
         {live && steps.listed && <button className="btn-text" onClick={() => run(act.didStep(t.id, t.step!))}>That step’s done</button>}
         {before && <p className="mx-auto mt-2 max-w-md rounded-2xl bg-rest px-3 py-2 text-left break-words"><span className="block text-[15px] text-soft">Where you left off</span>{before}</p>}

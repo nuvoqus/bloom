@@ -1,5 +1,5 @@
 import type { Assessment, Course, EventRow, Prefs, Session, Task } from './types.ts'
-import { doneSteps, putDone } from './steps.ts'
+import { doneSteps, putDone, readSubs, STEPS_MAX, DONE_MAX } from './steps.ts'
 import { validGoals } from './books.ts'
 import { validWheel } from './wheel.ts'
 import { validBlocksOfDay } from './blocks.ts'
@@ -37,7 +37,7 @@ function readTask(r: Raw, now: number): Task | null {
     status: r.status === 'done' || r.status === 'dropped' ? r.status : 'open', minutes: Math.min(TIMER_MAX, Math.max(1, num(r.minutes, 15))), due: isYmd(r.due) ? r.due : null, anchorDate: isYmd(r.anchorDate) ? r.anchorDate : null,
     anchoredAt: num(r.anchoredAt, now), createdAt: num(r.createdAt, now), updatedAt: Math.min(now, num(r.updatedAt, 1)), completedAt: typeof r.completedAt === 'number' ? r.completedAt : null,
     assessmentId: text(r.assessmentId, 120) || null, aim: isYmd(r.aim) ? r.aim : null, leftOff: text(r.leftOff, 500), leftAt: typeof r.leftAt === 'number' ? r.leftAt : null,
-    ...(r.kind === undefined ? {} : { kind: (['task', 'thought', 'idea', 'worry', 'note'] as const).find((k) => k === r.kind) ?? null }), ...(r.did === undefined ? {} : readDone(r)), ...(r.steps === undefined ? {} : { steps: texts(40, 200)(r.steps) as string[] }), ...(typeof r.usual === 'number' && Number.isFinite(r.usual) ? { usual: timerLength(r.usual) } : {}), ...(isObj(r.took) && num(r.took.min, 0) >= 1 ? { took: { min: Math.min(TOOK_MAX, Math.round(num(r.took.min, 0))), at: Math.min(now, num(r.took.at, 0)) } } : {}), ...(text(r.withWho, 60).trim() ? { withWho: text(r.withWho, 60).trim() } : {}),
+    ...(r.kind === undefined ? {} : { kind: (['task', 'thought', 'idea', 'worry', 'note'] as const).find((k) => k === r.kind) ?? null }), ...(r.did === undefined ? {} : readDone(r)), ...(r.subs === undefined ? {} : { subs: list(r.subs).slice(0, STEPS_MAX + DONE_MAX).flatMap((x) => { const of = text(x.of, 200).trim(), l = readSubs(x.list, (v) => text(v, 200).trim(), isYmd); return of && l.length ? [{ of, list: l }] : [] }) }), ...(r.steps === undefined ? {} : { steps: texts(40, 200)(r.steps) as string[] }), ...(typeof r.usual === 'number' && Number.isFinite(r.usual) ? { usual: timerLength(r.usual) } : {}), ...(isObj(r.took) && num(r.took.min, 0) >= 1 ? { took: { min: Math.min(TOOK_MAX, Math.round(num(r.took.min, 0))), at: Math.min(now, num(r.took.at, 0)) } } : {}), ...(text(r.withWho, 60).trim() ? { withWho: text(r.withWho, 60).trim() } : {}),
     itemId: text(r.itemId, 120) || null, repeat: (['day', 'week', 'fortnight', 'month', 'quarter', 'year'] as const).find((x) => x === r.repeat) ?? null, wakes: isYmd(r.wakes) && !(isYmd(r.due) && r.wakes > r.due) ? r.wakes : null, after: text(r.after, 120) || null, star: r.star === true, ...(r.sorted === true && { sorted: true }), ...(r.noHour === true && { noHour: true }), ...(r.role === 'dream' || r.role === 'deadline' || r.role === 'upkeep' ? { role: r.role } : {}),
   }
 }

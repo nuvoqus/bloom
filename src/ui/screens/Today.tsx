@@ -16,7 +16,7 @@ import { HabitTaps } from './Habits.tsx'
 import { Glance, Hero, Note, Spike, Targets } from './Dash.tsx'
 import { CloudPet } from '../Sky.tsx'
 import { Capture, Choice, Dialog, Fold, Switch } from '../parts.tsx'
-import { steppedOn } from '../../core/steps.ts'
+import { smallest, steppedOn } from '../../core/steps.ts'
 import { CardSteps } from './Steps.tsx'
 import { showedUp } from '../../core/honest.ts'
 import { dosesOn } from '../../core/health.ts'
@@ -220,7 +220,7 @@ function NextUp({ variant }: { variant: BlockVariant }) {
             <p className="flex items-baseline justify-between gap-2 text-[15px]"><b className="font-extrabold text-accent">{running ? (live.leftMs === null ? 'Happening now' : 'Paused') : spot <= spots ? `Anchor ${spot} of ${spots}` : 'If there’s time'}</b><span className="text-soft">{running ? (live.leftMs === null ? (live.open ? reading(live, now) : `until ${clock(live.endsAt)}`) : reading(live, now)) : `about ${minutes(t.minutes)}`}</span></p>
             <h2 id="next" className="mt-0.5"><button className="min-h-11 max-w-full rounded-lg text-left text-[23px] leading-tight break-words" onClick={() => open({ kind: 'task', id: t.id })}>{t.title}</button></h2>
             {t.due && <p className="text-[15px] text-soft">{dueText(t.due, today)}</p>}
-            {!running && (tiny!.step ? <p className="mt-1 break-words">{at2!.listed && did ? `Step ${did + 1} of ${at2!.of}` : did ? 'Next tiny step' : 'First tiny step'}: {tiny!.step}</p> : did > 0 && <p className="mt-1 text-soft">{did === 1 ? 'One tiny step done.' : `${did} tiny steps done.`}</p>)}
+            {!running && (tiny!.step ? <p className="mt-1 break-words">{at2!.listed && did ? `Step ${did + 1} of ${at2!.of}` : did ? 'Next tiny step' : 'First tiny step'}: {tiny!.step}{smallest(t, t.step) && <span className="block text-[15px] text-soft">Start with: {smallest(t, t.step)}</span>}</p> : did > 0 && <p className="mt-1 text-soft">{did === 1 ? 'One tiny step done.' : `${did} tiny steps done.`}</p>)}
             {!running && <CardSteps t={t} />}
             {running ? <div className="mt-3 flex gap-2.5"><button className="btn btn-go min-h-[52px] min-w-0 flex-1 px-2" onClick={() => go('now')}>Open the timer</button><button className="btn btn-soft min-h-[52px] min-w-0 flex-1 px-2" onClick={() => pauseOrGo(live)}>{live.leftMs !== null ? 'Carry on' : 'Pause'}</button></div> : <button className="btn btn-go mt-3 min-h-[52px] w-full" onClick={() => begin(t.id)}>{did ? 'Carry on' : 'Begin with the tiny step'}</button>}
             {!running && <div className="mt-0.5 flex flex-wrap items-center justify-between"><button className="btn-text px-1" onClick={() => void once(() => run(act.letWait(t.id)))}>Not today</button><button className="btn-text px-1" onClick={less}>Make it smaller</button></div>}

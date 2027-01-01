@@ -1,4 +1,5 @@
 'use client'
+import { smallest } from '../../core/steps.ts'
 import { useEffect, useRef, useState } from 'react'
 import * as act from '../../core/actions.ts'
 import { MEDICAL, progress, smaller, tinyStep } from '../../steps/tiny.ts'
@@ -33,7 +34,7 @@ export function Step() {
         <Windowsill className="h-[clamp(110px,26dvh,220px)]" />
         <div className="px-5 pt-4 pb-5">
           <p className="text-[15px] break-words text-soft">{t.title}{at!.listed && ` · step ${at!.done + 1} of ${at!.of}`}</p>
-          {step ? <h2 className="mt-1.5 text-[26px] break-words">{step}</h2> : <h2 className="mt-1.5 text-[22px]">{tiny!.why === 'medical' ? 'This one is yours to decide' : t.did?.length ? 'What’s the next tiny step?' : 'What would your hands do first?'}</h2>}
+          {step ? <><h2 className="mt-1.5 text-[26px] break-words">{step}</h2>{smallest(t, t.step) && <p className="mt-1 break-words">Start with: {smallest(t, t.step)}</p>}</> : <h2 className="mt-1.5 text-[22px]">{tiny!.why === 'medical' ? 'This one is yours to decide' : t.did?.length ? 'What’s the next tiny step?' : 'What would your hands do first?'}</h2>}
           {tiny!.why === 'medical' && <p className="mt-1">{MEDICAL}</p>}
         </div>
         {way && <p aria-hidden="true" className="absolute top-3 left-1/2 -translate-x-1/2 rounded-full bg-deep px-4 py-1 whitespace-nowrap text-on-deep">{way === 'right' ? 'I did it' : 'Not today'}</p>}
