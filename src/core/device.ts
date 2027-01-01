@@ -22,6 +22,8 @@ export interface Device {
   linkingCalendar?: { brand: 'google' | 'outlook'; verifier: string; state: string }
   /** The one line saying where Settings went has been read. */
   knowsSettings?: boolean
+  /** The last month whose closed jar has been shown. */
+  lidSeen?: string
   /** Kept only while Spotify's own page is open. */
   linking?: { clientId: string; verifier: string; state: string }
 }

@@ -13,6 +13,7 @@ import * as act from '../../core/actions.ts'
 import { fromYmd } from '../../core/dates.ts'
 import { clock, minutes, run, useBloom } from '../ctx.tsx'
 import { HabitTaps } from './Habits.tsx'
+import { FirstToday, JarAlone, JarChip, LidOn } from './Jar.tsx'
 import { Glance, Hero, Note, Spike, Targets } from './Dash.tsx'
 import { CloudPet } from '../Sky.tsx'
 import { Capture, Choice, Dialog, Fold, Switch } from '../parts.tsx'
@@ -54,6 +55,7 @@ export function Today() {
       {snap.prefs.glance !== false && !day.survival && <Glance />}
       {!day.survival && <DayShape />}
       <WaitingCard />
+      {!day.survival && <LidOn />}
       {(awayDays >= 3 || left > 0) && !day.survival && (
         <section className="flex items-center justify-between gap-3 rounded-[18px] bg-rest py-2 pr-2 pl-4" aria-label="Welcome back">
           <p>{awayDays >= 3 && <b>Good to see you. </b>}{left > 0 ? `${left === 1 ? 'One thing is' : `${left} things are`} left from before.` : 'Start anywhere.'}</p>
@@ -234,10 +236,10 @@ function NextUp({ variant }: { variant: BlockVariant }) {
         {fixed.length > 0 && <ul className="card mt-2.5 divide-y divide-hair py-1">{fixed.map((i) => <MustRow key={`${i.kind}${i.id}`} i={i} />)}</ul>}</>}
       {later.length > 0 && <Fold plain title={`If there’s time (${later.length})`}><ul className="card divide-y divide-hair py-1">{later.map((x) => <Row key={x.id} t={x} side={minutes(x.minutes)} />)}</ul></Fold>}
       {t && !day.survival && <button className="btn btn-soft mt-3 w-full" onClick={() => open({ kind: 'pick', for: 'today' })}>Add to today</button>}
-      {l.done.length + came.length + part.length + read.length > 0 && <div className="mt-4"><h3 className="text-lg">Done today</h3><div className="mt-1.5 flex items-end gap-3">{l.done.length > 0 && <Spike done={l.done} />}<ul className="flex min-w-0 flex-1 flex-wrap gap-2">{l.done.map((x, i) => <li key={x.id}><button className="flex min-h-11 max-w-full items-center gap-2 rounded-2xl bg-rest py-1 pr-3.5 pl-2 text-left" aria-label={`${x.title} is done`} onClick={() => open({ kind: 'task', id: x.id })}><Sticker name={prizes[i % 4]!} size={30} tilt={-6} className="pop" /><span className="min-w-0 break-words">{x.title}</span></button></li>)}
+      {l.done.length + came.length + part.length + read.length === 0 ? <JarAlone /> : <div className="mt-4"><div className="flex items-center justify-between gap-3"><h3 className="text-lg">Done today</h3><JarChip /></div><div className="mt-1.5 flex items-end gap-3">{l.done.length > 0 && <Spike done={l.done} />}<ul className="flex min-w-0 flex-1 flex-wrap gap-2">{l.done.map((x, i) => <li key={x.id}><button className="flex min-h-11 max-w-full items-center gap-2 rounded-2xl bg-rest py-1 pr-3.5 pl-2 text-left" aria-label={`${x.title} is done`} onClick={() => open({ kind: 'task', id: x.id })}><Sticker name={prizes[i % 4]!} size={30} tilt={-6} className="pop" /><span className="min-w-0 break-words">{x.title}</span></button></li>)}
         {part.map(({ task: x, steps }) => <li key={x.id}><button className="flex min-h-11 max-w-full items-center gap-2 rounded-2xl bg-rest py-1 pr-3.5 pl-2 text-left" aria-label={`${steps.join(', ')}, done, part of ${x.title}`} onClick={() => open({ kind: 'task', id: x.id })}><Sticker name="flower" size={30} tilt={-6} className="pop" /><span className="min-w-0 break-words">{steps.join(', ')}<span className="block text-[15px] text-soft">{x.title}</span></span></button></li>)}
         {read.map((r) => <li key={r.book.id}><button className="flex min-h-11 max-w-full items-center gap-2 rounded-2xl bg-rest py-1 pr-3.5 pl-2 text-left" aria-label={`${sayRead(r)}, done`} onClick={() => open({ kind: 'item', id: r.book.id })}><span aria-hidden="true" className="grid size-[30px] place-items-center text-[22px] leading-none">{r.book.kind === 'paper' ? '📄' : '📖'}</span><span className="min-w-0 break-words">{sayRead(r)}</span></button></li>)}
-        {came.map(({ task: x, how }) => <li key={x.id}><button className="flex min-h-11 max-w-full items-center gap-2 rounded-2xl bg-rest py-1 pr-3.5 pl-2 text-left" onClick={() => open({ kind: 'task', id: x.id })}><Sticker name="cloud" size={30} tilt={-6} /><span className="min-w-0 break-words">{how === 'part' ? 'Part of' : 'Showed up for'} {x.title}</span></button></li>)}</ul></div></div>}
+        {came.map(({ task: x, how }) => <li key={x.id}><button className="flex min-h-11 max-w-full items-center gap-2 rounded-2xl bg-rest py-1 pr-3.5 pl-2 text-left" onClick={() => open({ kind: 'task', id: x.id })}><Sticker name="cloud" size={30} tilt={-6} /><span className="min-w-0 break-words">{how === 'part' ? 'Part of' : 'Showed up for'} {x.title}</span></button></li>)}</ul></div><FirstToday /></div>}
     </section>
   )
 }
