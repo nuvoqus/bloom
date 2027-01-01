@@ -6,7 +6,7 @@ import { addDays, ymd } from './dates.ts'
 import { hintFor } from './guess.ts'
 import { doneOn, guess, onlyFace } from './habits.ts'
 import { realMinutes, tookMinutes } from './honest.ts'
-import { learntAll } from './learn.ts'
+import { learntAll, trackOf } from './learn.ts'
 import { linked, pageOf } from './items.ts'
 import { movesOf } from './steps.ts'
 import type { AreaSet, Item, Snapshot, Task } from './types.ts'
@@ -75,7 +75,7 @@ export function scores(s: Logs, areas: Area[], from: string, to: string): { by: 
   // A day of reading is one point, however many books, and only when the reading habit has not given that day its point already.
   const reader = s.items.filter(reads), home = (b?: Item) => (b?.fields.area ? areaOf(b, areas) : null) ?? (reader[0] && areaOf(reader[0], areas, s.items)) ?? areas.find((a) => a.id === 'growth') ?? null
   for (const [date, titles] of readingDays(s)) if (within(date) && !reader.some((h) => doneOn(h, s.ticks, date))) put(home(s.items.find((i) => (i.kind === 'book' || i.kind === 'paper') && i.title === titles[0])), { key: `read/${date}`, date, text: `Read ${titles.join(', ')}`, points: 1 })
-  for (const l of learntAll(s.courses ?? [])) if (within(l.date)) put(areas.find((a) => a.pages.includes('study')) ?? null, { key: l.key, date: l.date, text: l.text, points: 1 })
+  for (const l of learntAll(s.courses ?? [])) if (within(l.date)) put((trackOf(l.course) === 'career' && areas.find((a) => a.id === 'career')) || (areas.find((a) => a.pages.includes('study')) ?? null), { key: l.key, date: l.date, text: l.text, points: 1 })
   for (const i of s.items) if (i.kind === 'book' && i.state === 'done' && i.fields.ended && within(i.fields.ended)) put(home(i), { key: i.id, date: i.fields.ended, text: `Finished ${i.title}`, points: 1 })
   for (const i of s.items) if ((i.kind === 'goal' || i.kind === 'dream') && i.state === 'done') { const d = i.fields.reached ?? ymd(i.updatedAt); if (within(d)) put(areaOf(i, areas, s.items), { key: i.id, date: d, text: i.title, points: MILESTONE }) }
   return { loose, by: new Map(areas.map((a) => {

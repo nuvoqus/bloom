@@ -94,8 +94,12 @@ export interface FileRow { id: string; itemId: string; name: string; mime: strin
 /** A module of the degree. */
 /** One module of a course. `on` is the day it was done. */
 export interface CoursePart { id: string; name: string; hours?: number; on?: string }
+/** What a course is for: a certificate for work, or a degree with assignments and classes. */
+export type Track = 'career' | 'degree'
 export interface Course {
   id: string; name: string; term: string; credits: number | null; teacher: string; finished: boolean; createdAt: number; updatedAt: number
+  /** Missing = never said, so it is read from what the course holds. */
+  track?: Track
   parts?: CoursePart[]
   /** Used when the modules don't say. */
   hours?: number | null

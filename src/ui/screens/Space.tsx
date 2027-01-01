@@ -192,7 +192,7 @@ function Open({ i }: { i: Item }) {
   useEffect(() => { if (!dirty.current && i.body !== form.current.body) { form.current = { ...form.current, body: i.body }; setF(form.current) } }, [i.body])
   const tasks = snap.tasks.filter((t) => t.itemId === i.id && t.status !== 'dropped'), todo = tasks.filter((t) => t.status === 'open'), done = tasks.length - todo.length
   const field = (d: FieldDef) => <OneField key={d.id} f={d} value={f.fields[d.id] ?? ''} set={(v) => set({ fields: { ...form.current.fields, [d.id]: v } })} save={(v) => { set({ fields: { ...form.current.fields, [d.id]: v } }); void flush() }} />
-  const own = k.fields.filter((d) => !d.quiet), filled = own.filter((d) => f.fields[d.id] || d.type === 'choice'), folded = i.kind === 'paper' ? own : own.length > 4 ? own.filter((d) => !filled.includes(d)) : [], shown = own.filter((d) => !folded.includes(d))
+  const own = k.fields.filter((d) => !d.quiet), filled = own.filter((d) => f.fields[d.id] || d.type === 'choice'), folded = i.kind === 'paper' ? own : i.kind === 'degree' ? own.slice(2).filter((d) => !filled.includes(d)) : own.length > 4 ? own.filter((d) => !filled.includes(d)) : [], shown = own.filter((d) => !folded.includes(d))
   const [first] = useState({ folded, shown })
   const save = async () => { if (await flush()) await handOver(`${nameOf(i).replace(/[^\p{L}\p{N} -]/gu, '').slice(0, 60).trim() || 'note'}.md`, toMarkdown({ ...i, title: f.title, body: f.body, fields: f.fields }, snap.items), 'text/markdown') }
   return (

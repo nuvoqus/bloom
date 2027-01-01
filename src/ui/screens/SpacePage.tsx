@@ -1,6 +1,9 @@
 'use client'
-import { Courses } from './Learn.tsx'
+import { AcademicSpace } from './Academic.tsx'
+import { Certificates, TowardsCareer } from './Learn.tsx'
+import { setDevice } from '../../core/device.ts'
 import { PeopleDays } from './People.tsx'
+import { onTrack } from '../../core/learn.ts'
 import { byRank } from '../../core/order.ts'
 import { useState } from 'react'
 import * as act from '../../core/actions.ts'
@@ -10,7 +13,7 @@ import { isDo } from '../../core/guess.ts'
 import { calls, pageOf } from '../../core/items.ts'
 import { kindById, kindsOn, type KindDef } from '../../core/kinds.ts'
 import { Icon } from '../art.tsx'
-import { run, useBloom } from '../ctx.tsx'
+import { run, useBloom, useDevice } from '../ctx.tsx'
 import { Capture } from '../parts.tsx'
 import { TopBack } from '../Top.tsx'
 import { CardsFold } from './Cards.tsx'
@@ -22,7 +25,6 @@ import { Shelf, SpaceRow } from './Space.tsx'
 import { YearCard } from './Year.tsx'
 import { Board } from './Wheel.tsx'
 import { Vision } from './Vision.tsx'
-import { StudyBlock, StudySpace } from './Study.tsx'
 
 /** Kinds that move along are projects. These have a state too, but people look them up more than they work on them. */
 const LOOKED_UP = ['paper', 'claim', 'reading', 'portfolio']
@@ -39,6 +41,7 @@ function shelvesOf(page: string): { projects: KindDef[]; notes: KindDef[] } {
 export function SpacePage({ id }: { id: string }) {
   const { shape } = useBloom(), m = [...shape.pages, ...shape.waiting].find((x) => x.id === id)!, first: Part = id === 'body' || id === 'money' ? 'own' : 'next', [part, setPart] = useState<Part>(first)
   if (PLAIN.includes(id)) return <><TopBack title={m.name} to="life" label="My Life" />{id === 'dreams' && <><Board /><section aria-labelledby="wishes"><h2 id="wishes" className="mb-2 text-xl">Pictures and wishes</h2><Vision /></section></>}{id === 'people' && <PeopleDays />}{kindsOn(id).filter((k) => k.screen !== 'people').map((k, n) => <Shelf key={k.id} k={k} page={id} open={n === 0} />)}{(id !== 'journal' || shape.busy.includes(id)) && <Tasks id={id} name={m.name} quiet />}</>
+  if (id === 'study') return <LearningPage name={m.name} />
   const { projects, notes } = shelvesOf(id), tabs: [Part, string][] = [...(first === 'own' ? [['own', id === 'money' ? 'Money' : 'Check in'] as [Part, string]] : []), ['next', 'Next'], ...(first === 'own' ? [] : [['projects', 'Projects'] as [Part, string]]), ['notes', first === 'own' ? 'More' : 'Notes']]
   return (
     <>
@@ -48,21 +51,33 @@ export function SpacePage({ id }: { id: string }) {
       {id === 'goals' && part === 'next' && <YearCard />}
       {part === 'next' && id === 'research' && <a href="#life/papers" className="card flex min-h-14 items-center gap-3 py-2"><span className="text-accent"><Icon name="book" size={24} /></span><span className="min-w-0 flex-1 font-extrabold">Read a paper<span className="block text-[15px] font-normal text-soft">In three small passes</span></span><Icon name="next" size={20} /></a>}
       {part === 'next' && <Next id={id} name={m.name} />}
-      {part === 'projects' && <>{id === 'study' && <StudySpace />}{projects.map((k, n) => <Shelf key={k.id} k={k} page={id} open={n === 0 && id !== 'study'} />)}</>}
-      {part === 'notes' && <>{id === 'garden' && <a href="#life/reading" className="card flex min-h-14 items-center gap-3 py-2"><span className="text-accent"><Icon name="book" size={24} /></span><span className="min-w-0 flex-1 font-extrabold">Books<span className="block text-[15px] font-normal text-soft">Log the chapter you stop at</span></span><Icon name="next" size={20} /></a>}<Thoughts id={id} />{first === 'own' && projects.map((k) => <Shelf key={k.id} k={k} page={id} open={false} />)}{notes.map((k, n) => <Shelf key={k.id} k={k} page={id} open={n === 0} />)}{id === 'research' && <ResearchTools />}{id === 'study' && <CardsFold />}</>}
+      {part === 'projects' && <>{projects.map((k, n) => <Shelf key={k.id} k={k} page={id} open={n === 0} />)}</>}
+      {part === 'notes' && <>{id === 'garden' && <a href="#life/reading" className="card flex min-h-14 items-center gap-3 py-2"><span className="text-accent"><Icon name="book" size={24} /></span><span className="min-w-0 flex-1 font-extrabold">Books<span className="block text-[15px] font-normal text-soft">Log the chapter you stop at</span></span><Icon name="next" size={20} /></a>}<Thoughts id={id} />{first === 'own' && projects.map((k) => <Shelf key={k.id} k={k} page={id} open={false} />)}{notes.map((k, n) => <Shelf key={k.id} k={k} page={id} open={n === 0} />)}{id === 'research' && <ResearchTools />}</>}
     </>
   )
 }
 
+/** Learning has two sides that never mix: certificates for work, and a degree. Notes serve both. It opens where it was left. */
+function LearningPage({ name }: { name: string }) {
+  const { snap } = useBloom(), side = useDevice().learnSide ?? (snap.courses.length && !onTrack(snap.courses, 'career').length ? 'degree' : 'career'), sides = [['career', 'Certificates'], ['degree', 'Academic'], ['notes', 'Notes']] as const
+  return (
+    <>
+      <TopBack title={name} to="life" label="My Life" />
+      <div role="group" aria-label={`Parts of ${name}`} className="flex rounded-full bg-rest p-1">{sides.map(([p, label]) => <button key={p} aria-pressed={side === p} className={`min-h-11 flex-1 rounded-full px-1 text-[15px] ${side === p ? 'bg-card font-extrabold shadow-sm' : ''}`} onClick={() => setDevice({ learnSide: p })}>{label}</button>)}</div>
+      {side === 'career' ? <Certificates /> : side === 'degree' ? <AcademicSpace /> : <><Thoughts id="study" />{kindsOn('study').filter((k) => !k.screen && k.id !== 'degree').concat(kindById('note')!).map((k, n) => <Shelf key={k.id} k={k} page="study" open={n === 0} />)}<CardsFold /><Next id="study" name={name} tasks={false} /></>}
+      {side !== 'notes' && <Tasks id="study" name={name} />}
+    </>
+  )
+}
 /** What to do here, soonest first, and what was touched last. */
-function Next({ id, name }: { id: string; name: string }) {
+function Next({ id, name, tasks = true }: { id: string; name: string; tasks?: boolean }) {
   const { snap, today } = useBloom(), mine = snap.items.filter((i) => pageOf(i) === id && !kindById(i.kind)?.screen)
   const dated = mine.map((i) => ({ i, d: calls(i, today) })).filter((x) => x.d).sort((a, b) => a.d!.localeCompare(b.d!)).slice(0, 4).map((x) => x.i), last = mine.filter((i) => !dated.includes(i)).sort((a, b) => b.updatedAt - a.updatedAt).slice(0, 3)
   return (
     <>
-      {id === 'study' && <><Courses /><StudyBlock variant="single" plain /></>}
+      {id === 'work' && <TowardsCareer />}
       {dated.length > 0 && <section aria-label="Dates"><h2 className="text-xl">Dates ahead</h2><ul className="card mt-2 divide-y divide-hair py-1">{dated.map((i) => <SpaceRow key={i.id} i={i} />)}</ul></section>}
-      <Tasks id={id} name={name} />
+      {tasks && <Tasks id={id} name={name} />}
       {last.length > 0 && <section aria-label="Lately"><h2 className="text-xl">Lately</h2><ul className="card mt-2 divide-y divide-hair py-1">{last.map((i) => <SpaceRow key={i.id} i={i} />)}</ul></section>}
     </>
   )
