@@ -8,7 +8,7 @@ import { COUNT_MAX } from './habits.ts'
 import { TOOK_MAX } from './honest.ts'
 import { type DoneStep, doneSteps, keepSubs, leftSteps, LEVELS, putDone, putLeft, putSubs, STEPS_MAX, SUBS_MAX, subsOf, undone, within } from './steps.ts'
 import { validProud } from './jar.ts'
-import { keepOrder, validOrder } from './order.ts'
+import { keepOrder, moved, validOrder } from './order.ts'
 import { CHAPTERS_MAX, chaptersOf, COVER_MAX, type GENRES, validGoals } from './books.ts'
 import { validWheel } from './wheel.ts'
 import { validBlocksOfDay } from './blocks.ts'
@@ -305,6 +305,17 @@ export const addSub = (id: string, step: string, path: number[], text: string, n
 export const tickSub = (id: string, step: string, path: number[], at: number, text: string, date: string | null = ymd(), now = Date.now()) => change(date ? `Logged as done ${dayWords(asDone(date, now), ymd(now))}` : null, async (w) => onSubs(w, id, step, path, now, (l) => l.map((x, n) => { if (n !== at || x.text !== text) return x; const { on: _, ...rest } = x; return date ? { ...rest, on: asDone(date, now) } : rest })))
 export const writeSub = (id: string, step: string, path: number[], at: number, text: string, to: string, now = Date.now()) => vetted([to], () => change(tidy(to) ? null : 'Deleted', async (w) => onSubs(w, id, step, path, now, (l) => l.flatMap((x, n) => (n !== at || x.text !== text ? [x] : tidy(to) ? [{ ...x, text: tidy(to) }] : [])))))
 export const stepFirst = (id: string, at: number, text: string, now = Date.now()) => change(null, async (w) => onSteps(w, id, now, (left) => { if (left[at] === text) left.unshift(...left.splice(at, 1)) }))
+/** A subtask taken to another place among the ones still to do. What is under it goes along. */
+export const moveStep = (id: string, at: number, text: string, to: number, now = Date.now()) => change('Moved', async (w) => onSteps(w, id, now, (left) => { if (left[at] === text) left.splice(0, left.length, ...moved(left, at, to)) }))
+/** Today's tasks in the person's own order. The first is the next one, unless a clock is running. */
+export const orderToday = (ids: string[], now = Date.now()) => change('Moved', async (w) => {
+  const date = ymd(now), d = await day(date), p = await prefs(), on = p.nowTaskId ? await db.tasks.get(p.nowTaskId) : undefined; await w.put('days', { ...d, order: validOrder(ids, 200) })
+  if (p.nowTaskId && !(await live()) && (!on || on.status !== 'open' || on.anchorDate === date || d.plan.includes(on.id))) await w.put('prefs', { ...p, nowTaskId: null })
+})
+/** The tasks of a space in the person's own order, or back to the usual one. */
+export const orderTasks = (ids: string[], usual = false, now = Date.now()) => change(usual ? 'Back to the usual order' : 'Moved', async (w) => { for (const [n, id] of ids.entries()) { const t = await db.tasks.get(id); if (!t) continue; const { rank: _, ...rest } = t; await w.put('tasks', usual ? { ...rest, updatedAt: now } : { ...t, rank: n, updatedAt: now }) } })
+/** Waiting books or papers in the person's own order. */
+export const orderItems = (ids: string[], usual = false) => change(usual ? 'Back to the usual order' : 'Moved', async (w) => { for (const [n, id] of ids.entries()) { const i = await db.items.get(id); if (!i) continue; const { rank: _, ...fields } = i.fields; await w.put('items', { ...i, fields: usual ? fields : { ...fields, rank: String(n) } }) } })
 /** Which task Today and Now put first. */
 export const showFirst = (id: string) => change(null, async (w) => { await task(id); await w.put('prefs', { ...(await prefs()), nowTaskId: id }) })
 /** How long a task takes: one number, used on every screen. */

@@ -161,6 +161,7 @@
 /* Things that can be held and dragged. Holding must not select text or open the phone's own menu. */
 .movable [data-move] { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; touch-action: manipulation; position: relative }
 @media (prefers-reduced-motion: no-preference) { .movable[data-arranging] [data-move]:not([data-held]) { transition: transform .18s ease-out } }
+.movable li[data-held]:not(.note) { background: var(--card); border-radius: 18px }
 .movable [data-held] { z-index: 20; transition: none; box-shadow: 0 12px 28px rgb(60 30 70 / .28); cursor: grabbing }
 
 /* The jar: what is new drops in, and a shake shakes it. */

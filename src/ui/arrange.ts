@@ -41,7 +41,7 @@ export function useArrange(saved: string[], onMove: (ids: string[], id: string) 
     ref: (el: HTMLElement | null) => { box.current = el; if (!el) return; const still = (e: TouchEvent) => { if (drag.current && e.cancelable) e.preventDefault() }; el.addEventListener('touchmove', still, { passive: false }); return () => { el.removeEventListener('touchmove', still); box.current = null } },
     onPointerDown: (e: PointerEvent<HTMLElement>) => {
       ate.current = -1e6
-      const el = (e.target as HTMLElement).closest<HTMLElement>('[data-move]'); if (!el || !e.isPrimary || e.button !== 0 || (e.target as HTMLElement).closest('input, textarea, select')) return
+      const el = (e.target as HTMLElement).closest<HTMLElement>('[data-move]'); if (!el || !e.isPrimary || e.button !== 0 || (e.target as HTMLElement).closest('input, textarea, select, [data-still]')) return
       press.current?.stop(); const id = e.pointerId, mouse = e.pointerType === 'mouse', x = e.clientX, y = e.clientY; let last = { x, y }
       const wait = mouse ? 0 : window.setTimeout(() => lift(el, last.x, last.y), HOLD)
       const move = (m: globalThis.PointerEvent) => { if (m.pointerId !== id) return; last = { x: m.clientX, y: m.clientY }; const d = drag.current; if (d) { d.px = m.clientX; d.py = m.clientY; draw(d) } else if (Math.hypot(m.clientX - x, m.clientY - y) > SLOP) { if (mouse) { lift(el, x, y); if (drag.current) { drag.current.px = m.clientX; drag.current.py = m.clientY; draw(drag.current) } } else stop() } }

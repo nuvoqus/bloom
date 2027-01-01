@@ -5,6 +5,7 @@ import * as act from '../../core/actions.ts'
 import { remove, unarchive } from '../../core/actions.ts'
 import { inOrder } from '../../core/order.ts'
 import { useArrange } from '../arrange.ts'
+import { Arranger } from '../Arranger.tsx'
 import { dueText } from '../../core/day.ts'
 import type { ModuleDef } from '../../core/modules.ts'
 import type { Task } from '../../core/types.ts'
@@ -26,18 +27,19 @@ import { Greenhouse, Joys, Manual } from './Tools.tsx'
 import { Year, YearCard } from './Year.tsx'
 import { SpacePage } from './SpacePage.tsx'
 
-export function TaskRow({ t, side }: { t: Task; side?: string }) {
+export function TaskRow({ t, side, move }: { t: Task; side?: string; move?: string }) {
   const { open } = useBloom(), { done, of } = progress(t)
-  return <li><button className="flex min-h-12 w-full items-center justify-between gap-3 py-2 text-left" onClick={() => open({ kind: 'task', id: t.id })}><span className="min-w-0 break-words">{t.title}{of > 0 && <span className="block text-[15px] text-soft">{done} of {of} subtasks done</span>}</span><span className="flex-none text-[15px] text-soft">{side ?? minutes(t.minutes)}</span></button></li>
+  return <li data-move={move}><button className="flex min-h-12 w-full items-center justify-between gap-3 py-2 text-left" onClick={() => open({ kind: 'task', id: t.id })}><span className="min-w-0 break-words">{t.title}{of > 0 && <span className="block text-[15px] text-soft">{done} of {of} subtasks done</span>}</span><span className="flex-none text-[15px] text-soft">{side ?? minutes(t.minutes)}</span></button></li>
 }
-/** A list of tasks. Edit puts a Delete beside each one. */
-export function TaskList({ list, side, name }: { list: Task[]; side?: (t: Task) => string; name: string }) {
-  const { open } = useBloom(), [edit, setEdit] = useState(false)
+/** A list of tasks. Edit puts a Delete beside each one. With `order` they can be dragged into the person's own order. */
+export function TaskList({ list, side, name, order }: { list: Task[]; side?: (t: Task) => string; name: string; order?: boolean }) {
+  const { open } = useBloom(), [edit, setEdit] = useState(false), [moving, setMoving] = useState(false), a = useArrange(list.map((t) => t.id), (ids) => run(act.orderTasks(ids))), by = new Map(list.map((t) => [t.id, t])), can = order && list.length > 1
   if (!list.length) return null
+  if (can && moving) return <Arranger what="task" list={list.map((t) => ({ id: t.id, name: t.title }))} save={act.orderTasks} usual={list.some((t) => t.rank !== undefined) ? () => act.orderTasks(list.map((t) => t.id), true) : undefined} done={() => setMoving(false)} />
   return (
     <div className="mt-2">
-      <ul className="card divide-y divide-hair py-1">{list.map((t) => edit ? <li key={t.id} className="flex items-center justify-between gap-3 py-1"><button className="min-h-12 min-w-0 flex-1 text-left break-words" onClick={() => open({ kind: 'task', id: t.id })}>{t.title}</button><button className="btn btn-soft flex-none" aria-label={`Delete ${t.title}`} onClick={() => run(remove(t.id))}>Delete</button></li> : <TaskRow key={t.id} t={t} side={side?.(t)} />)}</ul>
-      <button className="btn-text -ml-2.5" aria-label={edit ? `Finish editing ${name}` : `Edit ${name}`} onClick={() => setEdit(!edit)}>{edit ? 'Finish editing' : 'Edit'}</button>
+      <ul {...(can && !edit ? a.bind : {})} className={`card divide-y divide-hair py-1 ${can && !edit ? 'movable' : ''}`}>{(can ? a.ids.flatMap((id) => by.get(id) ?? []) : list).map((t) => edit ? <li key={t.id} className="flex items-center justify-between gap-3 py-1"><button className="min-h-12 min-w-0 flex-1 text-left break-words" onClick={() => open({ kind: 'task', id: t.id })}>{t.title}</button><button className="btn btn-soft flex-none" aria-label={`Delete ${t.title}`} onClick={() => run(remove(t.id))}>Delete</button></li> : <TaskRow key={t.id} t={t} side={side?.(t)} move={can ? t.id : undefined} />)}</ul>
+      <div className="flex flex-wrap justify-between gap-x-3"><button className="btn-text -ml-2.5" aria-label={edit ? `Finish editing ${name}` : `Edit ${name}`} onClick={() => setEdit(!edit)}>{edit ? 'Finish editing' : 'Edit'}</button>{can && !edit && <button className="btn-text -mr-2.5" onClick={() => setMoving(true)}>Change the order</button>}</div>
     </div>
   )
 }

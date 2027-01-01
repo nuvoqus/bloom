@@ -63,6 +63,8 @@ export interface Task {
   wakes: string | null
   /** Waits for this other task. */
   after: string | null
+  /** Its place in the list of its space, when the person put that list in order. */
+  rank?: number
   /** The person marked it as mattering more. */
   star: boolean
   /** The person has said where it goes, so the Inbox leaves it alone. */
@@ -130,6 +132,8 @@ export interface Day {
   /** Tasks picked for this day the evening before, as cards to go through. dealt = the ones already answered. */
   plan: string[]
   dealt: string[]
+  /** The order the person put the day's tasks in. Ones it doesn't name come after. */
+  order?: string[]
 }
 
 export interface Session {

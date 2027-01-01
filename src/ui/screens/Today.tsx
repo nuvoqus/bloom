@@ -12,6 +12,8 @@ import { Top } from '../Top.tsx'
 import * as act from '../../core/actions.ts'
 import { fromYmd } from '../../core/dates.ts'
 import { clock, minutes, run, useBloom } from '../ctx.tsx'
+import { useArrange } from '../arrange.ts'
+import { Arranger } from '../Arranger.tsx'
 import { HabitTaps } from './Habits.tsx'
 import { FirstToday, JarAlone, JarChip, LidOn } from './Jar.tsx'
 import { Glance, Hero, Note, Spike, Targets } from './Dash.tsx'
@@ -208,6 +210,7 @@ function NextUp({ variant }: { variant: BlockVariant }) {
   const less = () => { if (!t) return; const s = smaller(t, tiny!.step); if (s) void run(act.editTask(t.id, { step: s })); else if (tiny!.why) begin(t.id); else say('That is as small as it gets.') }
   const listed = new Set([t, ...l.rest].map((x) => x?.id)), must = coming(snap, today).filter((i) => i.date <= today && !listed.has(i.id)), mustIds = new Set(must.map((i) => i.id))
   const rest = variant === 'single' ? [] : l.rest, later = [...(variant === 'single' ? l.rest : []), ...l.later].filter((x) => !mustIds.has(x.id)), notes = [...rest, ...must.flatMap((i) => (i.kind === 'due' ? [i.task] : []))], fixed = must.filter((i) => i.kind !== 'due'), spot = l.done.length + 1, spots = Math.min(capOf(day), l.done.length + l.all.length)
+  const a = useArrange(rest.map((x) => x.id), (ids) => run(act.orderToday([...(t ? [t.id] : []), ...ids, ...l.later.map((x) => x.id)]))), [moving, setMoving] = useState(false), inLine = [...(t && !running ? [t] : []), ...l.rest, ...l.later], own = new Map(rest.map((x) => [x.id, x])), sorted = [...a.ids.flatMap((id) => own.get(id) ?? []), ...notes.filter((x) => !own.has(x.id))]
   return (
     <section aria-labelledby="next">
       {!t ? (
@@ -231,10 +234,12 @@ function NextUp({ variant }: { variant: BlockVariant }) {
         </div>
       )}
       {t && variant !== 'single' && !day.survival && snap.prefs.targets !== false && <Targets />}
-      {rest.length + must.length > 0 && <><h3 className="mt-5 text-lg">{t ? 'Also today' : 'Can’t be missed today'}</h3>
-        {notes.length > 0 && <ul className="mt-2 grid grid-cols-2 gap-3 sm:grid-cols-3">{notes.map((x, n) => <Note key={x.id} t={x} n={n} side={variant === 'clock' && times.has(x.id) ? times.get(x.id)! : x.due && x.due <= today ? dueText(x.due, today) : minutes(x.minutes)} />)}</ul>}
+      {t && moving && inLine.length > 1 && <section aria-label="Order of today"><h3 className="mt-5 text-lg">Today, in your order</h3><Arranger what="task" list={inLine.map((x) => ({ id: x.id, name: x.title }))} save={(ids) => act.orderToday([...(running ? [t.id] : []), ...ids])} done={() => setMoving(false)} /></section>}
+      {!(moving && inLine.length > 1) && <>{rest.length + must.length > 0 && <><h3 className="mt-5 text-lg">{t ? 'Also today' : 'Can’t be missed today'}</h3>
+        {notes.length > 0 && <ul {...a.bind} className="movable mt-2 grid grid-cols-2 gap-3 sm:grid-cols-3">{sorted.map((x, n) => <Note key={x.id} move={own.has(x.id) ? x.id : undefined} t={x} n={n} side={variant === 'clock' && times.has(x.id) ? times.get(x.id)! : x.due && x.due <= today ? dueText(x.due, today) : minutes(x.minutes)} />)}</ul>}
         {fixed.length > 0 && <ul className="card mt-2.5 divide-y divide-hair py-1">{fixed.map((i) => <MustRow key={`${i.kind}${i.id}`} i={i} />)}</ul>}</>}
-      {later.length > 0 && <Fold plain title={`If there’s time (${later.length})`}><ul className="card divide-y divide-hair py-1">{later.map((x) => <Row key={x.id} t={x} side={minutes(x.minutes)} />)}</ul></Fold>}
+      {later.length > 0 && <Fold plain title={`If there’s time (${later.length})`}><ul className="card divide-y divide-hair py-1">{later.map((x) => <Row key={x.id} t={x} side={minutes(x.minutes)} />)}</ul></Fold>}</>}
+      {t && !moving && !day.survival && inLine.length > 1 && <button className="btn-text -ml-2.5" onClick={() => setMoving(true)}>Change the order</button>}
       {t && !day.survival && <button className="btn btn-soft mt-3 w-full" onClick={() => open({ kind: 'pick', for: 'today' })}>Add to today</button>}
       {l.done.length + came.length + part.length + read.length === 0 ? <JarAlone /> : <div className="mt-4"><div className="flex items-center justify-between gap-3"><h3 className="text-lg">Done today</h3><JarChip /></div><div className="mt-1.5 flex items-end gap-3">{l.done.length > 0 && <Spike done={l.done} />}<ul className="flex min-w-0 flex-1 flex-wrap gap-2">{l.done.map((x, i) => <li key={x.id}><button className="flex min-h-11 max-w-full items-center gap-2 rounded-2xl bg-rest py-1 pr-3.5 pl-2 text-left" aria-label={`${x.title} is done`} onClick={() => open({ kind: 'task', id: x.id })}><Sticker name={prizes[i % 4]!} size={30} tilt={-6} className="pop" /><span className="min-w-0 break-words">{x.title}</span></button></li>)}
         {part.map(({ task: x, steps }) => <li key={x.id}><button className="flex min-h-11 max-w-full items-center gap-2 rounded-2xl bg-rest py-1 pr-3.5 pl-2 text-left" aria-label={`${steps.join(', ')}, done, part of ${x.title}`} onClick={() => open({ kind: 'task', id: x.id })}><Sticker name="flower" size={30} tilt={-6} className="pop" /><span className="min-w-0 break-words">{steps.join(', ')}<span className="block text-[15px] text-soft">{x.title}</span></span></button></li>)}
