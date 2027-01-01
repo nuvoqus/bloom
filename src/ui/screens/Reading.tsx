@@ -1,8 +1,9 @@
 'use client'
 import { useEffect, useRef, useState } from 'react'
 import * as act from '../../core/actions.ts'
-import { booksOf, type BookYear, CHAPTERS_MAX, chaptersOf, COVER_MAX, coverOf, factsOf, filled, FORMS, genreOf, GENRES, logOf, monthsFrom, onShelf, planned, planOf, readOn, starsOf, yearOf } from '../../core/books.ts'
+import { booksOf, type BookYear, CHAPTERS_MAX, chaptersOf, COVER_MAX, coverOf, factsOf, filled, FORMS, genreOf, GENRES, goalOf, goalsFrom, logOf, monthsFrom, onShelf, planned, planOf, readOn, starsOf, typeGoal, yearOf } from '../../core/books.ts'
 import { dayWords, fromYmd } from '../../core/dates.ts'
+import { papersNow, passOf } from '../../core/papers.ts'
 import type { Item } from '../../core/types.ts'
 import { Icon } from '../art.tsx'
 import { run, useBloom } from '../ctx.tsx'
@@ -30,8 +31,8 @@ export function Cover({ i, className }: { i: Item; className: string }) {
   return src ? <img src={src} alt="" className={`flex-none rounded-[10px] object-cover shadow-sm ${className}`} /> : <span aria-hidden="true" className={`grid flex-none place-items-center rounded-[10px] text-2xl ${className}`} style={{ background: `var(--${tintOf(i)})` }}>📖</span>
 }
 /** A cover, or one made from the title, that fills with colour from the bottom up. */
-function Rising({ i, className, words = true }: { i: Item; className: string; words?: boolean }) {
-  const { snap } = useBloom(), src = coverOf(i), up = filled(i, snap.ticks), face = src ? <img src={src} alt="" className="size-full object-cover" /> : <span className="flex size-full flex-col justify-between overflow-hidden p-2 text-left text-[15px] leading-tight font-extrabold text-[#3d2344]" style={{ background: `linear-gradient(160deg, ${PAPER[TINTS.indexOf(tintOf(i))]})` }}><span className="line-clamp-3 break-words hyphens-auto">{words ? i.title : ''}</span><span className="text-2xl leading-none">📖</span></span>
+export function Rising({ i, className, words = true }: { i: Item; className: string; words?: boolean }) {
+  const { snap } = useBloom(), src = coverOf(i), up = filled(i, snap.ticks), face = src ? <img src={src} alt="" className="size-full object-cover" /> : <span className="flex size-full flex-col justify-between overflow-hidden p-2 text-left text-[15px] leading-tight font-extrabold text-[#3d2344]" style={{ background: `linear-gradient(160deg, ${PAPER[TINTS.indexOf(tintOf(i))]})` }}><span className="line-clamp-3 break-words hyphens-auto">{words ? i.title : ''}</span><span className="text-2xl leading-none">{i.kind === 'paper' ? '📄' : '📖'}</span></span>
   return <span aria-hidden="true" data-up={Math.round(up * 100)} className={`relative block flex-none overflow-hidden rounded-[8px] bg-card ${up === 1 ? 'shadow-md' : 'outline-1 -outline-offset-1 outline-line/50'} ${className}`} style={{ '--up': `${up * 100}%` } as React.CSSProperties}><span className="absolute inset-0 opacity-30 saturate-50">{face}</span><span className="rising absolute inset-0">{face}</span>{up > 0 && up < 1 && <span className="level absolute inset-x-0 h-[3px] bg-white/90" />}</span>
 }
 const PAPER = ['#d9c3f0, #b79be0', '#bfe0b6, #93c487', '#fbe0a6, #f3c56c', '#fbc4d6, #f09ab8', '#bcd5f5, #8fb5e8', '#fdd3b0, #f5ae7c']
@@ -45,7 +46,7 @@ const Decor = ({ n }: { n: number }) => n % 3 === 0
 function Plank({ list, n, last, add }: { list: Item[]; n: number; /** The end of this month’s books: there may be room for something nice. */ last: boolean; add?: () => void }) {
   const { snap, open } = useBloom(), room = 4 - list.length - (add ? 1 : 0)
   return (
-    <li><ul className="grid grid-cols-4 items-end px-1">{list.map((i) => { const f = factsOf(i, snap.ticks), mark = i.state === 'done' ? (f.span ? days(f.span) : 'Done') : f.at ? (f.of ? `${f.at} of ${f.of}` : `Ch. ${f.at}`) : i.state === 'want' ? 'Planned' : 'New', say = i.state === 'done' ? `finished${f.span ? ` in ${days(f.span)}` : ''}` : f.at ? `chapter ${f.at}${f.of ? ` of ${f.of}` : ''}` : i.state === 'want' ? 'planned' : 'not started'
+    <li><ul className="grid grid-cols-4 items-end px-1">{list.map((i) => { const f = factsOf(i, snap.ticks), pass = passOf(snap.ticks, i.id), mark = i.kind === 'paper' ? (pass ? `${pass} of 3` : 'New') : i.state === 'done' ? (f.span ? days(f.span) : 'Done') : f.at ? (f.of ? `${f.at} of ${f.of}` : `Ch. ${f.at}`) : i.state === 'want' ? 'Planned' : 'New', say = i.kind === 'paper' ? `paper, ${pass} of 3 passes` : i.state === 'done' ? `finished${f.span ? ` in ${days(f.span)}` : ''}` : f.at ? `chapter ${f.at}${f.of ? ` of ${f.of}` : ''}` : i.state === 'want' ? 'planned' : 'not started'
       return <li key={i.id} className="min-w-0"><button className="flex w-full flex-col items-center" aria-label={`${i.title}, ${say}${i.fields.form ? `, ${i.fields.form}` : ''}`} onClick={() => open({ kind: 'item', id: i.id })}>{i.fields.form && i.fields.form !== 'Paper' && <span className="mb-1 rounded-full bg-card px-2 text-[15px] leading-snug">{i.fields.form}</span>}<Rising i={i} className="aspect-[2/3] w-[90%] max-w-28" /><span className="plank grid h-8 w-full place-items-center text-[15px] leading-none font-bold whitespace-nowrap">{mark}</span></button></li> })}
       {add && <li className="min-w-0"><button className="flex w-full flex-col items-center" aria-label="Add a book" onClick={add}><span aria-hidden="true" className="grid aspect-[2/3] w-[90%] max-w-28 place-items-center rounded-[8px] border-2 border-dashed border-line text-3xl">+</span><span className="plank grid h-8 w-full place-items-center text-[15px] leading-none font-bold">Add</span></button></li>}
       {room > 0 && <li className="flex flex-col items-end" style={{ gridColumn: `span ${room}` }}><span className="flex w-full justify-end gap-3 pr-1">{last && <Decor n={n} />}{last && room > 1 && <Decor n={n + 1} />}</span><span aria-hidden="true" className="plank h-8 w-full" /></li>}</ul>
@@ -56,15 +57,15 @@ function Shelves({ list, n = 0, add }: { list: Item[]; n?: number; add?: () => v
   const rows = Array.from({ length: Math.max(1, Math.ceil((list.length + (add ? 1 : 0)) / 4)) }, (_, r) => list.slice(r * 4, r * 4 + 4))
   return <ul className="mt-2 flex flex-col gap-3">{rows.map((l, r) => <Plank key={r} list={l} n={n + r} last={r === rows.length - 1} add={r === rows.length - 1 ? add : undefined} />)}</ul>
 }
-const monthName = (m: string, here: string) => `${MONTHS[Number(m.slice(5, 7)) - 1]}${m.slice(0, 4) === here ? '' : ` ${m.slice(0, 4)}`}`
+export const monthName = (m: string, here: string) => `${MONTHS[Number(m.slice(5, 7)) - 1]}${m.slice(0, 4) === here ? '' : ` ${m.slice(0, 4)}`}`
 /** On Today: this month’s books. Tapping one logs a chapter, and its colour rises. */
 export function MonthShelf() {
-  const { snap, today, go } = useBloom(), month = today.slice(0, 7), here = onShelf(snap.items, month, true), hoped = planned(snap.items, today).get(month) ?? [], some = hoped.slice(0, Math.max(0, 7 - here.length)), more = hoped.length - some.length
+  const { snap, today, go } = useBloom(), month = today.slice(0, 7), here = [...onShelf(snap.items, month, true), ...papersNow(snap.items)], hoped = planned(snap.items, today).get(month) ?? [], some = hoped.slice(0, Math.max(0, 7 - here.length)), more = hoped.length - some.length
   return <section aria-labelledby="month-shelf"><div className="flex items-center justify-between gap-2"><h2 id="month-shelf" className="text-xl">{monthName(month, today.slice(0, 4))} bookshelf</h2><button className="btn-text -mr-2.5" onClick={() => go('life', 'reading')}>All books</button></div><Shelves list={[...here, ...some]} n={Number(month.slice(5)) - 1} add={() => go('life', 'new-book')} />{more > 0 && <button className="btn-text -ml-2.5" onClick={() => go('life', 'reading')}>{more} more planned</button>}</section>
 }
 const PickGenre = ({ value, onPick }: { value: string; onPick: (v: string) => void }) => <Choice label="What kind of book?" value={value} options={GENRES.map((x) => ({ value: x as string, label: x }))} onPick={(v) => onPick(v === value ? '' : v)} />
 /** A month to read it in, or any time. */
-function PickMonth({ value, onPick }: { value: string; onPick: (m: string) => void }) {
+export function PickMonth({ value, onPick }: { value: string; onPick: (m: string) => void }) {
   const { today } = useBloom(), list = monthsFrom(today), here = today.slice(0, 4)
   return <Field label="Which month would you like to read it?"><select className="field" value={value} onChange={(e) => onPick(e.target.value)}><option value="">Any time</option>{(value && !list.includes(value) ? [...list, value] : list).map((m) => <option key={m} value={m}>{monthName(m, here)}</option>)}</select></Field>
 }
@@ -134,11 +135,14 @@ function NewBook({ onDone }: { onDone: () => void }) {
   )
 }
 
+/** Books and papers are read differently, and found in the same place. */
+export const BooksOrPapers = ({ at }: { at: 'reading' | 'papers' }) => <nav aria-label="What you read" className="flex rounded-full bg-rest p-1">{([['reading', 'Books'], ['papers', 'Research papers']] as const).map(([id, name]) => <a key={id} href={`#life/${id}`} aria-current={at === id ? 'page' : undefined} className={`flex min-h-11 flex-1 items-center justify-center rounded-full px-2 text-center leading-tight ${at === id ? 'bg-card font-extrabold shadow-sm' : ''}`}>{name}</a>)}</nav>
 export function Reading() {
   const { snap, today, open, go, part } = useBloom(), now = booksOf(snap.items, 'now').sort((a, b) => a.createdAt - b.createdAt), next = booksOf(snap.items, 'want').sort((a, b) => a.createdAt - b.createdAt), done = booksOf(snap.items, 'done').sort((a, b) => (b.fields.ended ?? '').localeCompare(a.fields.ended ?? '')), rest = booksOf(snap.items, 'rest'), here = today.slice(0, 4), months = [...new Set(done.flatMap((i) => i.fields.ended?.slice(0, 7) ?? []))], undated = done.filter((i) => !i.fields.ended), ahead = planned(snap.items, today), this7 = today.slice(0, 7), soon = [...(ahead.get(this7) ?? []), ...next.filter((i) => !planOf(i, today))], later = [...ahead].filter(([m]) => m !== this7), none = !now.length && !next.length && !done.length && !rest.length, [adding, setAdding] = useState(part === 'new-book'), [all, setAll] = useState(false)
   return (
     <>
       <TopBack title="Books" to="life" label="My Life" />
+      <BooksOrPapers at="reading" />
       {none && !adding && <p className="text-center">Add what you’re reading, then log the chapter you stop at. Bloom works out how many days a book takes you.</p>}
       {now.length > 0 && <section aria-labelledby="now-reading"><h2 id="now-reading" className="text-xl">Reading now</h2><ul className="mt-2 flex flex-col gap-3">{now.map((i) => <NowCard key={i.id} i={i} />)}</ul></section>}
       {adding ? <NewBook onDone={() => { setAdding(false); if (part === 'new-book') go('life', 'reading') }} /> : <button className={`btn ${now.length ? 'btn-soft' : 'btn-main'}`} onClick={() => setAdding(true)}>Add a book</button>}
@@ -154,9 +158,9 @@ export function Reading() {
 }
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
 type GoalKey = 'all' | (typeof GENRES)[number]
-const GOALS: [GoalKey, string][] = [['all', 'All books'], ['Fiction', 'Fiction'], ['Non-fiction', 'Non-fiction']]
+const GOALS: [GoalKey, string][] = [['Fiction', 'Fiction'], ['Non-fiction', 'Non-fiction'], ['all', 'All books']]
 function InYear() {
-  const { snap, today } = useBloom(), here = today.slice(0, 4), years = [...new Set([here, ...booksOf(snap.items, 'done').flatMap((i) => i.fields.ended?.slice(0, 4) ?? [])])].sort(), [year, setYear] = useState(here), at = years.indexOf(year), y = yearOf(snap, year), goal = snap.prefs.books?.[year] ?? null, [edit, setEdit] = useState<Record<GoalKey, string> | null>(null), n = y.list.length, goalFor = (k: GoalKey) => snap.prefs.books?.[k === 'all' ? year : `${year}/${k}`] ?? null, any = GOALS.some(([k]) => goalFor(k))
+  const { snap, today } = useBloom(), here = today.slice(0, 4), years = [...new Set([here, ...booksOf(snap.items, 'done').flatMap((i) => i.fields.ended?.slice(0, 4) ?? [])])].sort(), [year, setYear] = useState(here), at = years.indexOf(year), y = yearOf(snap, year), goal = goalOf(snap.prefs.books, year), [edit, setEdit] = useState<Record<GoalKey, string> | null>(null), n = y.list.length, goalFor = (k: GoalKey) => (k === 'all' ? goal : snap.prefs.books?.[`${year}/${k}`] ?? null), any = GOALS.some(([k]) => goalFor(k))
   return (
     <section aria-labelledby="in-year" className="card flex flex-col gap-3.5">
       <div className="flex items-center justify-between gap-2"><h2 id="in-year" className="text-xl">My {year} in books</h2>{years.length > 1 && <div className="flex flex-none"><button className="btn-text min-w-11 text-xl" aria-label="The year before" disabled={at <= 0} onClick={() => setYear(years[at - 1]!)}>‹</button><button className="btn-text min-w-11 text-xl" aria-label="The year after" disabled={at >= years.length - 1} onClick={() => setYear(years[at + 1]!)}>›</button></div>}</div>
@@ -167,7 +171,7 @@ function InYear() {
       {y.span !== null && <p>A book takes you <b className="font-extrabold">{days(near(y.span))}</b> from start to finish, on average.</p>}
       {y.days !== null && y.chapters !== null && <p>About <b className="font-extrabold">{days(Math.max(1, near(y.days)))} of reading</b> for a book of {chaps(near(y.chapters))}.</p>}
       <More y={y} />
-      {edit ? <form aria-label={`Goals for ${year}`} className="flex flex-col gap-3" onSubmit={(e) => { e.preventDefault(); void run(act.setBookGoals(year, Object.fromEntries(GOALS.map(([k]) => [k, Number(edit[k]) || null])))).then((ok) => { if (ok) setEdit(null) }) }}><p>How many would you like to read in {year}? Fill in any, or none.</p><div className="grid grid-cols-3 items-end gap-2.5">{GOALS.map(([k, label], x) => <Field key={k} label={label}><input className="field" autoFocus={!x} inputMode="numeric" maxLength={3} value={edit[k]} onChange={(e) => setEdit({ ...edit, [k]: e.target.value.replace(/\D/g, '') })} /></Field>)}</div><div className="flex gap-2"><button className="btn btn-main">Save</button><button type="button" className="btn-text" onClick={() => setEdit(null)}>Never mind</button></div></form>
+      {edit ? <form aria-label={`Goals for ${year}`} className="flex flex-col gap-3" onSubmit={(e) => { e.preventDefault(); void run(act.setBookGoals(year, goalsFrom(edit))).then((ok) => { if (ok) setEdit(null) }) }}><p>How many would you like to read in {year}? Fill in any, or none. Fiction and non-fiction add up by themselves.</p><div className="grid grid-cols-3 items-end gap-2.5">{GOALS.map(([k, label], x) => <Field key={k} label={label}><input className="field" autoFocus={!x} inputMode="numeric" maxLength={3} value={edit[k]} onChange={(e) => setEdit(typeGoal(edit, k, e.target.value))} /></Field>)}</div><div className="flex gap-2"><button className="btn btn-main">Save</button><button type="button" className="btn-text" onClick={() => setEdit(null)}>Never mind</button></div></form>
         : year === here && <button className="btn-text -my-1.5 -ml-2.5 self-start" onClick={() => setEdit(Object.fromEntries(GOALS.map(([k]) => [k, String(goalFor(k) ?? '')])) as Record<GoalKey, string>)}>{any ? 'Change the goals' : 'Set a goal, if you like'}</button>}
     </section>
   )

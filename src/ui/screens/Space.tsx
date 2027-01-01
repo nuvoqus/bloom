@@ -1,4 +1,5 @@
 'use client'
+import { Passes } from './Papers.tsx'
 import { BookSheet } from './Reading.tsx'
 import { areaOf, areasOf } from '../../core/wheel.ts'
 import { isImage } from '../../core/become.ts'
@@ -193,6 +194,7 @@ function Open({ i }: { i: Item }) {
     <Dialog title={k.one} onClose={() => void flush().then((ok) => ok && open(null))}>
       <Field label={k.name}><textarea rows={1} className="field [field-sizing:content] resize-none" maxLength={500} value={f.title} onChange={(e) => set({ title: e.target.value.replace(/\n/g, ' ') })} /></Field>
       {k.states && <Choice label="Where it is" value={i.state} options={k.states.map(([value, label]) => ({ value, label }))} onPick={(state) => run(act.editItem(i.id, { state }))} />}
+      {i.kind === 'paper' && <Passes i={i} fields={f.fields} set={(p) => set({ fields: { ...form.current.fields, ...p } })} flush={() => void flush()} />}
       <Extras i={i} body={f.body} fields={f.fields} />
       {k.date && <Field label={k.date.label}><input type="date" className="field" value={i.date ?? ''} onChange={(e) => { if (!e.target.value || /^\d{4}/.test(e.target.value)) void run(act.editItem(i.id, { date: e.target.value || null })) }} /></Field>}
       {k.body && <Field label={k.body}><textarea className="field max-h-[60vh] [field-sizing:content]" rows={i.kind === 'chapter' || i.kind === 'entry' ? 8 : 4} maxLength={400_000} value={f.body} onChange={(e) => set({ body: e.target.value })} /></Field>}

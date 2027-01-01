@@ -157,3 +157,8 @@
 @keyframes ear { 0%, 86%, 100% { transform: none; } 90% { transform: rotate(-9deg); } 94% { transform: rotate(4deg); } } @keyframes blink { 0%, 94%, 100% { transform: none; } 97% { transform: scaleY(.1); } } @keyframes hop { 40% { transform: translateY(-20px); } }
 @media (prefers-reduced-motion: reduce) { .hearts { display: none; } *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; } }
 @keyframes flow { to { stroke-dashoffset: -40; } }
+
+/* Things that can be held and dragged. Holding must not select text or open the phone's own menu. */
+.movable [data-move] { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; touch-action: manipulation; position: relative }
+@media (prefers-reduced-motion: no-preference) { .movable[data-arranging] [data-move]:not([data-held]) { transition: transform .18s ease-out } }
+.movable [data-held] { z-index: 20; transition: none; box-shadow: 0 12px 28px rgb(60 30 70 / .28); cursor: grabbing }

@@ -1,7 +1,7 @@
 import { beforeEach, expect, it } from 'vitest'
 import * as act from '../src/core/actions.ts'
 import { exportAll, importAll } from '../src/core/backup.ts'
-import { coverOf, factsOf, filled, habitDone, monthsFrom, onShelf, planned, planOf, readOn, tickedByBook, validGoals, yearOf } from '../src/core/books.ts'
+import { coverOf, factsOf, filled, goalOf, type GoalText, goalsFrom, habitDone, monthsFrom, onShelf, planned, planOf, readOn, tickedByBook, typeGoal, validGoals, yearOf } from '../src/core/books.ts'
 import { proofsOf } from '../src/core/become.ts'
 import { addDays, ymd } from '../src/core/dates.ts'
 import { db, init, load } from '../src/core/db.ts'
@@ -65,4 +65,9 @@ it('splits a year into fiction and non-fiction, each with a goal of its own', as
   await act.editBook(b, { genre: 'Non-fiction' }); await act.editBook(a, { genre: '' }); y = yearOf(await load(), '2025'); expect(y.genres.map((g) => g.n)).toEqual([0, 1]); expect(y.unmarked).toBe(1)
   await act.setBookGoals('2026', { all: 20 }); await act.setBookGoals('2027', { all: null, Fiction: 12, 'Non-fiction': 6 }); const books = { 2026: 20, '2027/Fiction': 12, '2027/Non-fiction': 6 }; expect((await load()).prefs.books).toEqual(books); const file = await exportAll(); await db.delete(); await db.open(); await init(); await importAll(file); expect((await load()).prefs.books).toEqual(books); expect((await get(b)).fields.genre).toBe('Non-fiction')
   await act.setBookGoals('2027', { Fiction: null, 'Non-fiction': 7 }); expect((await load()).prefs.books).toEqual({ 2026: 20, '2027/Non-fiction': 7 }); expect(validGoals({ '2027/Poetry': 3 })).toEqual({})
+})
+it('adds fiction and non-fiction up to a total, unless a bigger one is typed', () => {
+  const none: GoalText = { all: '', Fiction: '', 'Non-fiction': '' }; let g = typeGoal(none, 'Fiction', '12'); expect(g.all).toBe(''); g = typeGoal(g, 'Non-fiction', '6'); expect(g.all).toBe('18'); g = typeGoal(g, 'Fiction', '1'); expect(g.all).toBe('7'); g = typeGoal(g, 'Fiction', '10'); expect(g.all).toBe('16'); expect(goalsFrom(g)).toEqual({ all: null, Fiction: 10, 'Non-fiction': 6 }); expect(typeGoal(g, 'Fiction', '').all).toBe('')
+  const big = typeGoal(g, 'all', '30'); expect(typeGoal(big, 'Non-fiction', '8').all).toBe('30'); expect(goalsFrom(big).all).toBe(30); expect(typeGoal(big, 'Non-fiction', '40').all).toBe('50'); expect(goalsFrom(typeGoal(none, 'all', '20'))).toEqual({ all: 20, Fiction: null, 'Non-fiction': null }); expect(typeGoal({ ...none, all: '20' }, 'Fiction', '5').all).toBe('20')
+  expect(goalOf({ '2027/Fiction': 12, '2027/Non-fiction': 6 }, '2027')).toBe(18); expect(goalOf({ 2027: 30, '2027/Fiction': 12, '2027/Non-fiction': 6 }, '2027')).toBe(30); expect(goalOf({ '2027/Fiction': 12 }, '2027')).toBeNull(); expect(goalOf(undefined, '2027')).toBeNull()
 })

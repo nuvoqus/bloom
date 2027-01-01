@@ -1,7 +1,10 @@
 'use client'
 import { progress } from '../../steps/tiny.ts'
 import { useState } from 'react'
+import * as act from '../../core/actions.ts'
 import { remove, unarchive } from '../../core/actions.ts'
+import { inOrder } from '../../core/order.ts'
+import { useArrange } from '../arrange.ts'
 import { dueText } from '../../core/day.ts'
 import type { ModuleDef } from '../../core/modules.ts'
 import type { Task } from '../../core/types.ts'
@@ -16,6 +19,7 @@ import { isDo, kept, unsorted } from '../../core/guess.ts'
 import { over, pageOf } from '../../core/items.ts'
 import { Kept, KIND_NAMES, Sort } from './Sort.tsx'
 import { HabitGarden } from './Habits.tsx'
+import { Papers } from './Papers.tsx'
 import { Reading } from './Reading.tsx'
 import { Greenhouse, Joys, Manual } from './Tools.tsx'
 import { Year, YearCard } from './Year.tsx'
@@ -37,8 +41,21 @@ export function TaskList({ list, side, name }: { list: Task[]; side?: (t: Task) 
   )
 }
 const icons: Record<string, IconName> = { home: 'home', me: 'heart', body: 'leaf', money: 'coin', meals: 'sprout', study: 'book', work: 'work', trips: 'palette', goals: 'star', research: 'search', garden: 'bulb', people: 'people', create: 'palette', dreams: 'moon', papers: 'box' }
+const TILE = 'flex min-h-[92px] w-full flex-col items-start justify-center gap-0.5 rounded-[18px] px-3.5 py-2.5 text-left'
 export function PageTile({ m, about, onClick }: { m: ModuleDef; about?: string; onClick: () => void }) {
-  return <button onClick={onClick} className="flex min-h-[92px] flex-col items-start justify-center gap-0.5 rounded-[18px] px-3.5 py-2.5 text-left" style={{ background: `var(--${m.tint})` }}><Icon name={icons[m.id] ?? 'star'} size={24} /><span className="font-title text-[17px]">{m.name}</span>{about && <span className="text-[15px]">{about}</span>}</button>
+  return <button onClick={onClick} className={TILE} style={{ background: `var(--${m.tint})` }}><Icon name={icons[m.id] ?? 'star'} size={24} /><span className="font-title text-[17px]">{m.name}</span>{about && <span className="text-[15px]">{about}</span>}</button>
+}
+interface Tile { id: string; name: string; about: string; tint: string; icon: IconName; go: () => void }
+/** The boxes, in the person's own order: hold one and drag it, or change the order with taps. */
+function Tiles({ list }: { list: Tile[] }) {
+  const { snap } = useBloom(), [edit, setEdit] = useState(false), usual = list.map((t) => t.id), a = useArrange(inOrder(usual, (x) => x, snap.prefs.tiles), (ids) => run(act.orderTiles(ids))), by = new Map(list.map((t) => [t.id, t])), held = a.picked ? by.get(a.picked) : undefined
+  return (
+    <section aria-labelledby="pages" className="flex flex-col gap-2.5"><h2 id="pages" className="sr-only">Your spaces</h2>
+      {edit && <p role="status" className="rounded-[18px] bg-rest px-4 py-2.5">{held ? `Now tap the box whose place ${held.name} should take.` : 'Tap a box, then tap where it should go.'}</p>}
+      <div {...a.bind} className="movable grid auto-rows-fr grid-cols-2 gap-2.5 sm:grid-cols-3">{a.ids.flatMap((id) => { const t = by.get(id); return t ? [<button key={id} data-move={id} aria-pressed={edit ? a.picked === id : undefined} aria-label={!edit ? undefined : !held ? `Move ${t.name}` : a.picked === id ? `${t.name}, leave it here` : `Put ${held.name} where ${t.name} is`} onClick={() => (edit ? a.tap(id) : t.go())} className={`${TILE} ${edit ? (a.picked === id ? 'outline-3 outline-accent' : 'outline-2 outline-line outline-dashed') : ''}`} style={{ background: `var(--${t.tint})` }}><Icon name={t.icon} size={24} /><span className="font-title text-[17px]">{t.name}</span><span className="line-clamp-2 text-[15px]">{t.about}</span></button>] : [] })}</div>
+      <div className="-my-1.5 flex flex-wrap items-center justify-between gap-x-3">{edit ? <><button className="btn-text -ml-2.5" onClick={() => { setEdit(false); a.drop() }}>Done moving</button>{snap.prefs.tiles && <button className="btn-text -mr-2.5" onClick={() => { a.drop(); void run(act.orderTiles(null)) }}>Usual order</button>}</> : <><button className="btn-text -ml-2.5" onClick={() => setEdit(true)}>Change the order</button>{!snap.prefs.tiles && <span className="text-[15px] text-soft">or hold a box and drag</span>}</>}</div>
+    </section>
+  )
 }
 /** Every part of life in one place: what is not sorted yet, then a space for each part. */
 export function Life() {
@@ -49,6 +66,7 @@ export function Life() {
   if (part === 'kept') return <Kept />
   if (part === 'habits') return <HabitGarden />
   if (part === 'reading' || part === 'new-book') return <Reading />
+  if (part === 'papers') return <Papers />
   if (part === 'joys') return <Joys />
   if (part === 'year') return <Year />
   if (part === 'ideas') return <Greenhouse />
@@ -58,15 +76,16 @@ export function Life() {
     const here = snap.tasks.filter((t) => t.status === 'open' && t.areaId === m.id && !t.assessmentId && isDo(t)), going = snap.items.filter((i) => i.kind === 'project' && pageOf(i) === m.id && !over(i)).length, due = m.id === 'study' ? snap.assessments.filter((a) => a.status === 'open' && a.due).sort((a, b) => a.due!.localeCompare(b.due!))[0] : undefined
     return due ? dueText(due.due!, today) : here.length ? (here.length === 1 ? '1 task' : `${here.length} tasks`) : going ? (going === 1 ? '1 project' : `${going} projects`) : m.about
   }
+  const tiles: Tile[] = [...shape.pages.filter((m) => m.id !== 'journal').map((m): Tile => ({ id: m.id, name: m.name, about: about(m), tint: m.tint, icon: icons[m.id] ?? 'star', go: () => open({ kind: 'page', id: m.id }) })), ...(habits ? [{ id: 'habits', name: 'Habits', about: habits === 1 ? '1 plant' : `${habits} plants`, tint: 'mint', icon: 'sprout' as const, go: () => go('life', 'habits') }] : []), ...(books.length ? [{ id: 'reading', name: 'Books', about: now ? `${now} on the go` : `${books.length} on your shelf`, tint: 'butter', icon: 'book' as const, go: () => go('life', 'reading') }] : [])]
   return (
     <>
       <Top title="My Life" gear />
       {!d.knowsSettings && snap.tasks.some((t) => t.createdAt < MOVED) && <p className="flex items-center justify-between gap-2 rounded-[18px] bg-rest py-2 pr-2 pl-4"><span>“How Bloom fits you” is now Settings, the wheel at the top. Spaces and your Inbox live here.</span><button className="btn-text flex-none" onClick={() => setDevice({ knowsSettings: true })}>Got it</button></p>}
       <YearCard />
       <a href="#life/inbox" className="card flex min-h-14 items-center gap-3 py-2"><span className="text-accent"><Icon name="box" size={24} /></span><span className="min-w-0 flex-1 font-extrabold">Inbox</span><span className="text-[15px] text-soft">{waiting ? `${waiting} to sort, no rush` : 'Empty'}</span><Icon name="next" size={20} /></a>
-      <section aria-labelledby="pages"><h2 id="pages" className="sr-only">Your spaces</h2><div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">{shape.pages.filter((m) => m.id !== 'journal').map((m) => <PageTile key={m.id} m={m} about={about(m)} onClick={() => open({ kind: 'page', id: m.id })} />)}{habits > 0 && <button onClick={() => go('life', 'habits')} className="flex min-h-[92px] flex-col items-start justify-center gap-0.5 rounded-[18px] px-3.5 py-2.5 text-left" style={{ background: 'var(--mint)' }}><Icon name="sprout" size={24} /><span className="font-title text-[17px]">Habits</span><span className="text-[15px]">{habits === 1 ? '1 plant' : `${habits} plants`}</span></button>}{books.length > 0 && <button onClick={() => go('life', 'reading')} className="flex min-h-[92px] flex-col items-start justify-center gap-0.5 rounded-[18px] px-3.5 py-2.5 text-left" style={{ background: 'var(--butter)' }}><Icon name="book" size={24} /><span className="font-title text-[17px]">Books</span><span className="text-[15px]">{now ? `${now} on the go` : `${books.length} on your shelf`}</span></button>}</div></section>
+      <Tiles list={tiles} />
       <section aria-labelledby="more"><h2 id="more" className="text-xl">More for you</h2><ul className="card mt-2 divide-y divide-hair py-1">
-        <More icon="pencil" name="Journal" href="#life/journal" />{!books.length && <More icon="book" name="Books" side="Log chapters" href="#life/reading" />}{!habits && <More icon="sprout" name="Habit garden" href="#life/habits" />}<More icon="bulb" name="Idea greenhouse" side={ideas ? String(ideas) : undefined} href="#life/ideas" /><More icon="star" name="Little joys" href="#life/joys" /><More icon="heart" name="How I work best" href="#life/manual" />{loose > 0 && <More icon="wind" name="Kept thoughts" side={String(loose)} href="#life/kept" />}{shelf > 0 && <More icon="box" name="Archive" side={String(shelf)} href="#life/archive" />}</ul></section>
+        <More icon="pencil" name="Journal" href="#life/journal" />{!books.length && <More icon="book" name="Books" side="Log chapters" href="#life/reading" />}<More icon="search" name="Research papers" href="#life/papers" />{!habits && <More icon="sprout" name="Habit garden" href="#life/habits" />}<More icon="bulb" name="Idea greenhouse" side={ideas ? String(ideas) : undefined} href="#life/ideas" /><More icon="star" name="Little joys" href="#life/joys" /><More icon="heart" name="How I work best" href="#life/manual" />{loose > 0 && <More icon="wind" name="Kept thoughts" side={String(loose)} href="#life/kept" />}{shelf > 0 && <More icon="box" name="Archive" side={String(shelf)} href="#life/archive" />}</ul></section>
       <button className="btn btn-soft" onClick={() => go('settings', 'spaces')}>Add a space</button>
       <VoiceNotes />
     </>

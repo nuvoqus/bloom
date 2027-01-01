@@ -1,6 +1,7 @@
 import type { Assessment, Course, EventRow, Prefs, Session, Task } from './types.ts'
 import { doneSteps, putDone, readSubs, STEPS_MAX, DONE_MAX } from './steps.ts'
 import { validGoals } from './books.ts'
+import { validOrder } from './order.ts'
 import { validWheel } from './wheel.ts'
 import { validBlocksOfDay } from './blocks.ts'
 import { db, firstBasics, freshPrefs, init, load } from './db.ts'
@@ -76,6 +77,7 @@ function readPrefs(r: Raw): Partial<Prefs> {
   if (Array.isArray(r.blocks)) out.blocks = validBlocksOfDay(r.blocks); if (r.weekends === true) out.weekends = true
   if (Array.isArray(r.wheel)) out.wheel = validWheel(r.wheel)
   if (isObj(r.books)) out.books = validGoals(r.books)
+  if (Array.isArray(r.tiles)) out.tiles = validOrder(r.tiles)
   if (Array.isArray(r.setup)) out.setup = texts(12, 80)(r.setup) as string[]
   if (r.askFirst === false) out.askFirst = false
   if (isObj(r.still)) { const q = r.still, every = Number(q.every); out.still = { on: q.on !== false, every: (EVERY as readonly number[]).includes(every) ? every : 25, sound: q.sound !== false, nightQuiet: q.nightQuiet === true, ...((BACK as readonly unknown[]).includes(q.back) ? { back: q.back as number } : {}) } }
