@@ -1,4 +1,5 @@
 'use client'
+import { byRank } from '../../core/order.ts'
 import { useState } from 'react'
 import * as act from '../../core/actions.ts'
 import { asleep } from '../../core/day.ts'
@@ -68,11 +69,11 @@ function Next({ id, name }: { id: string; name: string }) {
 const Summary = ({ children }: { children: React.ReactNode }) => <summary className="btn-text -ml-2.5 inline-flex cursor-pointer items-center">{children}</summary>
 function Tasks({ id, name, quiet = false }: { id: string; name: string; quiet?: boolean }) {
   const { snap, shape, today, go } = useBloom(), all = snap.tasks.filter((t) => t.areaId === id && !t.assessmentId), rows = all.filter((t) => t.status === 'open' && (quiet || isDo(t))), later = rows.filter((t) => asleep(t, today))
-  const here = rows.filter((t) => !later.includes(t)).sort((a, b) => (a.due ?? '9999').localeCompare(b.due ?? '9999') || a.minutes - b.minutes || a.createdAt - b.createdAt), done = all.filter((t) => t.status === 'done').sort((a, b) => (b.completedAt ?? 0) - (a.completedAt ?? 0)).slice(0, 20), empty = !all.some((t) => t.status === 'open') && !shape.busy.includes(id)
+  const here = byRank(rows.filter((t) => !later.includes(t)).sort((a, b) => (a.due ?? '9999').localeCompare(b.due ?? '9999') || a.minutes - b.minutes || a.createdAt - b.createdAt), (t) => t.rank, (t) => !!t.due), done = all.filter((t) => t.status === 'done').sort((a, b) => (b.completedAt ?? 0) - (a.completedAt ?? 0)).slice(0, 20), empty = !all.some((t) => t.status === 'open') && !shape.busy.includes(id)
   return (
     <section aria-label="To do" className="flex flex-col gap-2">
       {(here.length > 0 || !quiet) && <h2 className="text-xl">{id === 'study' ? 'Also here' : 'To do'}</h2>}
-      {here.length > 0 ? <TaskList name={`${name} tasks`} list={here} /> : !quiet && <p className="text-soft">Nothing waiting here.</p>}
+      {here.length > 0 ? <TaskList name={`${name} tasks`} list={here} order /> : !quiet && <p className="text-soft">Nothing waiting here.</p>}
       <Capture label={`Add to ${name}`} placeholder={quiet ? 'Add something to do' : `Add to ${name}`} button="Add" more={{ areaId: id }} />
       {later.length > 0 && <details><Summary>Resting until later ({later.length})</Summary><TaskList name="resting tasks" list={later} side={(t) => longDay(t.wakes!)} /></details>}
       {done.length > 0 && <details><Summary>Finished lately</Summary><TaskList name="finished tasks" list={done} /></details>}

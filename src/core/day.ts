@@ -1,3 +1,4 @@
+import { inOrder } from './order.ts'
 import type { Day, Energy, Session, Task } from './types.ts'
 import { addDays, daysBetween, fromYmd, ymd } from './dates.ts'
 
@@ -78,7 +79,7 @@ export const finishedOn = (tasks: Task[], date: string) => tasks.filter((t) => t
 export interface TodayList { /** The one thing to do next. */ next: Task | null; /** Every open task of today, in a steady order, for showing another. */ all: Task[]; /** What else fits a day like this one. */ rest: Task[]; /** Beyond that: only if there's time. */ later: Task[]; done: Task[] }
 /** Everything on today, in one list: tasks put on today and the evening's plan together. Today and Now both read this, so they always agree. */
 export function todayOf(tasks: Task[], d: Day, nowId: string | null): TodayList {
-  const own = anchorsOn(tasks, d.id).filter((t) => t.status === 'open'), all = [...own, ...deckOf(tasks, d).filter((t) => !own.includes(t))]
+  const own = anchorsOn(tasks, d.id).filter((t) => t.status === 'open'), all = inOrder([...own, ...deckOf(tasks, d).filter((t) => !own.includes(t))], (t) => t.id, d.order)
   const picked = tasks.find((t) => t.id === nowId && t.status === 'open'); if (picked && !all.includes(picked)) all.unshift(picked)
   const next = picked ?? all[0] ?? null, others = all.filter((t) => t !== next)
   const done = finishedOn(tasks, d.id)

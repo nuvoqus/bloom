@@ -13,3 +13,9 @@ export function keepOrder(shown: string[], before: string[] = []): string[] {
   return out
 }
 export const validOrder = (v: unknown, max = 60): string[] => (Array.isArray(v) ? [...new Set(v.filter((x): x is string => typeof x === 'string' && /^[\w-]{1,40}$/.test(x)))].slice(0, max) : [])
+/** Ones with a place of their own come in that order, the rest follow as they were. `first` may hold some above them all, such as something due soon that has no place yet. */
+export function byRank<T>(list: T[], rankOf: (x: T) => number | undefined, first: (x: T) => boolean = () => false): T[] {
+  const key = (x: T) => { const r = rankOf(x); return r !== undefined && Number.isFinite(r) ? r : first(x) ? -1 : Infinity }
+  return list.map((x, n) => ({ x, n, k: key(x) })).sort((a, b) => (a.k === b.k ? a.n - b.n : a.k - b.k)).map((r) => r.x)
+}
+export const rankIn = (i: { fields: Record<string, string> }) => (i.fields.rank ? Number(i.fields.rank) : undefined)

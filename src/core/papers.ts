@@ -1,4 +1,5 @@
 // Reading a paper in three small passes. It sits on the sources the Research space already keeps, so there is one library. Pure.
+import { byRank, rankIn } from './order.ts'
 import type { Item, Snapshot, Tick } from './types.ts'
 
 export interface Pass { n: number; name: string; /** After "I’ve" and in the lists of what was done. */ did: string; time: string; look: string[]; ask: { field: string; q: string; hint: string }[] }
@@ -22,7 +23,7 @@ export const sayPass = (title: string, n: number | null) => (n ? `${PASSES[Math.
 const MONTH = /^[12]\d{3}-(0[1-9]|1[0-2])$/
 /** A month hoped for. One that has gone by is simply this month: a plan is a wish, never a deadline. */
 export const hopedFor = (plan: string | undefined, today: string) => { const here = today.slice(0, 7); return !plan || !MONTH.test(plan) ? null : plan < here ? here : plan }
-/** Waiting papers: with a month first, soonest on top, then the ones chosen to read, then the ones not looked at yet. */
-export const upNext = (items: Item[], today: string): { i: Item; month: string | null }[] => papersOf(items).filter((i) => waiting.includes(i.state)).map((i) => ({ i, month: hopedFor(i.fields.plan, today) })).sort((a, b) => (a.month ?? '9999').localeCompare(b.month ?? '9999') || b.i.state.localeCompare(a.i.state) || a.i.createdAt - b.i.createdAt)
+/** Waiting papers, in the person's own order if there is one. Otherwise with a month first, soonest on top, then the ones chosen to read, then the ones not looked at yet. */
+export const upNext = (items: Item[], today: string): { i: Item; month: string | null }[] => byRank(papersOf(items).filter((i) => waiting.includes(i.state)).map((i) => ({ i, month: hopedFor(i.fields.plan, today) })).sort((a, b) => (a.month ?? '9999').localeCompare(b.month ?? '9999') || b.i.state.localeCompare(a.i.state) || a.i.createdAt - b.i.createdAt), (x) => rankIn(x.i))
 /** Read ones, latest first. */
 export const papersRead = (s: Pick<Snapshot, 'items' | 'ticks'>): { i: Item; day: string | null }[] => papersOf(s.items).filter(isRead).map((i) => ({ i, day: lastRead(s.ticks, i.id) })).sort((a, b) => (b.day ?? '').localeCompare(a.day ?? '') || b.i.updatedAt - a.i.updatedAt)
