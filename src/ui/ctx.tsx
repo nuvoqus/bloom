@@ -7,13 +7,15 @@ import type { Day, Session, Snapshot, Task } from '../core/types.ts'
 import type { TodayList } from '../core/day.ts'
 import type { SlotId } from '../core/year.ts'
 import type { Shape } from '../core/shape.ts'
+import type { Area } from '../core/wheel.ts'
 import { DayFull } from '../core/actions.ts'
 import { say } from '../core/change.ts'
 
 export type Tab = 'today' | 'now' | 'plan' | 'life' | 'reset' | 'settings' | 'step' | 'began' | 'rest' | 'finish'
-export type Sheet = { kind: 'stuck' } | { kind: 'capture' } | { kind: 'adjust' } | { kind: 'pick'; for: 'today' | 'now' | 'step' } | { kind: 'task'; id: string } | { /** Picks tasks to go under this one. */ kind: 'bring'; id: string } | { /** Picks the task this one goes under. */ kind: 'under'; id: string } | { kind: 'target'; role: Role } | { kind: 'goal'; id: string } | { kind: 'plant'; slot: SlotId } | { kind: 'become'; id: string } | { kind: 'becoming'; from?: string; area?: string } | { kind: 'wheel' } | { kind: 'blocks' } | { kind: 'page'; id: string } | { kind: 'assessment'; id: string | null; courseId?: string } | { kind: 'course'; id: string | null; track?: Track; group?: string } | { kind: 'programme'; name: string } | { kind: 'event'; id: string | null; date?: string; courseId?: string } | { kind: 'search' } | { kind: 'plan' } | { kind: 'item'; id: string } | { kind: 'cards'; topic: string | null } | { kind: 'spend'; id: string | null } | null
+export type Sheet = { kind: 'stuck' } | { kind: 'capture' } | { kind: 'adjust' } | { kind: 'pick'; for: 'today' | 'now' | 'step' } | { kind: 'task'; id: string } | { /** Picks tasks to go under this one. */ kind: 'bring'; id: string } | { /** Picks the task this one goes under. */ kind: 'under'; id: string } | { /** Which part of life a task feeds. */ kind: 'part'; id: string } | { kind: 'target'; role: Role } | { kind: 'goal'; id: string } | { kind: 'plant'; slot: SlotId } | { kind: 'become'; id: string } | { kind: 'becoming'; from?: string; area?: string } | { kind: 'wheel' } | { kind: 'blocks' } | { kind: 'page'; id: string } | { kind: 'assessment'; id: string | null; courseId?: string } | { kind: 'course'; id: string | null; track?: Track; group?: string } | { kind: 'programme'; name: string } | { kind: 'event'; id: string | null; date?: string; courseId?: string } | { kind: 'search' } | { kind: 'plan' } | { kind: 'item'; id: string } | { kind: 'cards'; topic: string | null } | { kind: 'spend'; id: string | null } | null
 export interface Ctx {
   snap: Snapshot; today: string; now: number; day: Day; shape: Shape; live: Session | undefined; list: TodayList; nowTask: Task | undefined
+  /** The parts of the wheel, and the one a task feeds. */ areas: Area[]; partOf: (t: Task) => Area | null
   awayDays: number; tab: Tab; /** What follows the tab in the address: a Settings page, or a part of a screen. */ part: string; /** The last main screen, for the way back out of Settings. */ from: Tab; go: Go; sheet: Sheet; open: (s: Sheet) => void
   words: Words | null; player: MusicLink | null; listen: (m: MusicLink | null) => void
 }

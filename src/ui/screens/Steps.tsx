@@ -10,7 +10,7 @@ import { useArrange } from '../arrange.ts'
 import { DayBack } from '../parts.tsx'
 
 const Box = ({ on }: { on: boolean }) => (on ? <span className="pop grid size-7 place-items-center rounded-[9px] bg-accent text-bg"><Icon name="check" size={18} bold /></span> : <span className="size-[26px] rounded-[9px] border-2 border-line" />)
-const tick = (name: string, on: boolean, tap: () => void) => <button type="button" className="-ml-2.5 grid size-12 flex-none place-items-center rounded-full" aria-pressed={on} aria-label={on ? `${name} is done` : `Done: ${name}`} onClick={tap}><Box on={on} /></button>
+export const tick = (name: string, on: boolean, tap: () => void) => <button type="button" className="-ml-2.5 grid size-12 flex-none place-items-center rounded-full" aria-pressed={on} aria-label={on ? `${name} is done` : `Done: ${name}`} onClick={tap}><Box on={on} /></button>
 
 /** Small parts of a task, added one at a time and ticked one at a time. A ticked one is logged on its day, whatever happens to the task. */
 export function Subtasks({ t, finish, bring }: { t: Task; finish: () => void; /** Opens the list of tasks that could go under this one. */ bring?: () => void }) {

@@ -19,6 +19,8 @@ export interface Task {
   note: string
   /** The Life page it lives on. null = Inbox. */
   areaId: string | null
+  /** The part of life it feeds, when the person said so. 'none' = none of them. Missing = Bloom reads it from what the task belongs to. */
+  part?: string
   status: TaskStatus
   minutes: number
   /** The local day it must be done by, or null. */

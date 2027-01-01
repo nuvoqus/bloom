@@ -1,12 +1,13 @@
 // Every write goes through change(). It runs in one transaction and remembers each row as it was, so one tap can put it back.
 import type { Table } from 'dexie'
 import { db } from './db.ts'
+import type { Grew } from './wheel.ts'
 import type { Card, Draft, FileRow, Item, Tick, Account, Bill, Entry, Pot, Wish, Assessment, AudioRow, Basic, CheckIn, Dose, LabResult, Med, Question, Course, Day, EventRow, HistoryRow, ModuleRow, OfferRow, Prefs, Session, Task, VoiceRow } from './types.ts'
 
 interface Rows { tasks: Task; days: Day; sessions: Session; modules: ModuleRow; offers: OfferRow; basics: Basic; prefs: Prefs; history: HistoryRow; courses: Course; assessments: Assessment; events: EventRow; voice: VoiceRow; audio: AudioRow; checkins: CheckIn; meds: Med; doses: Dose; results: LabResult; questions: Question; accounts: Account; entries: Entry; bills: Bill; pots: Pot; wishes: Wish; items: Item; cards: Card; ticks: Tick; drafts: Draft; files: FileRow; blobs: AudioRow }
 type TableName = keyof Rows
 export interface Writer { put<N extends TableName>(table: N, row: Rows[N]): Promise<void>; remove(table: TableName, id: string): Promise<void> }
-export interface Notice { id: number; text: string; undo: (() => Promise<void>) | null; at?: number }
+export interface Notice { id: number; text: string; undo: (() => Promise<void>) | null; at?: number; /** The part of life this fed. */ grew?: Grew }
 
 let notice: Notice | null = null, n = 0
 const listeners = new Set<() => void>()
@@ -16,6 +17,8 @@ const show = (next: Notice | null) => { notice = next && { ...next, at: Date.now
 export const clearNotice = (id?: number) => { if (notice && (id === undefined || notice.id === id)) show(null) }
 /** Going to another screen takes an old note away, so it never follows the person around. One that was just shown stays. */
 export const leaveNotice = () => { if (notice && Date.now() - (notice.at ?? 0) > 1500) show(null) }
+/** Adds the part of life it fed to a note that is showing. */
+export const showGrew = (grew: Grew) => { if (notice?.undo) show({ ...notice, grew }) }
 export const say = (text: string) => show({ id: ++n, text, undo: null })
 
 const table = (name: TableName) => db[name] as unknown as Table<{ id: string }, string>

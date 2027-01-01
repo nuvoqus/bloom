@@ -1,4 +1,5 @@
 'use client'
+import { PartMark, PartName } from './Part.tsx'
 import { useEffect, useRef, type ReactNode } from 'react'
 import * as act from '../../core/actions.ts'
 import { dosesOn } from '../../core/health.ts'
@@ -77,8 +78,8 @@ export function Note({ t, side, n, move }: { t: Task; side: string; n: number; m
   const { snap, open } = useBloom(), role = roleOf(t, snap.items)
   return (
     <li data-move={move} className="note relative flex min-h-[124px] flex-col rounded-[6px_6px_22px_6px] p-1 pt-0" style={{ '--tint': papers[paperOf(t, role)], '--tilt': `${n % 2 ? .7 : -.7}deg` } as React.CSSProperties}>
-      <button className="mb-2 flex min-h-16 flex-1 items-start px-2.5 pt-3 text-left leading-snug font-extrabold break-words" onClick={() => open({ kind: 'task', id: t.id })}>{t.title}</button>
-      <div className="flex items-center justify-between pl-2.5"><span className="text-[15px] leading-tight">{side}</span><button className="grid size-11 flex-none place-items-center rounded-full" aria-label={`Finish ${t.title}`} onClick={() => run(act.complete(t.id))}><span className="size-[26px] rounded-[9px] border-2 border-[#6b4a63] bg-white/60" /></button></div>
+      <button className="mb-2 flex min-h-16 flex-1 items-start px-2.5 pt-3 text-left leading-snug font-extrabold break-words" onClick={() => open({ kind: 'task', id: t.id })}><span className="min-w-0 break-words">{t.title}<PartName t={t} /></span></button>
+      <div className="flex items-center justify-between pl-2.5"><span className="flex min-w-0 items-center gap-1.5 text-[15px] leading-tight"><PartMark t={t} />{side}</span><button className="grid size-11 flex-none place-items-center rounded-full" aria-label={`Finish ${t.title}`} onClick={() => run(act.complete(t.id))}><span className="size-[26px] rounded-[9px] border-2 border-[#6b4a63] bg-white/60" /></button></div>
     </li>
   )
 }

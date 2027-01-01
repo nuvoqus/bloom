@@ -41,11 +41,11 @@ describe('the Inbox', () => {
     await add('Zumba class sign up', { areaId: 'create' }); s = await load(); expect(guess(await add('Zumba shoes again'), s)).toMatchObject({ areaId: 'create' }); expect(guess(await add('Zumba bag'), s).why).toContain('Zumba class')
   })
   it('sorts into a space, opens it, and Undo puts everything back', async () => {
-    const t = await add('Pay the rent'); await act.sortInto(t.id, 'task', 'money', NOW); expect(unsorted((await load()).tasks)).toEqual([]); expect(await names()).toContain('Money'); expect(getNotice()!.text).toBe('Kept in Money')
+    const t = await add('Pay the rent'); await act.sortInto(t.id, 'task', 'money', 'money', NOW); expect(unsorted((await load()).tasks)).toEqual([]); expect(await names()).toContain('Money'); expect(getNotice()!.text).toBe('Kept in Money')
     await getNotice()!.undo!(); expect(unsorted((await load()).tasks).map((x) => x.title)).toEqual(['Pay the rent']); expect(await names()).not.toContain('Money')
   })
   it('a thought kept without a space leaves the Inbox, stays findable, and survives a backup', async () => {
-    const t = await add('Clouds look like sheep'); await act.sortInto(t.id, 'thought', null, NOW); await again(); const s = await load(); expect(unsorted(s.tasks)).toEqual([]); expect(kept(s.tasks).map((x) => x.title)).toEqual(['Clouds look like sheep'])
+    const t = await add('Clouds look like sheep'); await act.sortInto(t.id, 'thought', null, null, NOW); await again(); const s = await load(); expect(unsorted(s.tasks)).toEqual([]); expect(kept(s.tasks).map((x) => x.title)).toEqual(['Clouds look like sheep'])
   })
   it('old things: only those with no day and no one waiting', async () => {
     const then = NOW - 90 * DAY, a = await add('Old', {}, then); await add('Old but due', { due: today }, then); await add('New'); const old = oldOnes((await load()).tasks, NOW); expect(old.map((t) => t.id)).toEqual([a.id])

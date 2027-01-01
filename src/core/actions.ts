@@ -2,7 +2,7 @@ import { grownFrom, linesOf, onlyWho } from './become.ts'
 import type { CoursePart, Track } from './types.ts'
 import type { AreaSet, DayBlock, Role, Card, How, Item, AnchorView, Assessment, Attention, CheckIn, HealthPrefs, LabResult, Med, Question, Course, EventRow, StillPrefs, StudyView, Block, BlockId, Day, Energy, Intent, Prefs, Session, Sub, Task, TaskKind, VoiceRow } from './types.ts'
 import { db, freshPrefs } from './db.ts'
-import { change, type Writer } from './change.ts'
+import { change, showGrew, type Writer } from './change.ts'
 import { addDays, dayWords, daysBetween, fromYmd, nextRepeat, ymd } from './dates.ts'
 import { cleanTags, countWords, circles, nextGap, pageOf, readCards, type Recall } from './items.ts'
 import { COUNT_MAX } from './habits.ts'
@@ -12,7 +12,7 @@ import { validProud } from './jar.ts'
 import { HOURS_MAX, PARTS_MAX, type Row, settle, trackOf } from './learn.ts'
 import { inOrder, keepOrder, moved, validOrder } from './order.ts'
 import { CHAPTERS_MAX, chaptersOf, COVER_MAX, type GENRES, validGoals } from './books.ts'
-import { validWheel } from './wheel.ts'
+import { areaOfTask, areasOf, grewBy, pageFor, validWheel, type Area } from './wheel.ts'
 import { validBlocksOfDay } from './blocks.ts'
 import { firstState, kindById } from './kinds.ts'
 import { isBirthday, MOMENTS, readMoment } from './people.ts'
@@ -55,7 +55,7 @@ async function openPage(w: Writer, areaId: string | null, now: number) {
 /** Keeps a short, plain record of layout changes. Task words never go in it. */
 const note = (w: Writer, text: string, at = Date.now()) => w.put('history', { id: uid(), at, text })
 
-export interface NewTask { title: string; areaId?: string | null; minutes?: number; due?: string | null; anchorDate?: string | null; step?: string | null; note?: string; assessmentId?: string | null; aim?: string | null; kind?: TaskKind | null; itemId?: string | null; sorted?: boolean; /** Already done, on this day. */ doneOn?: string }
+export interface NewTask { title: string; areaId?: string | null; minutes?: number; due?: string | null; anchorDate?: string | null; step?: string | null; note?: string; assessmentId?: string | null; aim?: string | null; kind?: TaskKind | null; itemId?: string | null; sorted?: boolean; part?: string; /** Already done, on this day. */ doneOn?: string }
 /** Long speech or a pasted paragraph: a short name from its beginning, with every word kept in the note. */
 function nameLong(line: string): { title: string; note: string } {
   if (line.length <= 200) return { title: line, note: '' }
@@ -72,7 +72,7 @@ export async function capture(text: string, more: Omit<NewTask, 'title'> = {}, n
       let at = now + i
       if (more.anchorDate) { const r = await roomOn(more.anchorDate); if (r.full) throw new DayFull(r.cap); at = r.next(at) }
       const usual = known.filter((t) => t.title.toLowerCase() === title.toLowerCase()).sort((a, b) => b.updatedAt - a.updatedAt)[0]?.usual ?? base
-      const t: Task = { id: uid(), title, step: more.step ?? null, note: [more.note, rest].filter(Boolean).join('\n').slice(0, NOTE_MAX), areaId: more.areaId ?? null, status: 'open', minutes: more.minutes ?? usual, due: more.due ?? null, anchorDate: more.anchorDate ?? null, anchoredAt: at, createdAt: now + i, updatedAt: now + i, completedAt: null, assessmentId: more.assessmentId ?? null, aim: more.aim ?? null, leftOff: '', leftAt: null, kind: more.kind ?? null, did: [], steps: [], itemId: more.itemId ?? null, repeat: null, wakes: null, after: null, star: false, ...(more.sorted && { sorted: true }) }
+      const t: Task = { id: uid(), title, step: more.step ?? null, note: [more.note, rest].filter(Boolean).join('\n').slice(0, NOTE_MAX), areaId: more.areaId ?? null, status: 'open', minutes: more.minutes ?? usual, due: more.due ?? null, anchorDate: more.anchorDate ?? null, anchoredAt: at, createdAt: now + i, updatedAt: now + i, completedAt: null, assessmentId: more.assessmentId ?? null, aim: more.aim ?? null, leftOff: '', leftAt: null, kind: more.kind ?? null, did: [], steps: [], itemId: more.itemId ?? null, repeat: null, wakes: null, after: null, star: false, ...(more.sorted && { sorted: true }), ...(more.part && { part: more.part }) }
       await w.put('tasks', more.doneOn ? { ...t, status: 'done', ...doneAt(more.doneOn, now) } : t); out.push(t)
     }
     await openPage(w, more.areaId ?? null, now)
@@ -91,6 +91,8 @@ export async function editTask(id: string, p: TaskEdit, now = Date.now()) {
   await vetted([next.title, next.step, next.note, ...(next.steps ?? [])], () => change('Changed', async (w) => {
     const had = await task(id), t = { ...had, ...next, ...keepSubs(had, { ...had, ...next }), updatedAt: now }
     if (t.wakes && t.due && t.wakes > t.due) t.wakes = t.due
+    // A space chosen by hand says which part of life it is, so an older answer goes.
+    if (p.areaId && p.areaId !== had.areaId) delete t.part
     if (next.after && circles(await db.tasks.toArray(), id, next.after)) throw new Error('circle')
     await w.put('tasks', t); if (p.areaId) await openPage(w, p.areaId, now)
   }))
@@ -135,7 +137,7 @@ async function openAgain(w: Writer, t: Task, now: number, p: Partial<Task> = {})
   await w.put('tasks', { ...t, ...p, status: 'open', completedAt: null, ...(back && { repeat: t.repeated ?? null, copyId: null }), updatedAt: now })
 }
 /** Finished on a day gone by, by the person's word. Later than today is taken as today. */
-export const doneOn = (id: string, date: string, now = Date.now()) => change((back: string | null) => `Done ${dayWords(asDone(date, now), ymd(now))}.${back ? ` It comes back ${back}.` : ''}`, async (w) => {
+export const doneOn = (id: string, date: string, now = Date.now()) => feeding(now, () => change((back: string | null) => `Done ${dayWords(asDone(date, now), ymd(now))}.${back ? ` It comes back ${back}.` : ''}`, async (w) => {
   const t = await task(id), did = asDone(date, now)
   if (t.status === 'open') { const s = await live(); if (s?.taskId === id) { await w.put('sessions', { ...ended(s, 'done', now), how: 'all' }); await rested(w) } return finish(w, id, now, did) }
   if (t.status !== 'done') return null
@@ -144,12 +146,17 @@ export const doneOn = (id: string, date: string, now = Date.now()) => change((ba
   const copy = t.copyId && t.repeated ? await db.tasks.get(t.copyId) : undefined
   if (copy?.status === 'open' && copy.updatedAt === copy.createdAt) { const { due, wakes } = again({ ...t, repeat: t.repeated! }, now, did); await w.put('tasks', { ...copy, due, wakes }) }
   return null
-})
+}))
+/** Does it, then says which part of life got more from it. */
+async function feeding<T>(now: number, work: () => Promise<T>): Promise<T> {
+  const look = async () => { const [tasks, items, ticks, sessions, courses] = await Promise.all([db.tasks.toArray(), db.items.toArray(), db.ticks.toArray(), db.sessions.toArray(), db.courses.toArray()]); return { tasks, items, ticks, sessions, courses } }
+  const was = await look(), out = await work(), g = grewBy(was, await look(), (await prefs()).wheel, now); if (g) showGrew(g); return out
+}
 const doneNote = (back: string | null) => (back ? `Done. Sticker added. It comes back ${back}.` : 'Done. Sticker added.')
-export const complete = (id: string, now = Date.now()) => change(doneNote, async (w) => {
+export const complete = (id: string, now = Date.now()) => feeding(now, () => change(doneNote, async (w) => {
   const back = await finish(w, id, now), s = await live(); if (s?.taskId === id) { await w.put('sessions', { ...ended(s, 'done', now), how: 'all' }); await rested(w) }
   return back
-})
+}))
 /** This time does not matter; the next one still comes. */
 export const skipOnce = (id: string, now = Date.now()) => change('Skipped. The next one still comes.', async (w) => { const t = await task(id); if (!t.repeat) return; await w.put('tasks', { ...again(t, now), id: t.id, createdAt: t.createdAt }) })
 export const reopen = (id: string, now = Date.now()) => change('Open again', async (w) => {
@@ -304,7 +311,7 @@ export const bringUnder = (id: string, ids: string[], now = Date.now()) => chang
 /** Adds one step, or one for each line. */
 export const plusSteps = (id: string, text: string, now = Date.now()) => vetted([text], () => change(null, async (w) => onSteps(w, id, now, (left) => { left.push(...text.split('\n').map((x) => tidy(x.replace(/^\s*(?:[-*•]|\d+[.)])\s+/, ''))).filter(Boolean).slice(0, Math.max(0, STEPS_MAX - left.length))) })))
 /** A step done, on today or a day gone by. The task stays as it is. */
-export const tickStep = (id: string, at: number, text: string, date = ymd(), now = Date.now()) => change(`Logged as done ${dayWords(asDone(date, now), ymd(now))}`, async (w) => onSteps(w, id, now, (left, done) => { if (left[at] === text) { left.splice(at, 1); done.push({ text, on: asDone(date, now) }) } }))
+export const tickStep = (id: string, at: number, text: string, date = ymd(), now = Date.now()) => feeding(now, () => change(`Logged as done ${dayWords(asDone(date, now), ymd(now))}`, async (w) => onSteps(w, id, now, (left, done) => { if (left[at] === text) { left.splice(at, 1); done.push({ text, on: asDone(date, now) }) } })))
 /** Not done after all: it is the next one again. */
 export const untickStep = (id: string, at: number, text: string, now = Date.now()) => change(null, async (w) => onSteps(w, id, now, (left, done) => { if (done[at]?.text === text) { done.splice(at, 1); left.unshift(text) } }))
 export const dateStep = (id: string, at: number, text: string, date: string, now = Date.now()) => change(`Done ${dayWords(asDone(date, now), ymd(now))}.`, async (w) => onSteps(w, id, now, (_, done) => { if (done[at]?.text === text) done[at] = { text, on: asDone(date, now) } }))
@@ -319,7 +326,7 @@ export const writeStep = (id: string, done: boolean, at: number, text: string, t
 const onSubs = async (w: Writer, id: string, step: string, path: number[], now: number, fn: (l: Sub[]) => Sub[]) => { const t = await task(id); if (![...leftSteps(t), ...(t.did ?? [])].includes(step)) return; await w.put('tasks', { ...t, ...putSubs(t, step, within(subsOf(t, step), path, fn)), updatedAt: now }) }
 export const addSub = (id: string, step: string, path: number[], text: string, now = Date.now()) => vetted([text], () => change(null, async (w) => { if (path.length < LEVELS) await onSubs(w, id, step, path, now, (l) => [...l, ...text.split('\n').map((x) => tidy(x.replace(/^\s*(?:[-*•]|\d+[.)])\s+/, ''))).filter(Boolean).slice(0, Math.max(0, SUBS_MAX - l.length)).map((x): Sub => ({ text: x }))]) }))
 /** Done on a day, or with null not done after all. */
-export const tickSub = (id: string, step: string, path: number[], at: number, text: string, date: string | null = ymd(), now = Date.now()) => change(date ? `Logged as done ${dayWords(asDone(date, now), ymd(now))}` : null, async (w) => onSubs(w, id, step, path, now, (l) => l.map((x, n) => { if (n !== at || x.text !== text) return x; const { on: _, ...rest } = x; return date ? { ...rest, on: asDone(date, now) } : rest })))
+export const tickSub = (id: string, step: string, path: number[], at: number, text: string, date: string | null = ymd(), now = Date.now()) => feeding(now, () => change(date ? `Logged as done ${dayWords(asDone(date, now), ymd(now))}` : null, async (w) => onSubs(w, id, step, path, now, (l) => l.map((x, n) => { if (n !== at || x.text !== text) return x; const { on: _, ...rest } = x; return date ? { ...rest, on: asDone(date, now) } : rest }))))
 export const writeSub = (id: string, step: string, path: number[], at: number, text: string, to: string, now = Date.now()) => vetted([to], () => change(tidy(to) ? null : 'Deleted', async (w) => onSubs(w, id, step, path, now, (l) => l.flatMap((x, n) => (n !== at || x.text !== text ? [x] : tidy(to) ? [{ ...x, text: tidy(to) }] : [])))))
 export const stepFirst = (id: string, at: number, text: string, now = Date.now()) => change(null, async (w) => onSteps(w, id, now, (left) => { if (left[at] === text) left.unshift(...left.splice(at, 1)) }))
 /** A subtask taken to another place among the ones still to do. What is under it goes along. */
@@ -779,10 +786,18 @@ export const answerCard = (id: string, how: Recall, now = Date.now()) => change(
 export const removeCard = (id: string) => change('Card deleted', (w) => w.remove('cards', id))
 /** The person's own name for a space. Empty goes back to Bloom's. */
 export const renameSpace = (id: string, name: string, now = Date.now()) => { const words = tidy(name, 30); return vetted([words], () => change('Renamed', async (w) => { const m = moduleById(id), had = await db.modules.get(id); if (m?.kind === 'page') await w.put('modules', { id, size: had?.size ?? (m.starts === 'open' ? 'simple' : 'tucked'), changedAt: had?.changedAt ?? now, ...(words && words !== m.name && { name: words }) }) })) }
-/** Inbox: what it is and where it goes, in one tap. */
-export const sortInto = (id: string, kind: TaskKind, areaId: string | null, now = Date.now()) => change((where: string) => `Kept in ${where}`, async (w) => {
-  await w.put('tasks', { ...(await task(id)), kind, areaId, sorted: true, updatedAt: now }); if (areaId) await openPage(w, areaId, now)
-  return areaId ? (await db.modules.get(areaId))?.name ?? moduleById(areaId)!.name : 'My Life'
+/** Its part of life and the space that goes with it. What sits in a goal, project or assignment stays there. */
+async function placed(t: Task, part: string, now: number): Promise<{ t: Task; a: Area | undefined }> {
+  const a = areasOf((await prefs()).wheel).find((x) => x.id === part), rows = await db.modules.toArray(), open = (id: string) => (rows.find((r) => r.id === id)?.size ?? (moduleById(id)?.starts === 'open' ? 'simple' : 'tucked')) !== 'tucked'
+  return { a, t: { ...t, part: a?.id ?? 'none', sorted: true, ...(a && !t.assessmentId && !t.itemId && { areaId: pageFor(a, t.areaId, open) }), updatedAt: now } }
+}
+/** Which part of life a task feeds, or 'none'. */
+export const setPart = (id: string, part: string, now = Date.now()) => change((a: Area | undefined) => (a ? `Now part of ${a.name}` : 'Not on the wheel'), async (w) => { const x = await placed(await task(id), part, now); await w.put('tasks', x.t); return x.a })
+export const setItemPart = (id: string, part: string, now = Date.now()) => change((a: Area | undefined) => (a ? `Now part of ${a.name}` : 'Changed'), async (w) => { const i = await item(id), a = areasOf((await prefs()).wheel).find((x) => x.id === part); if (a) await w.put('items', { ...i, fields: { ...i.fields, area: a.id }, updatedAt: now }); return a })
+/** Inbox: what it is and which part of life it is for, in one tap. `areaId` is the space Bloom read from its words, if any. */
+export const sortInto = (id: string, kind: TaskKind, part: string | null, areaId: string | null = null, now = Date.now()) => change((where: string) => `Kept in ${where}`, async (w) => {
+  const { t, a } = await placed({ ...(await task(id)), kind, areaId }, part ?? 'none', now); await w.put('tasks', t); await openPage(w, t.areaId, now)
+  return a?.name ?? 'My Life'
 })
 /** An idea becomes something to do, or a project. The idea itself goes to the Archive then, so its words are never lost. */
 export const ideaTo = (id: string, to: 'task' | 'project', now = Date.now()) => change((where: string) => where, async (w) => {

@@ -42,9 +42,9 @@ export function guess(t: Task, s: Pick<Snapshot, 'tasks'>): Guess {
   return { kind, areaId: best?.[0] ?? null, why: best?.[1].why ?? null }
 }
 /** Still to sort: no space yet, and nobody has said it is fine without one. */
-export const unsorted = (tasks: Task[]) => tasks.filter((t) => t.status === 'open' && !t.areaId && !t.sorted).sort((a, b) => b.createdAt - a.createdAt)
+export const unsorted = (tasks: Task[]) => tasks.filter((t) => t.status === 'open' && !t.areaId && !t.sorted && !t.part).sort((a, b) => b.createdAt - a.createdAt)
 /** Kept on purpose, without a space. Ideas live in the greenhouse. */
-export const kept = (tasks: Task[]) => tasks.filter((t) => t.status === 'open' && !t.areaId && t.sorted && t.kind !== 'idea').sort((a, b) => b.updatedAt - a.updatedAt)
+export const kept = (tasks: Task[]) => tasks.filter((t) => t.status === 'open' && !t.areaId && t.sorted && t.kind !== 'idea' && (!t.part || t.part === 'none')).sort((a, b) => b.updatedAt - a.updatedAt)
 export const isDo = (t: Pick<Task, 'kind'>) => !t.kind || t.kind === 'task'
 /** Two months without a touch, no day on it, nothing waiting on it. */
 export const oldOnes = (tasks: Task[], now: number) => unsorted(tasks).filter((t) => now - t.updatedAt > 60 * 86_400_000 && !t.due && !t.anchorDate && !t.repeat && !t.withWho)

@@ -22,6 +22,8 @@ import { BlocksSheet } from './screens/Blocks.tsx'
 import { GoalSheet, PlantSheet } from './screens/Year.tsx'
 import { TargetSheet } from './screens/Dash.tsx'
 import { Toast } from './parts.tsx'
+import { PartSheet } from './screens/Part.tsx'
+import { areaOfTask, areasOf } from '../core/wheel.ts'
 import { Icon, type IconName } from './art.tsx'
 import { Calendar, EventSheet, SearchSheet } from './screens/Calendar.tsx'
 import { AssessmentSheet, CourseSheet, NewAssessmentSheet } from './screens/Study.tsx'
@@ -73,13 +75,14 @@ export function App() {
   useAwake(!!useDevice().awake && (!!live || !!look?.rest))
   useEffect(() => { if (!look) return; const d = document.documentElement.dataset; d.theme = look.theme; d.mode = look.mode; d.letters = look.letters; d.size = look.size; d.calm = String(look.calm); d.hold = String(look.moving === false) }, [look])
   useEffect(() => { window.scrollTo(0, 0); leaveNotice() }, [tab, part])
+  const wheel = useMemo(() => { if (!snap) return null; const areas = areasOf(snap.prefs.wheel), items = new Map(snap.items.map((i) => [i.id, i])); return { areas, partOf: (t: Parameters<typeof areaOfTask>[0]) => areaOfTask(t, areas, items) } }, [snap])
   const value = useMemo(() => {
     if (!snap || !boot || boot === 'broken') return null
     // Only for showing. What is saved, backed up and learned from stays Bloom's own.
     const all = calId ? { ...snap, events: together(snap.events, seen(), others) } : snap
     const day = snap.days.find((d) => d.id === today) ?? blankDay(today), list = todayOf(snap.tasks, day, live?.taskId ?? snap.prefs.nowTaskId), nowTask = list.next ?? undefined
-    return { snap: all, today, now, day, live, list, nowTask, shape: shapeOf(all, day, now), awayDays: daysBetween(boot.last, today) }
-  }, [snap, boot, today, now, live, calId, others, readAt])
+    return { snap: all, today, now, day, live, list, nowTask, ...wheel!, shape: shapeOf(all, day, now), awayDays: daysBetween(boot.last, today) }
+  }, [snap, wheel, boot, today, now, live, calId, others, readAt])
 
   // Finishing something is worth a small burst, whichever button did it. Nothing bursts on opening the app or on a new day.
   const did = value?.list.done.length, had = useRef<{ day: string; n: number }>(undefined)
@@ -104,7 +107,7 @@ export function App() {
         {nav.slice(2).map(link)}
       </nav>
       <main ref={main} className={`mx-auto flex max-w-xl flex-col gap-5 px-5 pt-[calc(22px+env(safe-area-inset-top))] pb-[calc(var(--bar)+7rem)] lg:pb-24 ${['now', 'reset', 'settings', 'step', 'began', 'rest', 'finish'].includes(tab) ? '' : 'lg:max-w-[min(62rem,calc(100vw-17rem))]'}`}>{!alone && tab !== 'now' && tab !== 'today' && <Running />}{!alone && <HabitNudge />}<Screen />{player && <MusicDock key={player.id} link={player} />}</main>
-      {sheet?.kind === 'stuck' && <StuckSheet />}{sheet?.kind === 'capture' && <CaptureSheet />}{sheet?.kind === 'target' && <TargetSheet key={sheet.role} role={sheet.role} />}{sheet?.kind === 'goal' && <GoalSheet key={sheet.id} id={sheet.id} />}{sheet?.kind === 'become' && <BecomeSheet key={sheet.id} id={sheet.id} />}{sheet?.kind === 'becoming' && <NewBecoming from={sheet.from} area={sheet.area} />}{sheet?.kind === 'wheel' && <WheelSheet />}{sheet?.kind === 'blocks' && <BlocksSheet />}{sheet?.kind === 'plant' && <PlantSheet slot={sheet.slot} />}{sheet?.kind === 'adjust' && <AdjustSheet />}{sheet?.kind === 'pick' && <PickSheet to={sheet.for} />}{sheet?.kind === 'task' && <TaskSheet key={sheet.id} id={sheet.id} />}
+      {sheet?.kind === 'stuck' && <StuckSheet />}{sheet?.kind === 'capture' && <CaptureSheet />}{sheet?.kind === 'part' && <PartSheet key={sheet.id} id={sheet.id} />}{sheet?.kind === 'target' && <TargetSheet key={sheet.role} role={sheet.role} />}{sheet?.kind === 'goal' && <GoalSheet key={sheet.id} id={sheet.id} />}{sheet?.kind === 'become' && <BecomeSheet key={sheet.id} id={sheet.id} />}{sheet?.kind === 'becoming' && <NewBecoming from={sheet.from} area={sheet.area} />}{sheet?.kind === 'wheel' && <WheelSheet />}{sheet?.kind === 'blocks' && <BlocksSheet />}{sheet?.kind === 'plant' && <PlantSheet slot={sheet.slot} />}{sheet?.kind === 'adjust' && <AdjustSheet />}{sheet?.kind === 'pick' && <PickSheet to={sheet.for} />}{sheet?.kind === 'task' && <TaskSheet key={sheet.id} id={sheet.id} />}
       {sheet?.kind === 'assessment' && (sheet.id ? <AssessmentSheet key={sheet.id} id={sheet.id} /> : <NewAssessmentSheet courseId={sheet.courseId} />)}{sheet?.kind === 'bring' && <BringSheet key={sheet.id} id={sheet.id} />}{sheet?.kind === 'under' && <UnderSheet key={sheet.id} id={sheet.id} />}{sheet?.kind === 'course' && <CourseSheet key={sheet.id} id={sheet.id} track={sheet.track} group={sheet.group} />}{sheet?.kind === 'programme' && <ProgrammeSheet key={sheet.name} name={sheet.name} />}{sheet?.kind === 'event' && <EventSheet key={sheet.id} id={sheet.id} date={sheet.date} courseId={sheet.courseId} />}{sheet?.kind === 'search' && <SearchSheet />}{sheet?.kind === 'plan' && <PlanSheet />}{sheet?.kind === 'item' && <ItemSheet key={sheet.id} id={sheet.id} />}{sheet?.kind === 'cards' && <CardsSheet topic={sheet.topic} />}{sheet?.kind === 'spend' && <SpendSheet key={sheet.id} id={sheet.id} />}
       {help && <SupportSheet own={help.own} onClose={() => setHelp(null)} onOther={() => { const r = help.retry; setHelp(null); r() }} />}
       {!sheet && !help && <><Still /><Back /></>}
