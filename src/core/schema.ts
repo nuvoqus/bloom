@@ -48,7 +48,7 @@ export const SHAPES = {
   wishes: { id: need(120), name: need(120), price: above, currency: cur, why: words(500), mood: three, until: dayOrNull, state: one(['want', 'bought', 'gone'], undefined) },
   items: { id: need(120), kind: (v: unknown) => (typeof v === 'string' && kindById(v) ? v : undefined), page: (v: unknown) => (typeof v === 'string' && moduleById(v)?.kind === 'page' ? v : null), title: words(500), body: words(400_000), date: dayOrNull, state: words(20), fields: (v: unknown) => Object.fromEntries(Object.entries(isObj(v) ? v : {}).filter((e): e is [string, string] => typeof e[1] === 'string' && e[0].length <= 20 && e[1] !== '').map(([k, x]) => [k, x.slice(0, 50_000)]).slice(0, 40)), tags: texts(30, 40), links: texts(500, 120), courseId: idOrNull },
   cards: { id: need(120), topic: words(80), front: need(1000), back: need(2000), due: dayOnly, gap: whole(0, 180), seen: whole(0, 1e6), itemId: idOrNull },
-  ticks: { id: need(200), itemId: need(120), date: dayOnly },
+  ticks: { id: need(200), itemId: need(120), date: dayOnly, n: maybe(1, 9999) },
   drafts: { id: need(120), itemId: need(120), body: words(400_000), words: whole(0, 1e6) },
 } satisfies Record<string, Shape>
 export type ShapedTable = keyof typeof SHAPES

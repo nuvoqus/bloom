@@ -2,7 +2,6 @@
 import { useEffect, useRef, type ReactNode } from 'react'
 import * as act from '../../core/actions.ts'
 import { dosesOn } from '../../core/health.ts'
-import { ticked } from '../../core/items.ts'
 import { safe, show } from '../../core/money.ts'
 import type { Role, Task } from '../../core/types.ts'
 import { itemsOn } from '../../core/study.ts'
@@ -12,6 +11,7 @@ import { Icon } from '../art.tsx'
 import { minutes, run, useBloom } from '../ctx.tsx'
 import { Capture, Dialog } from '../parts.tsx'
 import { CloudPet } from '../Sky.tsx'
+import { HabitDots } from './Habits.tsx'
 import { YearBuds } from './Year.tsx'
 import { Sticker } from '../stickers.tsx'
 
@@ -37,7 +37,7 @@ export function Glance() {
   const tiles = [
     left > 0 && <Tile key="left" name="Planned for today" tint="lilac" onClick={() => open({ kind: 'adjust' })}><Big>{minutes(left)}</Big><span aria-hidden="true" className="flex h-2.5 gap-1">{l.all.slice(0, 8).map((t) => <i key={t.id} className="grow-in rounded-full bg-accent opacity-60" style={{ flexGrow: t.minutes }} />)}</span></Tile>,
     next?.kind === 'event' && <Tile key="next" name={`Next, at ${next.event.start}`} tint="sky" onClick={() => go('plan')}><span className="line-clamp-2 leading-tight font-extrabold break-words">{next.title}</span></Tile>,
-    habits.length > 0 && <Tile key="habits" name="Habits today" tint="mint" onClick={() => go('life', 'habits')}><span className="sr-only">{habits.filter((i) => ticked(snap, i.id, today)).length} done</span><span aria-hidden="true" className="flex flex-wrap gap-1.5">{habits.slice(0, 6).map((i) => { const on = ticked(snap, i.id, today); return <i key={`${i.id}${on}`} className={`grid size-8 place-items-center rounded-full ${on ? 'pop bg-accent text-bg' : 'bg-card text-soft'}`}><Icon name="sprout" size={18} /></i> })}</span></Tile>,
+    habits.length > 0 && <Tile key="habits" name="Habits today" tint="mint" onClick={() => go('life', 'habits')}><HabitDots list={habits} /></Tile>,
     doses.length > 0 && <Tile key="meds" name="Medicine" tint="pink" onClick={() => go('life', 'body')}><Big>{doses.every((d) => d.taken) ? 'All ticked' : `${doses.filter((d) => !d.taken).length} waiting`}</Big></Tile>,
     cash && <Tile key="cash" name="Good to spend" tint="butter" onClick={() => go('life', 'money')}><Big>{show(Math.max(0, cash.amount), snap.prefs.money.currency)}</Big></Tile>,
     did > 0 && <Tile key="week" name="Done in 7 days" tint="peach" onClick={() => go('settings', 'help')}><span className="flex items-end justify-between gap-2"><Big>{did}</Big><span aria-hidden="true" className="flex h-9 items-end gap-1">{week.map((n, i) => <i key={i} className="rise w-2 rounded-full bg-accent" style={{ height: `${Math.max(14, (n / top) * 100)}%`, opacity: n ? .75 : .2, animationDelay: `${i * 50}ms` }} />)}</span></span></Tile>,
@@ -92,9 +92,4 @@ export function Spike({ done }: { done: Task[] }) {
       <path d={`M60 ${128 - stack.length * 11 + 6}V14`} stroke="#9a8aa8" strokeWidth="3.500" strokeLinecap="round" /><path d="M57.500 18 60 6l2.500 12z" fill="#9a8aa8" />
     </svg>
   )
-}
-/** Habits as plants to tap. */
-export function HabitTaps() {
-  const { snap, today } = useBloom(), habits = snap.items.filter((i) => i.kind === 'habit' && i.state === 'on').sort((a, b) => a.createdAt - b.createdAt)
-  return <ul className="mt-2 grid grid-cols-3 gap-2 sm:grid-cols-4">{habits.map((i) => { const on = ticked(snap, i.id, today); return <li key={i.id}><button aria-pressed={on} aria-label={`${i.title}: ${on ? 'done today' : 'I did it'}`} onClick={() => run(act.tick(i.id))} className={`card flex h-full min-h-24 w-full flex-col items-center gap-1 px-1.5 text-center ${on ? 'bg-deep!' : ''}`}><span key={String(on)} className={`grid size-11 place-items-center rounded-full ${on ? 'pop bg-accent text-bg' : 'bg-rest text-accent'}`}><Icon name={on ? 'check' : 'sprout'} size={24} bold={on} /></span><span className="line-clamp-2 max-w-full text-[15px] leading-tight break-words">{i.title}</span></button></li> })}</ul>
 }

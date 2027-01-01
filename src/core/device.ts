@@ -12,6 +12,8 @@ export interface Device {
   /** The person agreed to send what they type for better suggestions. */
   typing?: boolean
   spotify?: Spotify
+  /** Reminders the person put off: the habit's id, and until when. */
+  later?: Record<string, number>
   /** Keep the screen on while a clock or a break runs. */
   awake?: boolean
   /** The one calendar the person chose to link. */

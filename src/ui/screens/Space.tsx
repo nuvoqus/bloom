@@ -1,5 +1,7 @@
 'use client'
 import { useEffect, useRef, useState } from 'react'
+import { countOf } from '../../core/habits.ts'
+import { Counter, HabitSetup, PhoneAlarms } from './Habits.tsx'
 import * as act from '../../core/actions.ts'
 import { asSource, cite, inText, missing, STYLES, type Style } from '../../core/cite.ts'
 import { ymd } from '../../core/dates.ts'
@@ -33,7 +35,7 @@ export function SpaceRow({ i }: { i: Item }) {
   const { open, today, snap } = useBloom(), habit = i.kind === 'habit' && i.state === 'on', on = habit && ticked(snap, i.id, today), n = habit ? lately(snap, i.id, today) : 0
   return (
     <li className="flex items-center gap-2">
-      {habit && <button aria-label={`${nameOf(i)} today`} aria-pressed={on} onClick={() => run(act.tick(i.id))} className={`grid h-11 w-11 flex-none place-items-center rounded-full ${on ? '' : 'border-2 border-dashed border-line'}`}>{on && <Sticker name="flower" size={42} className="pop" />}</button>}
+      {habit && <button aria-label={`${nameOf(i)} today`} aria-pressed={on} onClick={() => run(countOf(i) ? act.addCount(i.id, 1) : act.tick(i.id))} className={`grid h-11 w-11 flex-none place-items-center rounded-full ${on ? '' : 'border-2 border-dashed border-line'}`}>{on && <Sticker name="flower" size={42} className="pop" />}</button>}
       <button className="flex min-h-12 min-w-0 flex-1 items-center justify-between gap-3 py-2 text-left" onClick={() => open({ kind: 'item', id: i.id })}><span className="min-w-0 break-words">{nameOf(i)}</span><span className="max-w-[45%] flex-none text-right text-[15px] text-soft">{habit && n ? `${n} ${n === 1 ? 'time' : 'times'} lately` : side(i, today)}</span></button>
     </li>
   )
@@ -132,6 +134,7 @@ function OnePart({ text }: { text: string }) {
 const lines = (t: string) => t.split('\n').map((x) => x.replace(/^\s*(?:[-*•]|\d+[.)])\s+/, '').trim()).filter(Boolean)
 function Extras({ i, body, fields }: { i: Item; body: string; fields: Record<string, string> }) {
   const { snap, today } = useBloom(), on = ticked(snap, i.id, today), n = lately(snap, i.id, today), list = lines(i.kind === 'meal' ? fields.buy ?? '' : i.kind === 'trip' ? fields.pack ?? '' : body)
+  if (i.kind === 'habit' && countOf(i)) return <><Counter i={i} /><PhoneAlarms i={i} /></>
   if (i.kind === 'habit') return <div className="card flex items-center gap-3"><button aria-label="I did it today" aria-pressed={on} onClick={() => run(act.tick(i.id))} className={`grid h-14 w-14 flex-none place-items-center rounded-full ${on ? '' : 'border-2 border-dashed border-line'}`}>{on && <Sticker name="flower" size={54} className="pop" />}</button><p>{on ? 'Done today.' : 'Tap when you’ve done it.'}<span className="block text-[15px] text-soft">{n ? `${n} ${n === 1 ? 'time' : 'times'} in the last four weeks. A gap takes nothing away.` : 'Any day is a good day to start.'}</span></p></div>
   if (i.kind === 'person') { const last = snap.ticks.filter((t) => t.itemId === i.id).map((t) => t.date).sort().at(-1); return <div className="flex flex-wrap items-center gap-3"><button className={`btn ${on ? 'btn-on' : 'btn-soft'}`} aria-pressed={on} onClick={() => run(act.tick(i.id))}>We were in touch today</button>{last && <span className="text-soft">Last: {last === today ? 'today' : shortDay(last)}</span>}</div> }
   if ((i.kind === 'routine' || i.kind === 'meal' || i.kind === 'trip') && list.length) return <button className="btn btn-main self-start" onClick={() => run(act.linesToTasks(i.id, list))}>{i.kind === 'meal' ? 'Put the shopping on my list' : i.kind === 'trip' ? 'Put the packing on my list' : 'Put these steps on my list'}</button>
@@ -179,6 +182,7 @@ function Open({ i }: { i: Item }) {
       {k.body && <Field label={k.body}><textarea className="field max-h-[60vh] [field-sizing:content]" rows={i.kind === 'chapter' || i.kind === 'entry' ? 8 : 4} maxLength={400_000} value={f.body} onChange={(e) => set({ body: e.target.value })} /></Field>}
       {i.kind === 'chapter' && <Writing i={i} body={f.body} />}
       {(i.kind === 'lecture' || i.kind === 'note' || i.kind === 'chapter') && f.body.length > 300 && <OnePart text={f.body} />}
+      {i.kind === 'habit' && <HabitSetup title={f.title} fields={f.fields} set={(p) => set({ fields: { ...form.current.fields, ...p } })} />}
       {first.shown.map(field)}
       {first.folded.length > 0 && <details><Summary>{i.kind === 'paper' ? 'Details and appraisal' : 'More details'}</Summary><div className="mt-1 flex flex-col gap-4">{first.folded.map(field)}</div></details>}
       {i.kind === 'paper' && <Reference i={{ ...i, title: f.title, fields: f.fields }} />}

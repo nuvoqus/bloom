@@ -75,7 +75,7 @@ export interface Item { id: string; kind: string; /** The space it lives in, whe
 /** A question to practise. gap = days until it comes back. */
 export interface Card { id: string; topic: string; front: string; back: string; due: string; gap: number; seen: number; itemId: string | null; createdAt: number; updatedAt: number }
 /** Something happened on a day: a habit, or a hello to a person. */
-export interface Tick { id: string; itemId: string; date: string; createdAt: number; updatedAt: number }
+export interface Tick { id: string; itemId: string; date: string; createdAt: number; updatedAt: number; /** How many that day, for a habit that is counted. Missing = once. */ n?: number | null }
 /** A kept copy of a draft. */
 export interface Draft { id: string; itemId: string; body: string; words: number; createdAt: number; updatedAt: number }
 /** A picture or document on this device. The contents are in blobs. */

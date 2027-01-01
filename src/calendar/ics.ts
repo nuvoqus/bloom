@@ -21,6 +21,8 @@ export function readIcs(text: string, from: string, to: string): IcsFile | null 
   const head = main ?? all[0]!, bloomId = words(head, MARK) || null, out: Happening[] = []
   const add = (c: ICAL.Component, a: ICAL.Time, b: ICAL.Time, was: ICAL.Time | null) => {
     if (words(c, 'status').toUpperCase() === 'CANCELLED') return
+    // Alarms Bloom made for the phone's calendar are not plans, so they do not come back as events.
+    if (/@bloom$/.test(words(c, 'uid'))) return
     const f = first(a), l = last(a, b); if (l.date < from || f.date > to) return
     out.push({ key: `${words(c, 'uid')}:${was ? was.toString() : f.date}`, bloomId, was: was && first(was), title: words(c, 'summary'), note: words(c, 'description'), where: words(c, 'location'), ...f, end: l.end, last: l.date, link: webLink(words(c, 'url')) })
   }

@@ -14,32 +14,6 @@ import { Capture, Fold, Switch } from '../parts.tsx'
 import { TopBack } from '../Top.tsx'
 import { nameOf } from './Space.tsx'
 
-// ---- Habit garden
-export const grown = (n: number) => (n === 0 ? 0 : n < 3 ? 1 : n < 8 ? 2 : n < 20 ? 3 : 4)
-export function HabitGarden() {
-  const { snap, today, open } = useBloom(), all = snap.items.filter((i) => i.kind === 'habit').sort((a, b) => a.createdAt - b.createdAt), on = all.filter((i) => i.state === 'on'), off = all.filter((i) => i.state !== 'on'), [name, setName] = useState(''), [tiny, setTiny] = useState(''), [adding, setAdding] = useState(false), pinned = snap.prefs.pins.includes('garden')
-  const times = (i: Item) => snap.ticks.filter((t) => t.itemId === i.id).length
-  const add = () => { if (name.trim()) void run(act.newItem('habit', { title: name, fields: { tiny } })).then((ok) => { if (ok) { setName(''); setTiny(''); setAdding(false) } }) }
-  return (
-    <>
-      <TopBack title="Habit garden" to="life" label="My Life" />
-      {on.length > 0 && <Plants stages={on.slice(0, 4).map((i) => grown(times(i)))} />}
-      <p className="text-center text-[15px]">Plants grow when you show up. They never wilt.</p>
-      {on.length > 0 && <ul className="flex flex-col gap-2.5">{on.map((i) => { const done = ticked(snap, i.id, today); return (
-        <li key={i.id} className="card flex items-center gap-3"><button className="min-h-11 min-w-0 flex-1 text-left" onClick={() => open({ kind: 'item', id: i.id })}><span className="block font-extrabold break-words">{nameOf(i)}</span>{i.fields.tiny && <span className="block text-[15px] break-words text-soft">Small version: {i.fields.tiny}</span>}</button>
-          <button className={`btn flex-none ${done ? 'btn-on' : 'btn-soft'}`} aria-pressed={done} aria-label={`${nameOf(i)}: ${done ? 'done today' : 'I did it'}`} onClick={() => run(act.tick(i.id))}>{done ? 'Done today' : 'I did it'}</button></li>) })}</ul>}
-      {adding || !all.length ? <form className="card flex flex-col gap-3" onSubmit={(e) => { e.preventDefault(); add() }}>
-        <label className="flex flex-col gap-1.5"><span className="font-title text-lg">What would you like to do more often?</span><input className="field" required maxLength={200} placeholder="Drink water" value={name} onChange={(e) => setName(e.target.value)} /></label>
-        <label className="flex flex-col gap-1.5"><span className="font-title text-lg">A small version, for hard days</span><input className="field" maxLength={200} placeholder="One sip" value={tiny} onChange={(e) => setTiny(e.target.value)} /></label>
-        <div className="flex gap-2.5"><button className="btn btn-main">Plant it</button>{all.length > 0 && <button type="button" className="btn-text" onClick={() => setAdding(false)}>Never mind</button>}</div></form>
-        : <button className="btn btn-soft" onClick={() => setAdding(true)}>Add a habit</button>}
-      <p className="text-center text-[15px] text-soft">No streaks. The small version counts, and a missed day changes nothing.</p>
-      {on.length > 0 && <ul className="card py-1"><Switch name="Show on Today" about="Your habits, a tap each" on={pinned} onClick={() => run(act.togglePin('garden'))} /></ul>}
-      {off.length > 0 && <Fold title={`Resting (${off.length})`}><ul className="divide-y divide-hair">{off.map((i) => <li key={i.id}><button className="min-h-12 w-full text-left break-words" onClick={() => open({ kind: 'item', id: i.id })}>{nameOf(i)}</button></li>)}</ul></Fold>}
-    </>
-  )
-}
-
 // ---- Little joys
 const sizeOf = (i: Item): JoySize => ({ '2 minutes': 2, '30 minutes': 30 } as Record<string, JoySize>)[i.fields.size ?? ''] ?? 10
 /** Choosing one starts a rest of that length, so the timer waits and nothing is lost. */
