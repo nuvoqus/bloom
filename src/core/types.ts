@@ -59,10 +59,13 @@ export interface Task {
   star: boolean
   /** The person has said where it goes, so the Inbox leaves it alone. */
   sorted?: boolean
+  /** Which of the day's three targets the person said it is. */
+  role?: Role
   /** On a finished repeating task: the copy made for next time, and how it repeated. */
   copyId?: string | null
   repeated?: Repeat | null
 }
+export type Role = 'dream' | 'deadline' | 'upkeep'
 export type Repeat = 'day' | 'week' | 'fortnight' | 'month' | 'quarter' | 'year'
 /** Anything a life space holds: a paper, a person, a dream, a journal entry. What it may contain is in kinds.ts. */
 export interface Item { id: string; kind: string; /** The space it lives in, when that is not its kind's own. */ page?: string | null; title: string; body: string; date: string | null; state: string; fields: Record<string, string>; tags: string[]; links: string[]; courseId: string | null; createdAt: number; updatedAt: number }
@@ -215,6 +218,11 @@ export interface Prefs {
   theme: 'cream' | 'lilac' | 'blossom' | 'mint' | 'sky' | 'quiet'
   mode: 'auto' | 'light' | 'dark'
   calm: boolean
+  /** The sky moves, unless this is false. */
+  moving?: boolean
+  /** The tiles at the top of Today, and the three targets. Shown unless false. */
+  glance?: boolean
+  targets?: boolean
   letters: 'clear' | 'airy' | 'story'
   size: 'normal' | 'large'
   music: MusicLink[]

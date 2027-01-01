@@ -1,7 +1,7 @@
 'use client'
 import { createContext, useContext, useEffect, useState, useSyncExternalStore } from 'react'
 import { device, onDevice, type Device } from '../core/device.ts'
-import type { MusicLink } from '../core/types.ts'
+import type { Role, MusicLink } from '../core/types.ts'
 import type { Words } from '../core/words.ts'
 import type { Day, Session, Snapshot, Task } from '../core/types.ts'
 import type { TodayList } from '../core/day.ts'
@@ -10,7 +10,7 @@ import { DayFull } from '../core/actions.ts'
 import { say } from '../core/change.ts'
 
 export type Tab = 'today' | 'now' | 'plan' | 'life' | 'reset' | 'settings' | 'step' | 'began' | 'rest' | 'finish'
-export type Sheet = { kind: 'stuck' } | { kind: 'capture' } | { kind: 'adjust' } | { kind: 'pick'; for: 'today' | 'now' | 'step' } | { kind: 'task'; id: string } | { kind: 'page'; id: string } | { kind: 'assessment'; id: string | null; courseId?: string } | { kind: 'course'; id: string | null } | { kind: 'event'; id: string | null; date?: string; courseId?: string } | { kind: 'search' } | { kind: 'plan' } | { kind: 'item'; id: string } | { kind: 'cards'; topic: string | null } | { kind: 'spend'; id: string | null } | null
+export type Sheet = { kind: 'stuck' } | { kind: 'capture' } | { kind: 'adjust' } | { kind: 'pick'; for: 'today' | 'now' | 'step' } | { kind: 'task'; id: string } | { kind: 'target'; role: Role } | { kind: 'page'; id: string } | { kind: 'assessment'; id: string | null; courseId?: string } | { kind: 'course'; id: string | null } | { kind: 'event'; id: string | null; date?: string; courseId?: string } | { kind: 'search' } | { kind: 'plan' } | { kind: 'item'; id: string } | { kind: 'cards'; topic: string | null } | { kind: 'spend'; id: string | null } | null
 export interface Ctx {
   snap: Snapshot; today: string; now: number; day: Day; shape: Shape; live: Session | undefined; list: TodayList; nowTask: Task | undefined
   awayDays: number; tab: Tab; /** What follows the tab in the address: a Settings page, or a part of a screen. */ part: string; /** The last main screen, for the way back out of Settings. */ from: Tab; go: Go; sheet: Sheet; open: (s: Sheet) => void

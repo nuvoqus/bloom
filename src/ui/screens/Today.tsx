@@ -3,14 +3,16 @@ import { useRef, useState, type ReactNode } from 'react'
 import type { Attention, Block, BlockId, BlockVariant, Energy, Intent, Task } from '../../core/types.ts'
 import { dueSoon, fits, INTENTS, toSort } from '../../core/compose.ts'
 import { say } from '../../core/change.ts'
-import { asksFirst, budgetOf, capOf, dueText, freeNow, ROOM_MAX, suggest } from '../../core/day.ts'
+import { asksFirst, budgetOf, capOf, dueText, freeNow, lightAt, ROOM_MAX, suggest } from '../../core/day.ts'
 import { progress, smaller, tinyStep } from '../../steps/tiny.ts'
-import { Icon, Weather, Windowsill } from '../art.tsx'
+import { Icon, Weather } from '../art.tsx'
 import { useSwipe } from '../swipe.ts'
 import { Top } from '../Top.tsx'
 import * as act from '../../core/actions.ts'
 import { fromYmd } from '../../core/dates.ts'
 import { clock, minutes, run, useBloom } from '../ctx.tsx'
+import { Glance, HabitTaps, Hero, Note, Spike, Targets } from './Dash.tsx'
+import { CloudPet } from '../Sky.tsx'
 import { Capture, Choice, Dialog, Fold, Switch } from '../parts.tsx'
 import { showedUp } from '../../core/honest.ts'
 import { dosesOn } from '../../core/health.ts'
@@ -20,7 +22,6 @@ import { StudyBlock } from './Study.tsx'
 import { TaskRow } from './Life.tsx'
 import { hellos } from '../../core/items.ts'
 import { WaitingCard } from './Tools.tsx'
-import { SpaceRow } from './Space.tsx'
 import { MoneyToday } from './Money.tsx'
 import { CheckInBlock, MedsToday } from './Health.tsx'
 import { PlanAhead } from './Deck.tsx'
@@ -31,9 +32,6 @@ const prizes: StickerName[] = ['heart', 'star', 'flower', 'sun']
 const bars = ['#ee9db7', '#f3cd79', '#a3c0ea']
 const longDay = (today: string) => fromYmd(today).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })
 const hello = (now: number) => { const h = new Date(now).getHours(); return h < 4 ? 'Still up?' : h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening' }
-/** The picture runs from edge to edge on a phone. */
-const Scene = ({ tall = false }: { tall?: boolean }) => <div className="decor picture -mx-5 overflow-hidden lg:mx-0 lg:rounded-[24px]" style={{ background: 'linear-gradient(to top, #f6c9c4 26px, #eeb3b3 26px 28px, #fbdfe3 28px)' }}><Windowsill night={false} className={`lg:mx-auto lg:max-w-[460px] ${tall ? 'h-[158px] short:h-[112px]' : 'h-[112px] short:h-[76px]'}`} /></div>
-
 export function Today() {
   const { snap, today, now, day, shape, live, list, awayDays, go } = useBloom(), w = shape.workspace
   if (snap.prefs.askFirst !== false && asksFirst(day, !!live || list.done.length > 0)) return <FirstOpen />
@@ -44,8 +42,9 @@ export function Today() {
   return (
     <>
       <Top title="Today" sub={longDay(today)} />
-      <Scene />
+      <Hero hello={hello(now)} />
       <Mood />
+      {snap.prefs.glance !== false && !day.survival && <Glance />}
       <WaitingCard />
       {(awayDays >= 3 || left > 0) && !day.survival && (
         <section className="flex items-center justify-between gap-3 rounded-[18px] bg-rest py-2 pr-2 pl-4" aria-label="Welcome back">
@@ -74,7 +73,7 @@ function FirstOpen() {
   return (
     <>
       <Top title={awayDays >= 3 ? 'Good to see you' : hello(now)} sub={longDay(today)} />
-      <Scene tall />
+      <div className="decor mx-auto -my-2 w-[min(62%,250px)] short:w-[40%]"><CloudPet asleep={lightAt(now) === 'night'} /></div>
       <section aria-labelledby="weather"><h2 id="weather" className="text-xl">How’s your inner weather?</h2><p className="mb-2.5 text-[15px] text-soft">Optional. It sets how much today asks of you.</p>
         <WeatherRow />
         <div className="mt-1 flex justify-between"><button className="btn-text -ml-2.5" onClick={() => open({ kind: 'adjust' })}>Add body and attention</button><button className="btn-text -mr-2.5" onClick={() => run(act.skipCheckIn())}>Skip</button></div></section>
@@ -158,8 +157,8 @@ function Lately() { const { snap, now } = useBloom(), list = snap.tasks.filter((
 
 /** Habits grow when tapped and never wilt. People appear only when the person asked to be nudged. */
 function Garden() {
-  const { snap, today } = useBloom(), habits = snap.items.filter((i) => i.kind === 'habit' && i.state === 'on').sort((a, b) => a.createdAt - b.createdAt), people = hellos(snap, today).slice(0, 2)
-  return <section aria-label="Habit garden"><Title>Habit garden</Title><ul className="card mt-2 divide-y divide-hair py-1">{habits.map((i) => <SpaceRow key={i.id} i={i} />)}</ul>{people.length > 0 && <p className="mt-2 text-soft">You wanted a nudge to say hello to {people.map((p) => p.title).join(' and ')}.</p>}</section>
+  const { snap, today } = useBloom(), people = hellos(snap, today).slice(0, 2)
+  return <section aria-label="Habit garden"><Title>Habit garden</Title><HabitTaps />{people.length > 0 && <p className="mt-2 text-soft">You wanted a nudge to say hello to {people.map((p) => p.title).join(' and ')}.</p>}</section>
 }
 
 function Budget() {
@@ -194,7 +193,7 @@ function NextUp({ variant }: { variant: BlockVariant }) {
   const tiny = t && tinyStep(t), did = t?.did?.length ?? 0, at2 = t && progress(t), came = showedUp(snap.tasks, snap.sessions, today)
   const less = () => { if (!t) return; const s = smaller(t, tiny!.step); if (s) void run(act.editTask(t.id, { step: s })); else if (tiny!.why) begin(t.id); else say('That is as small as it gets.') }
   const listed = new Set([t, ...l.rest].map((x) => x?.id)), must = coming(snap, today).filter((i) => i.date <= today && !listed.has(i.id)), mustIds = new Set(must.map((i) => i.id))
-  const rest = variant === 'single' ? [] : l.rest, later = [...(variant === 'single' ? l.rest : []), ...l.later].filter((x) => !mustIds.has(x.id)), spot = l.done.length + 1, spots = Math.min(capOf(day), l.done.length + l.all.length)
+  const rest = variant === 'single' ? [] : l.rest, later = [...(variant === 'single' ? l.rest : []), ...l.later].filter((x) => !mustIds.has(x.id)), notes = [...rest, ...must.flatMap((i) => (i.kind === 'due' ? [i.task] : []))], fixed = must.filter((i) => i.kind !== 'due'), spot = l.done.length + 1, spots = Math.min(capOf(day), l.done.length + l.all.length)
   return (
     <section aria-labelledby="next">
       {!t ? (
@@ -216,12 +215,14 @@ function NextUp({ variant }: { variant: BlockVariant }) {
           </div>
         </div>
       )}
-      {rest.length + must.length > 0 && <><h3 className="mt-5 text-lg">{t ? 'Also today' : 'Can’t be missed today'}</h3><ul className="card mt-1.5 divide-y divide-hair py-1">{rest.map((x) => <Row key={x.id} t={x} side={variant === 'clock' ? times.get(x.id)! : x.due && x.due <= today ? dueText(x.due, today) : `Anchor, ${minutes(x.minutes)}`} />)}
-        {must.map((i) => i.kind === 'due' ? <Row key={i.id} t={i.task} side={when(i, today)} /> : <MustRow key={`${i.kind}${i.id}`} i={i} />)}</ul></>}
+      {t && variant !== 'single' && !day.survival && snap.prefs.targets !== false && <Targets />}
+      {rest.length + must.length > 0 && <><h3 className="mt-5 text-lg">{t ? 'Also today' : 'Can’t be missed today'}</h3>
+        {notes.length > 0 && <ul className="mt-2 grid grid-cols-2 gap-3 sm:grid-cols-3">{notes.map((x, n) => <Note key={x.id} t={x} n={n} side={variant === 'clock' && times.has(x.id) ? times.get(x.id)! : x.due && x.due <= today ? dueText(x.due, today) : minutes(x.minutes)} />)}</ul>}
+        {fixed.length > 0 && <ul className="card mt-2.5 divide-y divide-hair py-1">{fixed.map((i) => <MustRow key={`${i.kind}${i.id}`} i={i} />)}</ul>}</>}
       {later.length > 0 && <Fold plain title={`If there’s time (${later.length})`}><ul className="card divide-y divide-hair py-1">{later.map((x) => <Row key={x.id} t={x} side={minutes(x.minutes)} />)}</ul></Fold>}
       {t && !day.survival && <button className="btn btn-soft mt-3 w-full" onClick={() => open({ kind: 'pick', for: 'today' })}>Add to today</button>}
-      {l.done.length + came.length > 0 && <div className="mt-4"><h3 className="text-lg">Done today</h3><ul className="mt-1.5 flex flex-wrap gap-2">{l.done.map((x, i) => <li key={x.id}><button className="flex min-h-11 max-w-full items-center gap-2 rounded-2xl bg-rest py-1 pr-3.5 pl-2 text-left" aria-label={`${x.title} is done`} onClick={() => open({ kind: 'task', id: x.id })}><Sticker name={prizes[i % 4]!} size={30} tilt={-6} className="pop" /><span className="min-w-0 break-words">{x.title}</span></button></li>)}
-        {came.map(({ task: x, how }) => <li key={x.id}><button className="flex min-h-11 max-w-full items-center gap-2 rounded-2xl bg-rest py-1 pr-3.5 pl-2 text-left" onClick={() => open({ kind: 'task', id: x.id })}><Sticker name="cloud" size={30} tilt={-6} /><span className="min-w-0 break-words">{how === 'part' ? 'Part of' : 'Showed up for'} {x.title}</span></button></li>)}</ul></div>}
+      {l.done.length + came.length > 0 && <div className="mt-4"><h3 className="text-lg">Done today</h3><div className="mt-1.5 flex items-end gap-3">{l.done.length > 0 && <Spike done={l.done} />}<ul className="flex min-w-0 flex-1 flex-wrap gap-2">{l.done.map((x, i) => <li key={x.id}><button className="flex min-h-11 max-w-full items-center gap-2 rounded-2xl bg-rest py-1 pr-3.5 pl-2 text-left" aria-label={`${x.title} is done`} onClick={() => open({ kind: 'task', id: x.id })}><Sticker name={prizes[i % 4]!} size={30} tilt={-6} className="pop" /><span className="min-w-0 break-words">{x.title}</span></button></li>)}
+        {came.map(({ task: x, how }) => <li key={x.id}><button className="flex min-h-11 max-w-full items-center gap-2 rounded-2xl bg-rest py-1 pr-3.5 pl-2 text-left" onClick={() => open({ kind: 'task', id: x.id })}><Sticker name="cloud" size={30} tilt={-6} /><span className="min-w-0 break-words">{how === 'part' ? 'Part of' : 'Showed up for'} {x.title}</span></button></li>)}</ul></div></div>}
     </section>
   )
 }
