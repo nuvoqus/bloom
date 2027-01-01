@@ -79,7 +79,7 @@ test('free time, and sorting a long list', async ({ page }) => {
   await adjust(page); await page.getByText('What today is for').click(); await page.getByRole('button', { name: '20 min', exact: true }).click(); await shut(page); await expect(page.getByRole('heading', { name: 'Fits in 20 minutes' })).toBeVisible(); await page.reload(); await expect(page.getByRole('heading', { name: 'Fits in 20 minutes' })).toBeVisible()
   await adjust(page); await page.getByText('What today is for').click(); await page.getByRole('button', { name: 'Not set', exact: true }).click(); await page.getByLabel('Today I want to').selectOption('sort'); await shut(page)
   const card = page.getByRole('region', { name: 'Does this still matter?' }); await expect(card.getByText('Water plants')).toBeVisible(); await card.getByRole('button', { name: 'Delete it' }).click(); await expect(card.getByText('Learn robotics')).toBeVisible(); await undo(page); await expect(card.getByText('Water plants')).toBeVisible()
-  await card.getByRole('button', { name: 'Yes, later' }).click(); await card.getByRole('button', { name: 'Yes, today' }).click(); await expect(card.getByText('Nothing left to sort.')).toBeVisible(); await expect(page.getByTestId('next-card')).toContainText('Learn robotics')
+  await card.getByRole('button', { name: 'Yes, later' }).evaluate((b: HTMLElement) => { b.click(); b.click() }); await expect(card.getByText('The last one')).toBeVisible(); await card.getByRole('button', { name: 'Yes, today' }).click(); await expect(card.getByText('Nothing left to sort.')).toBeVisible(); await expect(page.getByTestId('next-card')).toContainText('Learn robotics')
 })
 
 const assignment = async (page: Page, title: string, days: number) => {

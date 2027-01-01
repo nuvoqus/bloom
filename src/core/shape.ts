@@ -73,7 +73,7 @@ export function patterns(s: Snapshot, now: number): Offer[] {
 const PARTS = [{ id: 'morning', when: 'in the morning', from: 5, to: 12 }, { id: 'afternoon', when: 'in the afternoon', from: 12, to: 17 }, { id: 'evening', when: 'in the evening', from: 17, to: 22 }, { id: 'night', when: 'at night', from: 22, to: 29 }] as const
 /** The part of the day where most things get finished. Needs at least twelve, spread over a week or more, and a clear majority. */
 export function bestPart(s: Pick<Snapshot, 'tasks'>, now: number): { id: string; when: string; n: number; of: number } | null {
-  const done = s.tasks.filter((t) => t.status === 'done' && t.completedAt !== null && t.completedAt <= now && now - t.completedAt < LOOK_BACK * DAY).sort((a, b) => b.completedAt! - a.completedAt!).slice(0, 40)
+  const done = s.tasks.filter((t) => t.status === 'done' && !t.noHour && t.completedAt !== null && t.completedAt <= now && now - t.completedAt < LOOK_BACK * DAY).sort((a, b) => b.completedAt! - a.completedAt!).slice(0, 40)
   if (done.length < 12 || new Set(done.map((t) => ymd(t.completedAt!))).size < 7) return null
   const top = PARTS.map((p) => ({ ...p, n: done.filter((t) => { const h = new Date(t.completedAt!).getHours(), x = h < 5 ? h + 24 : h; return x >= p.from && x < p.to }).length })).sort((a, b) => b.n - a.n)[0]!
   return top.n / done.length >= 0.6 ? { id: top.id, when: top.when, n: top.n, of: done.length } : null

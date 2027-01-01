@@ -72,13 +72,16 @@ export function suggest(tasks: Task[], today: string, now: number): { task: Task
     .map((task) => ({ task, reason: soon(task) === 0 ? dueText(task.due!, today) : soon(task) === 1 ? 'The next step of an assignment' : task.star ? 'You said it matters' : task.step ? 'It has a small first step ready' : task.minutes <= 10 ? 'It is short' : now - task.createdAt > 7 * 86_400_000 ? 'It has been on your mind for a while' : `About ${task.minutes} minutes` }))
 }
 
+/** What was finished on that day, in order. */
+export const finishedOn = (tasks: Task[], date: string) => tasks.filter((t) => t.status === 'done' && t.completedAt !== null && ymd(t.completedAt) === date).sort((a, b) => a.completedAt! - b.completedAt! || a.createdAt - b.createdAt)
+
 export interface TodayList { /** The one thing to do next. */ next: Task | null; /** Every open task of today, in a steady order, for showing another. */ all: Task[]; /** What else fits a day like this one. */ rest: Task[]; /** Beyond that: only if there's time. */ later: Task[]; done: Task[] }
 /** Everything on today, in one list: tasks put on today and the evening's plan together. Today and Now both read this, so they always agree. */
 export function todayOf(tasks: Task[], d: Day, nowId: string | null): TodayList {
   const own = anchorsOn(tasks, d.id).filter((t) => t.status === 'open'), all = [...own, ...deckOf(tasks, d).filter((t) => !own.includes(t))]
   const picked = tasks.find((t) => t.id === nowId && t.status === 'open'); if (picked && !all.includes(picked)) all.unshift(picked)
   const next = picked ?? all[0] ?? null, others = all.filter((t) => t !== next)
-  const done = tasks.filter((t) => t.status === 'done' && t.completedAt !== null && ymd(t.completedAt) === d.id).sort((a, b) => a.completedAt! - b.completedAt!)
+  const done = finishedOn(tasks, d.id)
   const room = Math.max(0, capOf(d) - done.length - 1)
   return { next, all, rest: others.slice(0, room), later: others.slice(room), done }
 }

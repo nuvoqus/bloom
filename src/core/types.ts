@@ -30,6 +30,8 @@ export interface Task {
   createdAt: number
   updatedAt: number
   completedAt: number | null
+  /** The day it was done is known, the hour is not. */
+  noHour?: boolean
   /** The assignment this is a step of, or null. A step is an ordinary task, so every screen can use it. */
   assessmentId: string | null
   /** The day the plan hopes for. Soft: missing it is never shown as late. */

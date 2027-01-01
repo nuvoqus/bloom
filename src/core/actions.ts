@@ -1,7 +1,7 @@
 import type { DayBlock, Role, Card, How, Item, AnchorView, Assessment, Attention, CheckIn, HealthPrefs, LabResult, Med, Question, Course, EventRow, StillPrefs, StudyView, Block, BlockId, Day, Energy, Intent, Prefs, Session, Task, TaskKind, VoiceRow } from './types.ts'
 import { db, freshPrefs } from './db.ts'
 import { change, type Writer } from './change.ts'
-import { addDays, daysBetween, fromYmd, nextRepeat, ymd } from './dates.ts'
+import { addDays, dayWords, daysBetween, fromYmd, nextRepeat, ymd } from './dates.ts'
 import { cleanTags, countWords, circles, nextGap, pageOf, readCards, type Recall } from './items.ts'
 import { COUNT_MAX } from './habits.ts'
 import { TOOK_MAX } from './honest.ts'
@@ -45,7 +45,7 @@ async function openPage(w: Writer, areaId: string | null, now: number) {
 /** Keeps a short, plain record of layout changes. Task words never go in it. */
 const note = (w: Writer, text: string, at = Date.now()) => w.put('history', { id: uid(), at, text })
 
-export interface NewTask { title: string; areaId?: string | null; minutes?: number; due?: string | null; anchorDate?: string | null; step?: string | null; note?: string; assessmentId?: string | null; aim?: string | null; kind?: TaskKind | null; itemId?: string | null; sorted?: boolean }
+export interface NewTask { title: string; areaId?: string | null; minutes?: number; due?: string | null; anchorDate?: string | null; step?: string | null; note?: string; assessmentId?: string | null; aim?: string | null; kind?: TaskKind | null; itemId?: string | null; sorted?: boolean; /** Already done, on this day. */ doneOn?: string }
 /** Long speech or a pasted paragraph: a short name from its beginning, with every word kept in the note. */
 function nameLong(line: string): { title: string; note: string } {
   if (line.length <= 200) return { title: line, note: '' }
@@ -54,16 +54,16 @@ function nameLong(line: string): { title: string; note: string } {
 }
 /** One line is one task. A pasted list becomes one task per line. Something the person calls a thought, idea, worry or note stays in one piece. */
 export async function capture(text: string, more: Omit<NewTask, 'title'> = {}, now = Date.now()): Promise<Task[]> {
-  const whole = !!more.kind && more.kind !== 'task', titles = (whole ? [text] : text.split(/\n/)).map((x) => tidy(x, NOTE_MAX)).filter(Boolean).slice(0, 50).map((x) => (whole ? { ...nameLong(x), ...(/\n/.test(text.trim()) ? { note: text.trim().slice(0, NOTE_MAX) } : {}) } : nameLong(x)))
+  const whole = !!more.kind && more.kind !== 'task' && !more.doneOn, titles = (whole ? [text] : text.split(/\n/)).map((x) => tidy(x, NOTE_MAX)).filter(Boolean).slice(0, 50).map((x) => (whole ? { ...nameLong(x), ...(/\n/.test(text.trim()) ? { note: text.trim().slice(0, NOTE_MAX) } : {}) } : nameLong(x)))
   if (!titles.length) return []
-  return vetted([text], () => change((made: Task[]) => (made.length > 1 ? `Saved ${made.length} things` : more.anchorDate ? 'Added to today' : 'Saved'), async (w) => {
+  return vetted([text], () => change((made: Task[]) => (made.length > 1 ? `Saved ${made.length} things` : more.doneOn ? `Logged as done ${dayWords(more.doneOn, ymd(now))}` : more.anchorDate ? 'Added to today' : 'Saved'), async (w) => {
     const out: Task[] = [], p = await prefs(), base = p.timerByHand ? p.timerMin : 15, known = more.minutes === undefined ? (await db.tasks.toArray()).filter((t) => t.usual) : []
     for (const [i, { title, note: rest }] of titles.entries()) {
       let at = now + i
       if (more.anchorDate) { const r = await roomOn(more.anchorDate); if (r.full) throw new DayFull(r.cap); at = r.next(at) }
       const usual = known.filter((t) => t.title.toLowerCase() === title.toLowerCase()).sort((a, b) => b.updatedAt - a.updatedAt)[0]?.usual ?? base
       const t: Task = { id: uid(), title, step: more.step ?? null, note: [more.note, rest].filter(Boolean).join('\n').slice(0, NOTE_MAX), areaId: more.areaId ?? null, status: 'open', minutes: more.minutes ?? usual, due: more.due ?? null, anchorDate: more.anchorDate ?? null, anchoredAt: at, createdAt: now + i, updatedAt: now + i, completedAt: null, assessmentId: more.assessmentId ?? null, aim: more.aim ?? null, leftOff: '', leftAt: null, kind: more.kind ?? null, did: [], steps: [], itemId: more.itemId ?? null, repeat: null, wakes: null, after: null, star: false, ...(more.sorted && { sorted: true }) }
-      await w.put('tasks', t); out.push(t)
+      await w.put('tasks', more.doneOn ? { ...t, status: 'done', ...doneAt(more.doneOn, now) } : t); out.push(t)
     }
     await openPage(w, more.areaId ?? null, now)
     return out
@@ -98,20 +98,25 @@ const ended = (s: Session, outcome: 'done' | 'stopped', now: number, at = now): 
   ({ ...s, outcome, endedAt: at, ranMin: Math.max(0, Math.round((s.plannedMin * 60_000 - leftOf(s, now)) / 6000) / 10) })
 const live = () => db.sessions.where('outcome').equals('live').first()
 
+const asDone = (date: string, now: number) => (date > ymd(now) ? ymd(now) : date)
+/** The hour is not known for a day gone by, so it is noon, and marked so that nothing is read from it. */
+const doneAt = (date: string, now: number): Pick<Task, 'completedAt' | 'noHour'> => (asDone(date, now) === ymd(now) ? { completedAt: now, noHour: false } : { completedAt: fromYmd(date).getTime(), noHour: true })
+/** It no longer takes up room on today when it was done before. */
+const onThatDay = (t: Task, did: string, now: number): Partial<Task> => (t.anchorDate === ymd(now) && did < ymd(now) ? { anchorDate: did } : {})
 /** The next copy of a repeating task. It sleeps until it is close, so the list does not fill up with the future. */
-function again(t: Task, now: number): Task {
-  const today = ymd(now), day = nextRepeat(t.due ?? today, t.repeat!, today), lead = { day: 0, week: 1, fortnight: 2, month: 5, quarter: 10, year: 21 }[t.repeat!], wakes = t.due ? addDays(day, -lead) : day
+function again(t: Task, now: number, did = ymd(now)): Task {
+  const today = ymd(now), day = nextRepeat(t.due ?? did, t.repeat!, t.due ? today : did), lead = { day: 0, week: 1, fortnight: 2, month: 5, quarter: 10, year: 21 }[t.repeat!], wakes = t.due ? addDays(day, -lead) : day
   const { took: _, ...rest } = t
   return { ...rest, id: uid(), status: 'open', due: t.due ? day : null, wakes: wakes > today ? wakes : null, anchorDate: null, aim: null, leftOff: '', leftAt: null, completedAt: null, after: null, copyId: null, ...fresh(t), createdAt: now, updatedAt: now }
 }
 /** A repeating task starts its list of tiny steps from the top each time. */
 const fresh = (t: Task) => { const all = [...(t.did ?? []), ...(t.step ? [t.step] : []), ...(t.steps ?? [])]; return { step: all[0] ?? null, steps: all.slice(1), did: [] } }
 /** Every way of finishing a task comes through here, so a repeating one always gets its next copy, and only one. Answers with when it comes back. */
-async function finish(w: Writer, id: string, now: number): Promise<string | null> {
-  const t = await task(id), next = t.repeat && t.status === 'open' ? again(t, now) : null
-  await w.put('tasks', { ...t, status: 'done', repeat: next ? null : t.repeat, ...(next && { copyId: next.id, repeated: t.repeat }), completedAt: now, updatedAt: now })
+async function finish(w: Writer, id: string, now: number, did = ymd(now)): Promise<string | null> {
+  const t = await task(id), next = t.repeat && t.status === 'open' ? again(t, now, did) : null, when = doneAt(did, now)
+  await w.put('tasks', { ...t, status: 'done', repeat: next ? null : t.repeat, ...(next && { copyId: next.id, repeated: t.repeat }), ...onThatDay(t, did, now), ...when, updatedAt: now })
   if (!next) return null
-  await w.put('tasks', next); const n = daysBetween(ymd(now), next.due ?? next.wakes ?? ymd(now)); return n === 1 ? 'tomorrow' : `in ${n} days`
+  await w.put('tasks', next); const n = daysBetween(ymd(now), next.due ?? next.wakes ?? ymd(now)); return n <= 0 ? 'today' : n === 1 ? 'tomorrow' : `in ${n} days`
 }
 /** Opening a finished task again takes back the copy made for next time, unless that one has been touched since. */
 async function openAgain(w: Writer, t: Task, now: number, p: Partial<Task> = {}) {
@@ -119,6 +124,17 @@ async function openAgain(w: Writer, t: Task, now: number, p: Partial<Task> = {})
   if (back) await w.remove('tasks', copy.id)
   await w.put('tasks', { ...t, ...p, status: 'open', completedAt: null, ...(back && { repeat: t.repeated ?? null, copyId: null }), updatedAt: now })
 }
+/** Finished on a day gone by, by the person's word. Later than today is taken as today. */
+export const doneOn = (id: string, date: string, now = Date.now()) => change((back: string | null) => `Done ${dayWords(asDone(date, now), ymd(now))}.${back ? ` It comes back ${back}.` : ''}`, async (w) => {
+  const t = await task(id), did = asDone(date, now)
+  if (t.status === 'open') { const s = await live(); if (s?.taskId === id) { await w.put('sessions', { ...ended(s, 'done', now), how: 'all' }); await rested(w) } return finish(w, id, now, did) }
+  if (t.status !== 'done') return null
+  await w.put('tasks', { ...t, ...onThatDay(t, did, now), ...doneAt(did, now), updatedAt: now })
+  // The copy made for next time moves along, unless it has been touched.
+  const copy = t.copyId && t.repeated ? await db.tasks.get(t.copyId) : undefined
+  if (copy?.status === 'open' && copy.updatedAt === copy.createdAt) { const { due, wakes } = again({ ...t, repeat: t.repeated! }, now, did); await w.put('tasks', { ...copy, due, wakes }) }
+  return null
+})
 const doneNote = (back: string | null) => (back ? `Done. Sticker added. It comes back ${back}.` : 'Done. Sticker added.')
 export const complete = (id: string, now = Date.now()) => change(doneNote, async (w) => {
   const back = await finish(w, id, now), s = await live(); if (s?.taskId === id) { await w.put('sessions', { ...ended(s, 'done', now), how: 'all' }); await rested(w) }

@@ -5,7 +5,7 @@ import { brandName, CalendarError } from '../../calendar/types.ts'
 import { DayShape } from './Blocks.tsx'
 import * as act from '../../core/actions.ts'
 import { addDays, addMonth, fromYmd, ymd } from '../../core/dates.ts'
-import { dueText } from '../../core/day.ts'
+import { dueText, finishedOn } from '../../core/day.ts'
 import { kindById } from '../../core/kinds.ts'
 import { find, itemsOn, type Item } from '../../core/study.ts'
 import { minutes, run, useBloom, useDevice, type Sheet } from '../ctx.tsx'
@@ -55,13 +55,14 @@ export function Calendar() {
   const oneDay = (x: string, title: string) => { const items = itemsOn(snap, x); return (
     <section key={x} aria-label={fromYmd(x).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })}>
       <div className="flex items-center justify-between"><h3 className={`text-lg ${x < today ? 'text-soft' : ''}`}>{title}</h3><button className="btn-text -mr-2.5" aria-label={`Add on ${fromYmd(x).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })}`} onClick={() => open({ kind: 'event', id: null, date: x })}>Add</button></div>
-      {items.length ? <ul className="card divide-y divide-hair py-1">{items.map((i) => <ItemRow key={`${i.kind}${i.id}`} i={i} />)}</ul> : <p className="text-soft">Nothing on this day.</p>}
+      {items.length ? <ul className="card divide-y divide-hair py-1">{items.map((i) => <ItemRow key={`${i.kind}${i.id}`} i={i} />)}</ul> : !finishedOn(snap.tasks, x).length && <p className="text-soft">Nothing on this day.</p>}
+      <DoneThen date={x} />
     </section>) }
   /** One day of the week as one row, so an empty day takes no more room than its name. */
   const line = (x: string) => { const items = itemsOn(snap, x), f = fromYmd(x), full = f.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' }); return (
     <li key={x} aria-label={full} className="flex items-start gap-3 py-1">
       <div className={`flex w-11 flex-none flex-col items-center rounded-2xl py-1 leading-tight ${x === today ? 'bg-accent text-bg' : ''}`}><span className="text-[15px]">{f.toLocaleDateString('en-GB', { weekday: 'short' })}</span><span className="font-title text-xl">{f.getDate()}</span></div>
-      <div className="min-w-0 flex-1">{items.length ? <ul className="flex flex-col gap-1.5">{items.map((i) => <WeekItem key={`${i.kind}${i.id}`} i={i} />)}</ul> : <p className="flex min-h-12 items-center text-soft">{x < today ? '' : 'Free'}</p>}</div>
+      <div className="min-w-0 flex-1">{items.length ? <ul className="flex flex-col gap-1.5">{items.map((i) => <WeekItem key={`${i.kind}${i.id}`} i={i} />)}</ul> : (x >= today || !finishedOn(snap.tasks, x).length) && <p className="flex min-h-12 items-center text-soft">{x < today ? '' : 'Free'}</p>}<DoneThen date={x} /></div>
       <button className="btn-text min-w-11 flex-none text-2xl" aria-label={`Add on ${full}`} onClick={() => open({ kind: 'event', id: null, date: x })}>+</button>
     </li>) }
   return (
@@ -92,6 +93,11 @@ export function Calendar() {
   )
 }
 
+/** What was finished that day, so a day gone by is not only what was planned. */
+function DoneThen({ date }: { date: string }) {
+  const { snap, open } = useBloom(), list = finishedOn(snap.tasks, date); if (!list.length) return null
+  return <ul aria-label="Done" className="mt-1.5 flex flex-wrap gap-1.5">{list.map((t) => <li key={t.id} className="max-w-full"><button aria-label={`${t.title}, done`} className="flex min-h-11 max-w-full items-center gap-2 rounded-2xl bg-rest px-3 py-1 text-left" onClick={() => open({ kind: 'task', id: t.id })}><span className="flex-none text-accent"><Icon name="check" size={18} bold /></span><span className="min-w-0 break-words">{t.title}</span></button></li>)}</ul>
+}
 /** Something from the person's other calendar. It is changed there, so Bloom can never spoil it. */
 function OutSheet({ e }: { e: EventRow }) {
   const { open } = useBloom(), cal = useDevice().calendar, name = cal ? brandName(cal.brand) : 'your calendar'
