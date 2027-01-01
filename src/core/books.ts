@@ -24,6 +24,16 @@ export function factsOf(i: Item, ticks: Tick[]): Facts {
 }
 /** How much of the cover is in colour, 0 to 1. With no number of chapters nobody can say how far along it is, so each chapter lifts it a little and only finishing fills it. */
 export function filled(i: Item, ticks: Tick[]): number { const { at, of } = factsOf(i, ticks); return i.state === 'done' ? 1 : !at ? 0 : of ? Math.min(1, at / of) : Math.min(.85, 1 - .93 ** at) }
+const MONTH = /^[12]\d{3}-(0[1-9]|1[0-2])$/
+/** The month a waiting book is hoped for. One that has gone by is simply this month: a plan is a wish, never a deadline. */
+export const planOf = (i: Pick<Item, 'state' | 'fields'>, today: string): string | null => { const p = i.fields.plan ?? '', here = today.slice(0, 7); return i.state !== 'want' || !MONTH.test(p) ? null : p < here ? here : p }
+/** Waiting books by month, soonest first. Ones without a month are left out. */
+export function planned(items: Item[], today: string): Map<string, Item[]> {
+  const all = booksOf(items, 'want').flatMap((i) => { const m = planOf(i, today); return m ? [{ i, m }] : [] }).sort((a, b) => a.m.localeCompare(b.m) || a.i.fields.plan!.localeCompare(b.i.fields.plan!) || a.i.createdAt - b.i.createdAt), out = new Map<string, Item[]>()
+  for (const { i, m } of all) out.set(m, [...(out.get(m) ?? []), i]); return out
+}
+/** This month and the ones after it, to choose from. */
+export const monthsFrom = (today: string, n = 18) => Array.from({ length: n }, (_, k) => { const m = Number(today.slice(5, 7)) - 1 + k; return `${Number(today.slice(0, 4)) + Math.floor(m / 12)}-${String((m % 12) + 1).padStart(2, '0')}` })
 /** The shelf of one month: what was finished in it and, this month, what is being read. */
 export const onShelf = (items: Item[], month: string, now = false) => [...booksOf(items, 'done').filter((i) => i.fields.ended?.startsWith(month)).sort((a, b) => a.fields.ended!.localeCompare(b.fields.ended!)), ...(now ? booksOf(items, 'now').sort((a, b) => a.createdAt - b.createdAt) : [])]
 /** What was read on a day, for the lists of things done. */
