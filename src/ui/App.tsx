@@ -32,6 +32,7 @@ import { PickSheet, CaptureSheet, StuckSheet, SupportSheet, TaskSheet, Welcome }
 import { Settings } from './screens/Settings.tsx'
 import { GearChime } from './screens/Tools.tsx'
 import { Back, Still } from './screens/Still.tsx'
+import { HabitNudge } from './screens/Habits.tsx'
 import { Running, useAwake } from './screens/Clock.tsx'
 import { AdjustSheet, Today } from './screens/Today.tsx'
 import { Began, Rest, Step } from './screens/Begin.tsx'
@@ -98,7 +99,7 @@ export function App() {
         <button aria-label="Capture" className="grid min-h-14 min-w-0 max-w-28 flex-1 place-items-center rounded-[18px] lg:max-h-24" onClick={() => open({ kind: 'capture' })}><span className="grid size-[54px] place-items-center rounded-full bg-accent text-bg"><Icon name="plus" size={28} bold /></span></button>
         {nav.slice(2).map(link)}
       </nav>
-      <main ref={main} className={`mx-auto flex max-w-xl flex-col gap-5 px-5 pt-[calc(22px+env(safe-area-inset-top))] pb-[calc(var(--bar)+7rem)] lg:pb-24 ${['now', 'reset', 'settings', 'step', 'began', 'rest', 'finish'].includes(tab) ? '' : 'lg:max-w-[min(62rem,calc(100vw-17rem))]'}`}>{!alone && tab !== 'now' && tab !== 'today' && <Running />}<Screen />{player && <MusicDock key={player.id} link={player} />}</main>
+      <main ref={main} className={`mx-auto flex max-w-xl flex-col gap-5 px-5 pt-[calc(22px+env(safe-area-inset-top))] pb-[calc(var(--bar)+7rem)] lg:pb-24 ${['now', 'reset', 'settings', 'step', 'began', 'rest', 'finish'].includes(tab) ? '' : 'lg:max-w-[min(62rem,calc(100vw-17rem))]'}`}>{!alone && tab !== 'now' && tab !== 'today' && <Running />}{!alone && <HabitNudge />}<Screen />{player && <MusicDock key={player.id} link={player} />}</main>
       {sheet?.kind === 'stuck' && <StuckSheet />}{sheet?.kind === 'capture' && <CaptureSheet />}{sheet?.kind === 'target' && <TargetSheet key={sheet.role} role={sheet.role} />}{sheet?.kind === 'goal' && <GoalSheet key={sheet.id} id={sheet.id} />}{sheet?.kind === 'blocks' && <BlocksSheet />}{sheet?.kind === 'plant' && <PlantSheet slot={sheet.slot} />}{sheet?.kind === 'adjust' && <AdjustSheet />}{sheet?.kind === 'pick' && <PickSheet to={sheet.for} />}{sheet?.kind === 'task' && <TaskSheet key={sheet.id} id={sheet.id} />}
       {sheet?.kind === 'assessment' && (sheet.id ? <AssessmentSheet key={sheet.id} id={sheet.id} /> : <NewAssessmentSheet courseId={sheet.courseId} />)}{sheet?.kind === 'course' && <CourseSheet key={sheet.id} id={sheet.id} />}{sheet?.kind === 'event' && <EventSheet key={sheet.id} id={sheet.id} date={sheet.date} courseId={sheet.courseId} />}{sheet?.kind === 'search' && <SearchSheet />}{sheet?.kind === 'plan' && <PlanSheet />}{sheet?.kind === 'item' && <ItemSheet key={sheet.id} id={sheet.id} />}{sheet?.kind === 'cards' && <CardsSheet topic={sheet.topic} />}{sheet?.kind === 'spend' && <SpendSheet key={sheet.id} id={sheet.id} />}
       {help && <SupportSheet own={help.own} onClose={() => setHelp(null)} onOther={() => { const r = help.retry; setHelp(null); r() }} />}

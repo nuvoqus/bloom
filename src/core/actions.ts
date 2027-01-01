@@ -3,6 +3,7 @@ import { db, freshPrefs } from './db.ts'
 import { change, type Writer } from './change.ts'
 import { addDays, daysBetween, fromYmd, nextRepeat, ymd } from './dates.ts'
 import { cleanTags, countWords, circles, nextGap, pageOf, readCards, type Recall } from './items.ts'
+import { COUNT_MAX } from './habits.ts'
 import { TOOK_MAX } from './honest.ts'
 import { validBlocksOfDay } from './blocks.ts'
 import { firstState, kindById } from './kinds.ts'
@@ -511,6 +512,15 @@ export const addDream = (title: string, pic: { name: string; mime: string; data:
   if (pic) { const id = uid(); await w.put('files', { id, itemId: i.id, name: pic.name.slice(0, 200), mime: pic.mime.slice(0, 120), size: pic.data.byteLength, createdAt: now, updatedAt: now }); await w.put('blobs', { id, data: pic.data }) }
 }))
 /** Did it, or said hello. A second tap takes it back. */
+/** How many today, for a habit that is counted. None takes the day's tick away. */
+const counted = async (w: Writer, itemId: string, n: number, date: string, now: number) => { const id = `${itemId}/${date}`, had = await db.ticks.get(id), to = Math.min(COUNT_MAX, Math.max(0, Math.round(n) || 0)); await item(itemId); if (!to) { if (had) await w.remove('ticks', id) } else await w.put('ticks', { id, itemId, date, createdAt: had?.createdAt ?? now, updatedAt: now, n: to }) }
+export const addCount = (itemId: string, by: number, date = ymd(), now = Date.now()) => change(null, async (w) => { const t = await db.ticks.get(`${itemId}/${date}`); await counted(w, itemId, (t ? t.n ?? 1 : 0) + by, date, now) })
+export const setCount = (itemId: string, n: number, date = ymd(), now = Date.now()) => change('Saved', (w) => counted(w, itemId, n, date, now))
+/** One habit, or a whole routine. The first ever also goes on Today, because a habit nobody sees is a habit forgotten. */
+export const plantHabits = (list: ItemEdit[], now = Date.now()) => vetted(list.flatMap(typed), () => change(list.length === 1 ? 'Planted' : `Planted ${list.length} habits`, async (w) => {
+  const p = await prefs(); if (!p.pins.includes('garden') && !(await db.items.toArray()).some((i) => i.kind === 'habit')) await w.put('prefs', { ...p, pins: [...p.pins, 'garden'] })
+  for (const [n, x] of list.entries()) await w.put('items', made('habit', x, now + n))
+}), true)
 export const tick = (itemId: string, date = ymd(), now = Date.now()) => change(null, async (w) => { const id = `${itemId}/${date}`; if (await db.ticks.get(id)) await w.remove('ticks', id); else { await item(itemId); await w.put('ticks', { id, itemId, date, createdAt: now, updatedAt: now }) } })
 /** The steps of a routine, or a shopping list, as tasks. Ones still open under the same name are not added twice. */
 export const linesToTasks = (itemId: string, lines: string[], now = Date.now()) => change((n: number) => (n === 0 ? 'Already on your list' : n === 1 ? 'Added 1 task' : `Added ${n} tasks`), async (w) => {

@@ -47,10 +47,12 @@ export const dosesOn = (s: Pick<Snapshot, 'meds' | 'doses'>, date: string) => {
 }
 
 /** A daily alarm for the phone's own calendar, because a web app cannot wake a locked phone by itself. The words are plain unless the person asks for the name. */
-export function reminderFile(m: Med, showName: boolean, from: string): string {
-  const esc = (t: string) => t.replace(/[\\;,]/g, (c) => `\\${c}`).replace(/\s+/g, ' '), title = showName ? esc(`Take ${m.name}${m.dose ? `, ${m.dose}` : ''}`) : 'Bloom reminder', day = from.replace(/-/g, '')
+export const reminderFile = (m: Med, showName: boolean, from: string) => alarmFile(m.id, showName ? `Take ${m.name}${m.dose ? `, ${m.dose}` : ''}` : 'Bloom reminder', m.times, from)
+/** The same alarms every day, in the form every calendar app can open. */
+export function alarmFile(id: string, words: string, times: string[], from: string): string {
+  const title = words.replace(/[\\;,]/g, (c) => `\\${c}`).replace(/\s+/g, ' '), day = from.replace(/-/g, '')
   const fold = (l: string) => l.match(/.{1,60}/gu)!.join('\r\n ')
-  return ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Bloom//EN', ...m.times.flatMap((t) => ['BEGIN:VEVENT', `UID:${m.id}-${t.replace(':', '')}@bloom`, `DTSTAMP:${day}T000000Z`, `DTSTART:${day}T${t.replace(':', '')}00`, 'DURATION:PT5M', 'RRULE:FREQ=DAILY', 'TRANSP:TRANSPARENT', `SUMMARY:${title}`, 'BEGIN:VALARM', 'ACTION:DISPLAY', 'TRIGGER:PT0M', `DESCRIPTION:${title}`, 'END:VALARM', 'END:VEVENT']), 'END:VCALENDAR'].map(fold).join('\r\n') + '\r\n'
+  return ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Bloom//EN', ...times.flatMap((t) => ['BEGIN:VEVENT', `UID:${id}-${t.replace(':', '')}@bloom`, `DTSTAMP:${day}T000000Z`, `DTSTART:${day}T${t.replace(':', '')}00`, 'DURATION:PT5M', 'RRULE:FREQ=DAILY', 'TRANSP:TRANSPARENT', `SUMMARY:${title}`, 'BEGIN:VALARM', 'ACTION:DISPLAY', 'TRIGGER:PT0M', `DESCRIPTION:${title}`, 'END:VALARM', 'END:VEVENT']), 'END:VCALENDAR'].map(fold).join('\r\n') + '\r\n'
 }
 
 export const PARTS = [['bleeding', 'Bleeding'], ['symptoms', 'Symptoms'], ['daily', 'Energy, mood, stress, focus'], ['sleep', 'Sleep'], ['body', 'Food, movement and weight'], ['meds', 'Medicines'], ['results', 'Test results'], ['questions', 'Questions to ask'], ['notes', 'Your notes']] as const
